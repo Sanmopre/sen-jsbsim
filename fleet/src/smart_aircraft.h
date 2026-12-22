@@ -18,7 +18,8 @@ class SmartAircraftImpl final : public SmartAircraftBase {
 
 public:
     // `isFlying` tells whether an aircraft with that name exists.
-    SmartAircraftImpl(flight::Aircraft& aircraft, std::uint16_t number, std::function<bool(const std::string&)> isFlying);
+    SmartAircraftImpl(flight::Aircraft& aircraft, Team team, std::uint16_t number,
+                      std::function<bool(const std::string&)> isFlying);
     ~SmartAircraftImpl() override = default;
 
     const std::shared_ptr<Entity>& entity() const { return entity_; }

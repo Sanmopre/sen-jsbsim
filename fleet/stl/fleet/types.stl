@@ -10,6 +10,14 @@ enum Side : u8
   right
 }
 
+// The side an aircraft is on. Shown by its colour, and published as its force identifier.
+enum Team : u8
+{
+  neutral,
+  blue,
+  red
+}
+
 enum Figure : u8
 {
   loop,
@@ -63,7 +71,8 @@ struct Start
   longitudeDeg : f64,
   altitudeFt   : f64,
   headingDeg   : f64,
-  speedKt      : f64      // 0 for the cruise speed of the model
+  speedKt      : f64,     // 0 for the cruise speed of the model
+  team         : Team
 }
 sequence<Start> StartList;
 

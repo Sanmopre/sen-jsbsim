@@ -51,7 +51,7 @@ T byName(const std::string& name)
 
 } // namespace
 
-Entity::Entity(const flight::Aircraft& aircraft, std::uint16_t number)
+Entity::Entity(const flight::Aircraft& aircraft, Team team, std::uint16_t number)
     : AircraftBase(aircraft.name(), typeOf(aircraft.model()), identifier(number), typeOf(aircraft.model())),
       spatial_(*this, kThreshold)
 {
@@ -72,6 +72,9 @@ Entity::Entity(const flight::Aircraft& aircraft, std::uint16_t number)
         marking.markingData.push_back(i < aircraft.name().size() ? static_cast<u8>(aircraft.name()[i]) : u8 {0});
     setNextMarking(marking);
 
+    setNextForceIdentifier(team == Team::blue  ? rpr::ForceIdentifierEnum8::friendly
+                           : team == Team::red ? rpr::ForceIdentifierEnum8::opposing
+                                               : rpr::ForceIdentifierEnum8::neutral);
     setNextNavigationLightsOn(true);
     setNextAntiCollisionLightsOn(true);
     setNextFormationLightsOn(aircraft.model().category == "fighter");

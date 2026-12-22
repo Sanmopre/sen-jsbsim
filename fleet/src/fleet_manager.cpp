@@ -73,7 +73,7 @@ protected:
         try {
             flight::Aircraft& flying = fleet_->spawn(start.name, start.model, toFlight(start, *model));
             auto aircraft = std::make_shared<SmartAircraftImpl>(
-                flying, ++number_, [this](const std::string& name) { return aircraft_.count(name) > 0; });
+                flying, start.team, ++number_, [this](const std::string& name) { return aircraft_.count(name) > 0; });
             entityBus_->add(aircraft->entity());
             aircraftBus_->add(aircraft);
             aircraft_[start.name] = std::move(aircraft);

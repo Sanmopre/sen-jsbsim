@@ -15,13 +15,14 @@ bool onTheMap(double latitude, double longitude) { return std::abs(latitude) <= 
 
 } // namespace
 
-SmartAircraftImpl::SmartAircraftImpl(flight::Aircraft& aircraft, std::uint16_t number,
+SmartAircraftImpl::SmartAircraftImpl(flight::Aircraft& aircraft, Team team, std::uint16_t number,
                                      std::function<bool(const std::string&)> isFlying)
     : SmartAircraftBase(aircraft.name()),
       aircraft_(&aircraft),
       isFlying_(std::move(isFlying)),
-      entity_(std::make_shared<Entity>(aircraft, number))
+      entity_(std::make_shared<Entity>(aircraft, team, number))
 {
+    setNextTeam(team);
     setNextModel(describe(aircraft.model()));
 }
 

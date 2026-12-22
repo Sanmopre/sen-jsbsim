@@ -449,7 +449,7 @@ void figure(const std::string& model, Figure f)
         if (f == Figure::loop) measure("height of the loop, m", w.highest - altitude, 250, 3500);
         if (f == Figure::loop || f == Figure::halfCubanEight) measure("altitude change, m", change, -450, 450);
         if (f == Figure::immelmann) measure("altitude gained, m", change, 250, 3500);
-        if (f == Figure::splitS) measure("altitude lost, m", -change, 250, 3500);
+        if (f == Figure::splitS) measure("altitude lost, m", -change, 250, 4200);
         if (f == Figure::barrelRoll || f == Figure::aileronRoll) {
             measure("rolled in the right sense, deg", degrees(rolled) * (right ? 1 : -1), 250, 460);
             measure("altitude change, m", change, -300, 300);

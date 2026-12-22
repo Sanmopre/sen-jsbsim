@@ -24,11 +24,11 @@ build:
         entityBus: ig.result
         # Over the Alps near Innsbruck. More can be added from the web page.
         scenario:
-          - {name: viper1, model: f16, latitudeDeg: 47.10, longitudeDeg: 11.20, altitudeFt: 20000, headingDeg: 90, speedKt: 0}
-          - {name: viper2, model: f16, latitudeDeg: 47.08, longitudeDeg: 11.18, altitudeFt: 20500, headingDeg: 90, speedKt: 0}
-          - {name: mustang, model: p51d, latitudeDeg: 47.30, longitudeDeg: 11.10, altitudeFt: 12000, headingDeg: 180, speedKt: 0}
-          - {name: herky, model: c130, latitudeDeg: 47.35, longitudeDeg: 11.60, altitudeFt: 16000, headingDeg: 240, speedKt: 0}
-          - {name: airbus, model: a320, latitudeDeg: 47.55, longitudeDeg: 10.60, altitudeFt: 33000, headingDeg: 135, speedKt: 0}
+          - {name: viper1, model: f16, latitudeDeg: 47.10, longitudeDeg: 11.20, altitudeFt: 20000, headingDeg: 90, speedKt: 0, team: blue}
+          - {name: viper2, model: f16, latitudeDeg: 47.08, longitudeDeg: 11.18, altitudeFt: 20500, headingDeg: 90, speedKt: 0, team: blue}
+          - {name: mustang, model: p51d, latitudeDeg: 47.30, longitudeDeg: 11.10, altitudeFt: 12000, headingDeg: 180, speedKt: 0, team: neutral}
+          - {name: herky, model: c130, latitudeDeg: 47.35, longitudeDeg: 11.60, altitudeFt: 16000, headingDeg: 240, speedKt: 0, team: neutral}
+          - {name: airbus, model: a320, latitudeDeg: 47.55, longitudeDeg: 10.60, altitudeFt: 33000, headingDeg: 135, speedKt: 0, team: neutral}
 
   - name: ground
     freqHz: 10

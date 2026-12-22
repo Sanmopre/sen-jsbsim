@@ -704,6 +704,9 @@ Demand Pilot::flyAerobatics(const State& s, Aerobatics& a, const Autopilot& ap, 
         } else {
             phase_ = "pulling through";
             pull(-a.across);
+            // On the way down there is speed to spare: pull what the wings give, or the figure gets very tall.
+            const double load = std::min(model_.aerobaticLoad, 0.8 * ap.availableLoad(s));
+            d.lift = normalized(cross(-a.across, path)) * (load * kGravity) - a.across * (0.8 * v * dot(path, a.across));
             if (a.turned > kPi - 0.10) return finish(heading + kPi);
         }
         break;

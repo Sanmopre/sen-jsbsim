@@ -6,6 +6,7 @@ package fleet;
 class SmartAircraft
 {
   var model       : ModelInfo [static_no_config];
+  var team        : Team      [static_no_config];
   var instruments : Instruments;
   var mission     : Mission  [confirmed];
   var parts       : PartList [confirmed];

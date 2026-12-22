@@ -18,7 +18,7 @@ class Entity final : public rpr::AircraftBase<> {
     SEN_NOCOPY_NOMOVE(Entity)
 
 public:
-    Entity(const flight::Aircraft& aircraft, std::uint16_t number);
+    Entity(const flight::Aircraft& aircraft, Team team, std::uint16_t number);
     ~Entity() override = default;
 
     // Copies the state of the aircraft, which it had at `time`.
