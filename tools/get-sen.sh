@@ -3,7 +3,7 @@
 set -eu
 version=0.7.2
 name=sen-$version-x86_64-linux-gnu-12.3.0-release
-sum=a19aef7ebf4e0791d2e1e3a289d7bb85d428cfda64cc4df8a4698140457a8a28
+sum=bb4e2950d2f614601c48ed7ce8636459169c7535b17119c9d6aff9f11111b0b5
 cd "$(dirname "$0")/.."
 [ -d ".sen/$name" ] && exit 0
 mkdir -p .sen

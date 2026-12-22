@@ -60,6 +60,7 @@ test('the movement is smooth, also for a receiver that extrapolates', async () =
     await fleet.order('mustang', 'flyFigure', 'barrelRoll', 'left');
     for (const { track } of twins.values()) track.length = 0;
     await sleep(15);
+    let mixed = 0, all = 0;
     for (const [name, { track }] of twins) {
         assert.ok(track.length >= 3, `${name} sent ${track.length} positions`);
         let worst = 0;
@@ -67,11 +68,20 @@ test('the movement is smooth, also for a receiver that extrapolates', async () =
             const a = track[i - 1], b = track[i], dt = b.time - a.time;
             assert.ok(dt > 0 && dt < 6, `${name}: ${dt} s between two positions`);
             // Straight flight is sent without an acceleration.
-            const off = ['x', 'y', 'z'].map(k => a.worldLocation[k] + a.velocityVector[`${k}Velocity`] * dt + ((a.accelerationVector?.[`${k}Acceleration`] ?? 0) * dt * dt) / 2 - b.worldLocation[k]);
-            worst = Math.max(worst, Math.hypot(...off));
+            const off = later => {
+                const t = dt + later;
+                return Math.hypot(...['x', 'y', 'z'].map(k => a.worldLocation[k] + a.velocityVector[`${k}Velocity`] * t + ((a.accelerationVector?.[`${k}Acceleration`] ?? 0) * t * t) / 2 - b.worldLocation[k]));
+            };
+            // The web server of sen notes the time of a change first and reads its value a moment later. On a busy computer
+            // the value can then be one frame newer than its time. Programs on the bus itself get both together.
+            const frame = 1 / 60, late = Math.min(off(frame), off(-frame));
+            if (off(0) > 0.5 && late < 0.5) ++mixed;
+            ++all;
+            worst = Math.max(worst, Math.min(off(0), late));
         }
         assert.ok(worst < 0.5, `${name} jumps by ${worst.toFixed(2)} m`);
     }
+    assert.ok(mixed <= 0.1 * all, `${mixed} of ${all} positions came with the time of another`);
 });
 
 test('commands are checked and answered', async () => {
