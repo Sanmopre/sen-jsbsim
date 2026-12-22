@@ -3,6 +3,7 @@ import { Fleet } from './fleet.js';
 import { World } from './world.js';
 import { panels } from './orders.js';
 import { drawHorizon } from './horizon.js';
+import * as huelva from '../scenarios/huelva.js';
 
 const $ = id => document.getElementById(id);
 const fleet = new Fleet(new URLSearchParams(location.search).get('sen') ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
@@ -73,6 +74,7 @@ function showSelection() {
 }
 
 world.onPick = (name, add) => {
+    if (touring) setView('around', name);
     if (name) select([name], add);
     if (name && !add && world.view !== 'map') world.follow(name);
 };
@@ -179,9 +181,26 @@ $('remove').onclick = async () => {
 // ---- view ----
 
 function setView(view, name = [...selected][0]) {
-    world.look(view, name);
-    for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.view === world.view);
+    touring = view === 'tour';
+    if (touring) tour();
+    else world.look(view, name);
+    for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.view === (touring ? 'tour' : world.view));
 }
+
+// The tour goes round the aircraft by itself and shows where the most is going on.
+let touring = false, visits = 0, visited = null;
+function tour() {
+    if (!touring) return;
+    const thrill = a => Math.abs(a.instruments.loadG) + Math.abs(a.instruments.rollDeg) / 60 + (/tail/.test(a.mission?.phase) ? 6 : 0) - (a.name === visited ? 8 : 0) + Math.random();
+    const best = [...fleet.aircraft.values()].sort((a, b) => thrill(b) - thrill(a))[0];
+    if (best) {
+        visited = best.name;
+        world.look(++visits % 2 ? 'behind' : 'around', visited);
+        if (visits % 2 === 0) world.camera = { turn: 360 * Math.random(), tilt: 5 + 30 * Math.random(), away: best.model.category === 'transport' ? 500 : 260 };
+        select([visited]);
+    }
+}
+setInterval(tour, 9000);
 for (const b of $('views').children) b.onclick = () => setView(b.dataset.view);
 
 // ---- dialogs ----
@@ -190,7 +209,8 @@ for (const button of document.querySelectorAll('[data-open]')) {
     button.onclick = () => {
         const dialog = $(button.dataset.open);
         if (dialog.id === 'weather') for (const [key, value] of Object.entries(fleet.weather)) dialog.querySelector(`[name=${key}]`).value = value;
-        else aboutModel();
+        if (dialog.id === 'spawn') aboutModel();
+        if (dialog.id === 'scenario') $('play_stop').disabled = !stopScenario;
         dialog.returnValue = '';
         dialog.showModal();
     };
@@ -235,6 +255,43 @@ $('weather').onclose = async () => {
     const reply = await fleet.setWeather({ windFromDeg: Number(f.windFromDeg.value), windKt: Number(f.windKt.value), turbulence: Number(f.turbulence.value) });
     tell('Weather', reply.message);
 };
+
+// ---- scenario ----
+
+let stopScenario = null;
+$('play_title').textContent = huelva.title;
+$('play_about').textContent = huelva.about;
+
+$('scenario').onclose = async () => {
+    const choice = $('scenario').returnValue;
+    if (choice === 'cancel' || !choice) return;
+    stopScenario?.();
+    if (choice === 'stop') return;
+    await playScenario(huelva);
+};
+
+async function playScenario(scenario, options) {
+    let stopped = false, timer;
+    const stop = stopScenario = () => { stopped = true; clearTimeout(timer); app.hint(); if (stopScenario === stop) stopScenario = null; };
+    // After a stop the promise never settles, so the scenario just ends there.
+    const pause = seconds => new Promise(resolve => { if (!stopped) timer = setTimeout(resolve, seconds * 1000); });
+    const say = text => {
+        if (stopped) return;
+        app.hint(text);
+        tell('Scenario', text);
+    };
+    // Look at both sides from above until the user, or the tour, takes over.
+    const added = () => { if (!touring) world.frame([...fleet.aircraft.keys()].filter(n => fleet.aircraft.get(n).team !== 'neutral'), 45); };
+    try {
+        setTimeout(added, 3000);
+        const refused = await scenario.play(fleet, say, pause, options);
+        for (const text of refused) console.log('refused', text);
+        setTimeout(stop, 8000);
+    } catch (error) {
+        stop();
+        tell('Scenario', error.message);
+    }
+}
 
 // ---- news and commander ----
 
@@ -333,7 +390,7 @@ world.places(new URL('../data/places.json', import.meta.url));
     requestAnimationFrame(frame);
 })(0);
 
-globalThis.fleetPage = { ...app, app, select, setView };
+globalThis.fleetPage = { ...app, app, select, setView, playScenario: options => playScenario(huelva, options) };
 fleet.connect().catch(error => {
     $('link').className = 'lost';
     $('link').textContent = error.message;

@@ -19,6 +19,7 @@ struct Traffic {
     GeoPoint position;
     Vec3 velocity;      // NED, m/s
     Vec3 acceleration;  // NED, m/s^2
+    bool settled = true; // false in its first moments
 };
 
 struct Waypoint {
@@ -69,6 +70,8 @@ public:
     Demand fly(const State& state, const std::vector<Traffic>& traffic, const std::string& ownId, const Autopilot& autopilot,
                double dt);
 
+    // Whether it has been in the air for long enough to look out for others.
+    bool settled() const { return age_ >= 2; }
     void setFloor(double metresAboveGround) { floor_ = metresAboveGround; }
 
     // For display.
@@ -147,6 +150,7 @@ private:
     double altitude_ = 0;
     double speed_ = 0;
     double routeAltitude_ = 0;
+    double age_ = 0; // s, counted until the pilot has settled in
     double floor_ = 150;
     double climb_ = 0;          // m/s^2, the vertical acceleration asked for last
     double speedChange_ = 0;    // m/s^2 along the path, smoothed

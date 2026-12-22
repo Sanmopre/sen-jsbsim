@@ -1007,11 +1007,16 @@ void Pilot::lookOut(const State& s, const std::vector<Traffic>& traffic, const s
     constexpr double kAhead = 40, kAside = 600, kAbove = 150; // s, m, m
     const bool busy = std::holds_alternative<Aerobatics>(task_) || std::holds_alternative<HardTurn>(task_) ||
                       std::holds_alternative<Duel>(task_);
+    // A formation is put in the air one by one: give each a moment to take its place before it counts as traffic.
+    if (!settled()) {
+        age_ += dt;
+        return;
+    }
     const std::string flown = leader();
     const Traffic* danger = nullptr;
     double soonest = kAhead;
     for (const Traffic& t : traffic) {
-        if (t.id == ownId) continue;
+        if (t.id == ownId || !t.settled) continue;
         // Aircraft in the same formation look after each other by keeping their places.
         if (t.id == flown || t.leader == ownId || (!flown.empty() && t.leader == flown)) continue;
         const Vec3 gap = offsetNed(s.position, t.position);

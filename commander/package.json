@@ -1,0 +1,9 @@
+{
+  "name": "fleet-commander",
+  "private": true,
+  "type": "module",
+  "description": "Turns orders in plain language into commands for the aircraft",
+  "scripts": { "start": "node main.js" },
+  "engines": { "node": ">=22.4" },
+  "dependencies": { "@anthropic-ai/sdk": "^1.25.0" }
+}

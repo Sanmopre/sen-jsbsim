@@ -43,7 +43,7 @@ void Aircraft::step(const std::vector<Traffic>& traffic)
 Traffic Aircraft::seenByOthers() const
 {
     const State& s = airframe_.state();
-    return {name_, pilot_.leader(), pilot_.chasing(), s.position, s.velocity, s.acceleration};
+    return {name_, pilot_.leader(), pilot_.chasing(), s.position, s.velocity, s.acceleration, pilot_.settled()};
 }
 
 Fleet::Fleet(const std::filesystem::path& models, std::string jsbsimRoot)

@@ -19,8 +19,10 @@
     <button data-view="map">Map</button>
     <button data-view="around">Around</button>
     <button data-view="behind">Behind</button>
+    <button data-view="tour">Tour</button>
   </div>
   <div class="group">
+    <button data-open="scenario">Scenario</button>
     <button data-open="spawn">Add aircraft</button>
     <button data-open="weather">Weather</button>
   </div>
@@ -70,6 +72,16 @@
     <label>Heading, ° <input name="heading" type="number" min="0" max="360" value="90"></label>
     <p class="note">It appears in the middle of the view, already flying.</p>
     <div class="row"><button value="cancel" formnovalidate class="quiet">Cancel</button><button value="ok">Add</button></div>
+  </form>
+</dialog>
+
+<dialog id="scenario">
+  <form method="dialog">
+    <h2>Scenario</h2>
+    <b id="play_title"></b>
+    <p id="play_about"></p>
+    <p class="note">It takes away the aircraft that are here now. Keep this page open while it plays.</p>
+    <div class="row"><button value="cancel" class="quiet">Close</button><button value="stop" id="play_stop">Stop</button><button value="ok">Play</button></div>
   </form>
 </dialog>
 
