@@ -59,13 +59,15 @@ public:
 
     // Advances everything by `seconds`, in steps of Airframe::kStep. What is left over is kept for the next call.
     void advance(double seconds);
+    // How far the aircraft are behind the time asked for: less than one step.
+    double pending() const { return pending_; }
 
 private:
     std::vector<Model> models_;
     std::string jsbsimRoot_;
     std::map<std::string, std::unique_ptr<Aircraft>> aircraft_;
     Weather weather_;
-    double pending_ = 0;
+    double pending_ = 0; // s
     std::uint32_t seed_ = 0;
 };
 

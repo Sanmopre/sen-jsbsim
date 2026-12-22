@@ -1,0 +1,46 @@
+# The fleet with its web page: http://localhost:8080/fleet/
+# Run it from the root of this repository, because the folders below are relative to where sen starts.
+load:
+  - name: jsonrpc
+    address: 127.0.0.1 # 0.0.0.0 lets other computers in. There is no password.
+    port: 8080
+    connectionLimits:
+      maxPayloadBytes: 262144
+      highBackpressureBytes: 1048576
+      maxBackpressureBytes: 4194304
+
+build:
+  - name: simulation
+    freqHz: 60
+    imports: [rpr_fom, fleet]
+    group: 3
+    objects:
+      - class: fleet.FleetManagerImpl
+        name: manager
+        bus: fleet.control
+        modelFolder: models
+        jsbsimFolder: submodules/jsbsim
+        aircraftBus: fleet.aircraft
+        entityBus: ig.result
+        # Over the Alps near Innsbruck. More can be added from the web page.
+        scenario:
+          - {name: viper1, model: f16, latitudeDeg: 47.10, longitudeDeg: 11.20, altitudeFt: 20000, headingDeg: 90, speedKt: 0}
+          - {name: viper2, model: f16, latitudeDeg: 47.08, longitudeDeg: 11.18, altitudeFt: 20500, headingDeg: 90, speedKt: 0}
+          - {name: mustang, model: p51d, latitudeDeg: 47.30, longitudeDeg: 11.10, altitudeFt: 12000, headingDeg: 180, speedKt: 0}
+          - {name: herky, model: c130, latitudeDeg: 47.35, longitudeDeg: 11.60, altitudeFt: 16000, headingDeg: 240, speedKt: 0}
+          - {name: airbus, model: a320, latitudeDeg: 47.55, longitudeDeg: 10.60, altitudeFt: 33000, headingDeg: 135, speedKt: 0}
+
+  - name: ground
+    freqHz: 10
+    imports: [fleet]
+    group: 4
+    objects:
+      - class: fleet.CommandPostImpl
+        name: commandPost
+        bus: fleet.control
+      - class: fleet.WebFolderImpl
+        name: page
+        bus: local.fleet_page
+        folder: web
+        path: /fleet
+        controlBus: local.jsonrpc_control

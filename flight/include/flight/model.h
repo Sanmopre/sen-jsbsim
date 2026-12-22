@@ -9,8 +9,8 @@ namespace flight {
 
 // One moving part of the aircraft: which RPR articulated part it is and which JSBSim property moves it.
 struct Part {
-    std::string type;     // ArticulatedPartsTypeEnum32 name, e.g. "Rudder"
-    std::string metric;   // ArticulatedTypeMetricEnum32 name, e.g. "Azimuth"
+    std::string type;     // rpr.ArticulatedPartsTypeEnum32, e.g. "rudder"
+    std::string metric;   // rpr.ArticulatedTypeMetricEnum32, e.g. "azimuth"
     std::string property; // JSBSim property
     double scale = 1;     // published value = property * scale + offset (radians, or 0..1 for a position)
     double offset = 0;

@@ -13,20 +13,20 @@
          yaw-slip="55.69" yaw-rate="7.855"/>
   <!-- Surfaces: radians, positive with the trailing edge down (rudder: to the left). Positions: 0 in, 1 out. -->
   <parts>
-    <part type="Rudder" metric="Azimuth" property="fcs/rudder-pos-rad"/>
-    <part type="LeftAileron" metric="Elevation" property="fcs/left-aileron-pos-rad"/>
-    <part type="RightAileron" metric="Elevation" property="fcs/right-aileron-pos-rad"/>
-    <part type="LeftStabilator_StabilatorNumber1_" metric="Elevation" property="fcs/dht-left-pos-rad" scale="-1"/>
-    <part type="RightStabilator_StabilatorNumber2_" metric="Elevation" property="fcs/dht-right-pos-rad"/>
-    <part type="LeftFlap" metric="Elevation" property="fcs/tef-control" scale="0.349"/>
-    <part type="RightFlap" metric="Elevation" property="fcs/tef-control" scale="0.349"/>
-    <part type="LeftLeadingEdgeFlap_Slat" metric="Elevation" property="fcs/lef-control" scale="0.436"/>
-    <part type="RightLeadingEdgeFlap_Slat" metric="Elevation" property="fcs/lef-control" scale="0.436"/>
-    <part type="SpeedBrake" metric="Position" property="fcs/speedbrake-pos-norm"/>
-    <part type="LandingGear" metric="Position" property="gear/gear-pos-norm"/>
-    <part type="LandingGear-Nose" metric="Position" property="gear/gear-pos-norm"/>
-    <part type="LandingGear-LeftMain" metric="Position" property="gear/gear-pos-norm"/>
-    <part type="LandingGear-RightMain" metric="Position" property="gear/gear-pos-norm"/>
-    <part type="TailHook" metric="Position" property="fcs/hook-pos-norm"/>
+    <part type="rudder" metric="azimuth" property="fcs/rudder-pos-rad"/>
+    <part type="leftAileron" metric="elevation" property="fcs/left-aileron-pos-rad"/>
+    <part type="rightAileron" metric="elevation" property="fcs/right-aileron-pos-rad"/>
+    <part type="leftStabilatorStabilatorNumber1" metric="elevation" property="fcs/dht-left-pos-rad" scale="-1"/>
+    <part type="rightStabilatorStabilatorNumber2" metric="elevation" property="fcs/dht-right-pos-rad"/>
+    <part type="leftFlap" metric="elevation" property="fcs/tef-control" scale="0.349"/>
+    <part type="rightFlap" metric="elevation" property="fcs/tef-control" scale="0.349"/>
+    <part type="leftLeadingEdgeFlapSlat" metric="elevation" property="fcs/lef-control" scale="0.436"/>
+    <part type="rightLeadingEdgeFlapSlat" metric="elevation" property="fcs/lef-control" scale="0.436"/>
+    <part type="speedBrake" metric="position" property="fcs/speedbrake-pos-norm"/>
+    <part type="landingGear" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearNose" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearLeftMain" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearRightMain" metric="position" property="gear/gear-pos-norm"/>
+    <part type="tailHook" metric="position" property="fcs/hook-pos-norm"/>
   </parts>
 </model>

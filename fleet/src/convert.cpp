@@ -1,0 +1,152 @@
+#include "convert.h"
+
+#include <cmath>
+
+namespace fleet {
+
+using flight::kFoot;
+using flight::kKnot;
+
+namespace {
+
+constexpr double kDegree = 3.14159265358979323846 / 180;
+
+} // namespace
+
+double toRadians(double degrees) { return degrees * kDegree; }
+double toDegrees(double radians) { return radians / kDegree; }
+
+double toBearing(double radians)
+{
+    const double degrees = std::fmod(toDegrees(radians), 360.0);
+    return degrees < 0 ? degrees + 360 : degrees;
+}
+
+flight::Side toFlight(Side side)
+{
+    switch (side) {
+    case Side::left: return flight::Side::left;
+    case Side::right: return flight::Side::right;
+    case Side::shortest: break;
+    }
+    return flight::Side::shortest;
+}
+
+flight::Figure toFlight(Figure figure)
+{
+    switch (figure) {
+    case Figure::loop: break;
+    case Figure::immelmann: return flight::Figure::immelmann;
+    case Figure::splitS: return flight::Figure::splitS;
+    case Figure::barrelRoll: return flight::Figure::barrelRoll;
+    case Figure::aileronRoll: return flight::Figure::aileronRoll;
+    case Figure::halfCubanEight: return flight::Figure::halfCubanEight;
+    case Figure::wingover: return flight::Figure::wingover;
+    }
+    return flight::Figure::loop;
+}
+
+flight::Weather toFlight(const Weather& weather)
+{
+    // The wind is named after where it comes from.
+    const double speed = weather.windKt * kKnot;
+    const double from = toRadians(weather.windFromDeg);
+    return {{-speed * std::cos(from), -speed * std::sin(from), 0}, weather.turbulence};
+}
+
+flight::Start toFlight(const Start& start, const flight::Model& model)
+{
+    flight::Start s;
+    s.position = {start.latitudeDeg, start.longitudeDeg, start.altitudeFt * kFoot};
+    s.heading = toRadians(start.headingDeg);
+    s.calibrated = start.speedKt > 0 ? start.speedKt * kKnot : model.cruiseSpeed;
+    return s;
+}
+
+ModelInfo describe(const flight::Model& m)
+{
+    ModelInfo info;
+    info.id = m.id;
+    info.name = m.name;
+    info.category = m.category;
+    info.minSpeedKt = std::round(m.minSpeed / kKnot);
+    info.maxSpeedKt = std::round(m.maxSpeed / kKnot);
+    info.cruiseSpeedKt = std::round(m.cruiseSpeed / kKnot);
+    info.cruiseAltitudeFt = std::round(m.cruiseAltitude / kFoot);
+    info.ceilingFt = std::round(m.ceiling / kFoot);
+    info.maxLoadG = m.maxLoad;
+    info.aerobatic = m.aerobatic;
+    return info;
+}
+
+Instruments readInstruments(const flight::Aircraft& aircraft)
+{
+    const flight::State& s = aircraft.state();
+    const flight::Controls& c = aircraft.controls();
+    Instruments i;
+    i.latitudeDeg = s.position.lat;
+    i.longitudeDeg = s.position.lon;
+    i.altitudeFt = s.position.alt / kFoot;
+    i.heightFt = s.heightAboveGround / kFoot;
+    i.headingDeg = toBearing(s.heading);
+    i.trackDeg = toBearing(std::atan2(s.velocity.y, s.velocity.x));
+    i.rollDeg = toDegrees(s.roll);
+    i.pitchDeg = toDegrees(s.pitch);
+    i.speedKt = s.calibrated / kKnot;
+    i.trueSpeedKt = s.airspeed / kKnot;
+    i.groundSpeedKt = std::hypot(s.velocity.x, s.velocity.y) / kKnot;
+    i.mach = s.mach;
+    i.verticalFpm = -s.velocity.z / kFoot * 60;
+    i.loadG = s.load;
+    i.angleOfAttackDeg = toDegrees(s.alpha);
+    i.sideslipDeg = toDegrees(s.beta);
+    i.fuelKg = s.fuel;
+    i.fuelPercent = s.fuelCapacity > 0 ? 100 * s.fuel / s.fuelCapacity : 0;
+    for (const flight::EngineState& e : s.engines) i.afterburner = i.afterburner || e.afterburner;
+    i.stickRoll = c.aileron;
+    i.stickPitch = c.elevator;
+    i.rudder = c.rudder;
+    i.throttle = c.throttle;
+    i.speedbrake = c.speedbrake;
+    return i;
+}
+
+Mission readMission(const flight::Pilot& pilot)
+{
+    Mission m;
+    m.task = pilot.task();
+    m.phase = pilot.phase();
+    m.leader = pilot.leader();
+    m.avoiding = pilot.avoiding();
+    m.targetAltitudeFt = std::round(pilot.targetAltitude() / kFoot);
+    m.targetSpeedKt = std::round(pilot.targetSpeed() / kKnot);
+    const std::optional<double> heading = pilot.targetHeading();
+    m.targetHeadingDeg = heading ? std::round(toBearing(*heading)) : -1;
+    for (const flight::Waypoint& w : pilot.route()) {
+        Waypoint p;
+        p.latitudeDeg = w.position.lat;
+        p.longitudeDeg = w.position.lon;
+        p.altitudeFt = w.hasAltitude ? w.position.alt / kFoot : 0;
+        p.speedKt = w.speed ? *w.speed / kKnot : 0;
+        m.route.push_back(p);
+    }
+    m.nextWaypoint = static_cast<u32>(pilot.nextWaypoint());
+    return m;
+}
+
+Reply toReply(const flight::Reply& reply) { return {reply.accepted, reply.message}; }
+
+sen::util::GeodeticSituation situationOf(const flight::State& s, sen::TimeStamp time)
+{
+    sen::util::GeodeticSituation g;
+    g.timeStamp = time;
+    g.worldLocation = {s.position.lat, s.position.lon, s.position.alt};
+    g.orientation = {static_cast<f32>(s.heading), static_cast<f32>(s.pitch), static_cast<f32>(s.roll)};
+    g.velocityVector = {static_cast<f32>(s.velocity.x), static_cast<f32>(s.velocity.y), static_cast<f32>(s.velocity.z)};
+    g.angularVelocity = {static_cast<f32>(s.rates.x), static_cast<f32>(s.rates.y), static_cast<f32>(s.rates.z)};
+    g.accelerationVector = {static_cast<f32>(s.acceleration.x), static_cast<f32>(s.acceleration.y),
+                            static_cast<f32>(s.acceleration.z)};
+    return g;
+}
+
+} // namespace fleet

@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<model name="Boeing 737-300" category="transport" jsbsim="737" dis="1.2.225.50.0.0.0">
+<model name="Boeing 737-300" category="transport" jsbsim="737" dis="1.2.225.87.32.5.3">
   <limits max-load-g="2.5" min-load-g="0.2" max-alpha-deg="10" min-speed-kt="170" max-speed-kt="330"
           max-mach="0.8" ceiling-ft="37000" roll-rate-deg-s="14" roll-accel-deg-s2="14"/>
   <cruise speed-kt="280" altitude-ft="30000" bank-deg="25" load-change-g="0.2" climb-fpm="2200" descent-fpm="2200"
@@ -11,17 +11,17 @@
          yaw-slip="1421" yaw-rate="64.8"/>
   <!-- Surfaces: radians, positive with the trailing edge down (rudder: to the left). Positions: 0 in, 1 out. -->
   <parts>
-    <part type="Rudder" metric="Azimuth" property="fcs/rudder-pos-rad"/>
-    <part type="LeftAileron" metric="Elevation" property="fcs/left-aileron-pos-rad"/>
-    <part type="RightAileron" metric="Elevation" property="fcs/right-aileron-pos-rad"/>
-    <part type="LeftStabilator_StabilatorNumber1_" metric="Elevation" property="fcs/elevator-pos-rad"/>
-    <part type="RightStabilator_StabilatorNumber2_" metric="Elevation" property="fcs/elevator-pos-rad"/>
-    <part type="LeftFlap" metric="Elevation" property="fcs/flap-pos-norm" scale="0.698132"/>
-    <part type="RightFlap" metric="Elevation" property="fcs/flap-pos-norm" scale="0.698132"/>
-    <part type="SpeedBrake" metric="Position" property="fcs/speedbrake-pos-norm"/>
-    <part type="LandingGear" metric="Position" property="gear/gear-pos-norm"/>
-    <part type="LandingGear-Nose" metric="Position" property="gear/gear-pos-norm"/>
-    <part type="LandingGear-LeftMain" metric="Position" property="gear/gear-pos-norm"/>
-    <part type="LandingGear-RightMain" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="rudder" metric="azimuth" property="fcs/rudder-pos-rad"/>
+    <part type="leftAileron" metric="elevation" property="fcs/left-aileron-pos-rad"/>
+    <part type="rightAileron" metric="elevation" property="fcs/right-aileron-pos-rad"/>
+    <part type="leftStabilatorStabilatorNumber1" metric="elevation" property="fcs/elevator-pos-rad"/>
+    <part type="rightStabilatorStabilatorNumber2" metric="elevation" property="fcs/elevator-pos-rad"/>
+    <part type="leftFlap" metric="elevation" property="fcs/flap-pos-norm" scale="0.698132"/>
+    <part type="rightFlap" metric="elevation" property="fcs/flap-pos-norm" scale="0.698132"/>
+    <part type="speedBrake" metric="position" property="fcs/speedbrake-pos-norm"/>
+    <part type="landingGear" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearNose" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearLeftMain" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearRightMain" metric="position" property="gear/gear-pos-norm"/>
   </parts>
 </model>

@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<model name="F-15C Eagle" category="fighter" jsbsim="f15" dis="1.2.225.1.5.0.0">
+<model name="F-15C Eagle" category="fighter" jsbsim="f15" dis="1.2.225.1.5.3.0">
   <limits max-load-g="8" min-load-g="-2.5" max-alpha-deg="22" min-speed-kt="170" max-speed-kt="750"
           max-mach="2.0" ceiling-ft="55000" roll-rate-deg-s="180" roll-accel-deg-s2="400"/>
   <cruise speed-kt="350" altitude-ft="25000" bank-deg="50" load-change-g="0.7" climb-fpm="8000" descent-fpm="6000"
@@ -13,15 +13,15 @@
          yaw-slip="569.5" yaw-rate="16.2"/>
   <!-- Surfaces: radians, positive with the trailing edge down (rudder: to the left). Positions: 0 in, 1 out. -->
   <parts>
-    <part type="Rudder" metric="Azimuth" property="fcs/rudder-pos-rad"/>
-    <part type="LeftAileron" metric="Elevation" property="fcs/left-aileron-pos-rad"/>
-    <part type="RightAileron" metric="Elevation" property="fcs/right-aileron-pos-rad"/>
-    <part type="LeftStabilator_StabilatorNumber1_" metric="Elevation" property="fcs/elevator-pos-rad"/>
-    <part type="RightStabilator_StabilatorNumber2_" metric="Elevation" property="fcs/elevator-pos-rad"/>
-    <part type="SpeedBrake" metric="Position" property="fcs/speedbrake-pos-norm"/>
-    <part type="LandingGear" metric="Position" property="gear/gear-pos-norm"/>
-    <part type="LandingGear-Nose" metric="Position" property="gear/gear-pos-norm"/>
-    <part type="LandingGear-LeftMain" metric="Position" property="gear/gear-pos-norm"/>
-    <part type="LandingGear-RightMain" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="rudder" metric="azimuth" property="fcs/rudder-pos-rad"/>
+    <part type="leftAileron" metric="elevation" property="fcs/left-aileron-pos-rad"/>
+    <part type="rightAileron" metric="elevation" property="fcs/right-aileron-pos-rad"/>
+    <part type="leftStabilatorStabilatorNumber1" metric="elevation" property="fcs/elevator-pos-rad"/>
+    <part type="rightStabilatorStabilatorNumber2" metric="elevation" property="fcs/elevator-pos-rad"/>
+    <part type="speedBrake" metric="position" property="fcs/speedbrake-pos-norm"/>
+    <part type="landingGear" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearNose" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearLeftMain" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearRightMain" metric="position" property="gear/gear-pos-norm"/>
   </parts>
 </model>

@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<model name="Cessna 172P Skyhawk" category="light" jsbsim="c172p" dis="1.2.225.81.0.0.0">
+<model name="Cessna 172P Skyhawk" category="light" jsbsim="c172p" dis="1.2.225.85.11.1.0">
   <limits max-load-g="3.5" min-load-g="-1" max-alpha-deg="13" min-speed-kt="55" max-speed-kt="150"
           max-mach="0.25" ceiling-ft="13000" roll-rate-deg-s="35" roll-accel-deg-s2="60"/>
   <cruise speed-kt="105" altitude-ft="4500" bank-deg="25" load-change-g="0.2" climb-fpm="500" descent-fpm="600"
@@ -14,13 +14,13 @@
   </setup>
   <!-- Surfaces: radians, positive with the trailing edge down (rudder: to the left). Positions: 0 in, 1 out. -->
   <parts>
-    <part type="Rudder" metric="Azimuth" property="fcs/rudder-pos-rad"/>
-    <part type="LeftAileron" metric="Elevation" property="fcs/left-aileron-pos-rad"/>
-    <part type="RightAileron" metric="Elevation" property="fcs/right-aileron-pos-rad"/>
-    <part type="LeftStabilator_StabilatorNumber1_" metric="Elevation" property="fcs/elevator-pos-rad"/>
-    <part type="RightStabilator_StabilatorNumber2_" metric="Elevation" property="fcs/elevator-pos-rad"/>
-    <part type="LeftFlap" metric="Elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
-    <part type="RightFlap" metric="Elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
-    <part type="PropellerNumber1" metric="RotationRate" property="propulsion/engine/propeller-rpm" scale="0.10472"/>
+    <part type="rudder" metric="azimuth" property="fcs/rudder-pos-rad"/>
+    <part type="leftAileron" metric="elevation" property="fcs/left-aileron-pos-rad"/>
+    <part type="rightAileron" metric="elevation" property="fcs/right-aileron-pos-rad"/>
+    <part type="leftStabilatorStabilatorNumber1" metric="elevation" property="fcs/elevator-pos-rad"/>
+    <part type="rightStabilatorStabilatorNumber2" metric="elevation" property="fcs/elevator-pos-rad"/>
+    <part type="leftFlap" metric="elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
+    <part type="rightFlap" metric="elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
+    <part type="propellerNumber1" metric="rotationRate" property="propulsion/engine/propeller-rpm" scale="0.10472"/>
   </parts>
 </model>

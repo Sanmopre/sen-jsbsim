@@ -1,0 +1,30 @@
+#pragma once
+
+#include "stl/fleet/fleet.stl.h"
+
+#include "flight/fleet.h"
+
+#include "sen/core/base/timestamp.h"
+#include "sen/util/dr/algorithms.h"
+
+// From the units of the flight library (SI, radians) to the ones on the bus, and back.
+namespace fleet {
+
+double toRadians(double degrees);
+double toDegrees(double radians);
+// 0..360
+double toBearing(double radians);
+
+flight::Side toFlight(Side side);
+flight::Figure toFlight(Figure figure);
+flight::Weather toFlight(const Weather& weather);
+flight::Start toFlight(const Start& start, const flight::Model& model);
+
+ModelInfo describe(const flight::Model& model);
+Instruments readInstruments(const flight::Aircraft& aircraft);
+Mission readMission(const flight::Pilot& pilot);
+Reply toReply(const flight::Reply& reply);
+
+sen::util::GeodeticSituation situationOf(const flight::State& state, sen::TimeStamp time);
+
+} // namespace fleet

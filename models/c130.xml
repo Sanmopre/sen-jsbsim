@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<model name="C-130H Hercules" category="transport" jsbsim="C130" dis="1.2.225.4.1.0.0">
+<model name="C-130H Hercules" category="transport" jsbsim="C130" dis="1.2.225.4.1.1.1">
   <limits max-load-g="2.5" min-load-g="0.2" max-alpha-deg="11" min-speed-kt="120" max-speed-kt="280"
           max-mach="0.55" ceiling-ft="30000" roll-rate-deg-s="18" roll-accel-deg-s2="18"/>
   <cruise speed-kt="220" altitude-ft="18000" bank-deg="25" load-change-g="0.2" climb-fpm="1500" descent-fpm="1800"
@@ -11,17 +11,22 @@
          yaw-slip="2274" yaw-rate="145.8"/>
   <!-- Surfaces: radians, positive with the trailing edge down (rudder: to the left). Positions: 0 in, 1 out. -->
   <parts>
-    <part type="Rudder" metric="Azimuth" property="fcs/rudder-pos-rad"/>
-    <part type="LeftAileron" metric="Elevation" property="fcs/left-aileron-pos-rad"/>
-    <part type="RightAileron" metric="Elevation" property="fcs/right-aileron-pos-rad"/>
-    <part type="LeftStabilator_StabilatorNumber1_" metric="Elevation" property="fcs/elevator-pos-rad"/>
-    <part type="RightStabilator_StabilatorNumber2_" metric="Elevation" property="fcs/elevator-pos-rad"/>
-    <part type="LeftFlap" metric="Elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
-    <part type="RightFlap" metric="Elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
-    <part type="SpeedBrake" metric="Position" property="fcs/speedbrake-pos-norm"/>
-    <part type="LandingGear" metric="Position" property="gear/gear-pos-norm"/>
-    <part type="LandingGear-Nose" metric="Position" property="gear/gear-pos-norm"/>
-    <part type="LandingGear-LeftMain" metric="Position" property="gear/gear-pos-norm"/>
-    <part type="LandingGear-RightMain" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="rudder" metric="azimuth" property="fcs/rudder-pos-rad"/>
+    <part type="leftAileron" metric="elevation" property="fcs/left-aileron-pos-rad"/>
+    <part type="rightAileron" metric="elevation" property="fcs/right-aileron-pos-rad"/>
+    <part type="leftStabilatorStabilatorNumber1" metric="elevation" property="fcs/elevator-pos-rad"/>
+    <part type="rightStabilatorStabilatorNumber2" metric="elevation" property="fcs/elevator-pos-rad"/>
+    <part type="leftFlap" metric="elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
+    <part type="rightFlap" metric="elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
+    <part type="speedBrake" metric="position" property="fcs/speedbrake-pos-norm"/>
+    <part type="landingGear" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearNose" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearLeftMain" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearRightMain" metric="position" property="gear/gear-pos-norm"/>
+    <!-- The propellers turn at a constant 1020 rpm; pitch sets the thrust. -->
+    <part type="propellerNumber1" metric="rotationRate" property="propulsion/engine[0]/set-running" scale="106.8"/>
+    <part type="propellerNumber2" metric="rotationRate" property="propulsion/engine[1]/set-running" scale="106.8"/>
+    <part type="propellerNumber3" metric="rotationRate" property="propulsion/engine[2]/set-running" scale="106.8"/>
+    <part type="propellerNumber4" metric="rotationRate" property="propulsion/engine[3]/set-running" scale="106.8"/>
   </parts>
 </model>
