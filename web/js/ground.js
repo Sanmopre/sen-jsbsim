@@ -59,6 +59,11 @@ export class Ground {
         return 0;
     }
 
+    dispose() {
+        for (const { mesh } of this.#tiles.values()) if (mesh) this.#free(mesh);
+        this.#tiles.clear();
+    }
+
     get settled() {
         return this.#loading === 0;
     }
@@ -124,12 +129,16 @@ export class Ground {
     #forget() {
         const old = [...this.#tiles].filter(([, t]) => t.mesh && t.used < this.#age - 5).sort((a, b) => a[1].used - b[1].used);
         for (const [key, { mesh }] of old.slice(0, this.#tiles.size - KEEP)) {
-            this.group.remove(mesh);
-            mesh.geometry.dispose();
-            mesh.material.map.dispose();
-            mesh.material.dispose();
+            this.#free(mesh);
             this.#tiles.delete(key);
         }
+    }
+
+    #free(mesh) {
+        this.group.remove(mesh);
+        mesh.geometry.dispose();
+        mesh.material.map.dispose();
+        mesh.material.dispose();
     }
 }
 

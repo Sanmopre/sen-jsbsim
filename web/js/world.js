@@ -43,8 +43,11 @@ export class World {
         this.#listen();
     }
 
-    // Puts the origin of the scene here. Called once, before anything is drawn.
+    // Puts the origin of the scene here. Only while there are no aircraft.
     begin(lat, lon) {
+        if (this.ground) this.#scene.remove(this.ground.group);
+        this.ground?.dispose();
+        this.#look.centre.set(0, 0, 0);
         this.plane = new Plane(lat, lon);
         this.ground = new Ground(this.plane);
         this.#scene.add(this.ground.group);

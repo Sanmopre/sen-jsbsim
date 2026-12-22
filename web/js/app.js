@@ -109,7 +109,7 @@ const mission = a => {
     const m = a.mission;
     if (!m) return '';
     const parts = [m.phase ? `${m.task}: ${m.phase}` : m.task];
-    if (m.chasing) parts.push(`behind ${m.chasing}`);
+    if (m.chasing && !m.phase.includes(m.chasing)) parts.push(`after ${m.chasing}`);
     if (m.leader) parts.push(`with ${m.leader}`);
     if (m.avoiding) parts.push(`avoiding ${m.avoiding}`);
     return parts.join(', ');
@@ -275,15 +275,14 @@ async function playScenario(scenario, options) {
     const stop = stopScenario = () => { stopped = true; clearTimeout(timer); app.hint(); if (stopScenario === stop) stopScenario = null; };
     // After a stop the promise never settles, so the scenario just ends there.
     const pause = seconds => new Promise(resolve => { if (!stopped) timer = setTimeout(resolve, seconds * 1000); });
+    const teams = () => { if (!touring) world.frame([...fleet.aircraft.values()].filter(a => a.team !== 'neutral').map(a => a.name), 35); };
     const say = text => {
         if (stopped) return;
         app.hint(text);
         tell('Scenario', text);
+        setTimeout(teams, 500); // look at both sides, unless the tour is on
     };
-    // Look at both sides from above until the user, or the tour, takes over.
-    const added = () => { if (!touring) world.frame([...fleet.aircraft.keys()].filter(n => fleet.aircraft.get(n).team !== 'neutral'), 45); };
     try {
-        setTimeout(added, 3000);
         const refused = await scenario.play(fleet, say, pause, options);
         for (const text of refused) console.log('refused', text);
         setTimeout(stop, 8000);
@@ -344,12 +343,12 @@ $('speak').onsubmit = async e => {
 // ---- the life of the page ----
 
 fleet.addEventListener('added', ({ detail: name }) => {
-    if (!world.plane) {
+    if (fleet.aircraft.size === 1) {
         const { latitudeDeg, longitudeDeg } = fleet.aircraft.get(name).instruments;
         world.begin(latitudeDeg, longitudeDeg);
         $('credit').textContent = world.ground.credit;
         // The others follow at once; wait for them before pointing the camera.
-        setTimeout(() => { world.frame([...fleet.aircraft.keys()]); setView(world.view, null); }, 300);
+        setTimeout(() => { if (!stopScenario) { world.frame([...fleet.aircraft.keys()]); setView(world.view, null); } }, 300);
     }
     world.add(name);
     addRow(name);

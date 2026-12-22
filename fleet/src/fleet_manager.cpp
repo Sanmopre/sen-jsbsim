@@ -66,6 +66,7 @@ public:
 protected:
     Reply spawnImpl(const Start& start) override
     {
+        if (aircraft_.count(start.name)) return {false, "there already is an aircraft called " + start.name};
         const flight::Model* model = fleet_->findModel(start.model);
         if (!model) return {false, "there is no aircraft model '" + start.model + "'"};
         for (const double n : {start.latitudeDeg, start.longitudeDeg, start.altitudeFt, start.headingDeg, start.speedKt})
