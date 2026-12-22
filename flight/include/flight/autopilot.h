@@ -43,14 +43,14 @@ public:
 private:
     void roll(const State& s, const Demand& d, double error, double dt);
     void pitch(const State& s, const Demand& d, double load, double dt);
-    void yaw(const State& s);
+    void yaw(const State& s, double dt);
     void throttle(const State& s, const Demand& d, double dt);
 
     Model model_;
     Controls controls_;
     double rollCommand_ = 0;   // rad/s
     double loadCommand_ = 1;   // g
-    double rollIntegral_ = 0, pitchIntegral_ = 0, throttleIntegral_ = 0.5;
+    double rollIntegral_ = 0, pitchIntegral_ = 0, yawIntegral_ = 0, throttleIntegral_ = 0.5;
     double thrustAccel_ = 0;
     bool saturated_ = false;
 };

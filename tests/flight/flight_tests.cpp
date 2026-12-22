@@ -1,0 +1,718 @@
+// Flies the aircraft models without sen and checks that they move like aircraft.
+//
+//   flight_tests              runs everything
+//   flight_tests <case>...    runs these cases, such as "turn/f16"; -v also prints what was measured
+//   flight_tests --list
+#include "flight/fleet.h"
+
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <map>
+#include <sstream>
+#include <vector>
+
+using namespace flight;
+
+namespace {
+
+bool verbose = false;
+std::vector<std::string> failures;
+
+void check(bool ok, const std::string& what)
+{
+    if (!ok && failures.size() < 20) failures.push_back(what);
+}
+
+template <typename T>
+std::string str(T value)
+{
+    std::ostringstream s;
+    s << value;
+    return s.str();
+}
+
+// The number must lie in this range.
+void measure(const std::string& what, double value, double least, double most)
+{
+    const bool ok = value >= least && value <= most;
+    const std::string line = what + " is " + str(value) + ", allowed " + str(least) + " to " + str(most);
+    if (verbose) std::printf("    %s %s\n", ok ? " " : "!", line.c_str());
+    check(ok, line);
+}
+
+double degrees(double radians) { return radians / kDeg; }
+
+// Watches one aircraft at every step and notices what no aircraft can do.
+class Watch {
+public:
+    explicit Watch(const Aircraft& aircraft) : a_(aircraft), last_(aircraft.state()) {}
+
+    double maxLoad = -99, minLoad = 99, maxBank = 0, maxSlip = 0, lowest = 1e9, highest = -1e9, slowest = 1e9, fastest = 0;
+    bool calm = true; // no turbulence and no wind change
+
+    void look()
+    {
+        const State& s = a_.state();
+        const Model& m = a_.model();
+        const double dt = Airframe::kStep;
+        const std::string who = a_.name() + " at " + str(s.time) + " s: ";
+        check(std::isfinite(s.position.alt + s.roll + s.pitch + s.heading + s.airspeed), who + "the state is not a number");
+
+        // Moves by its velocity, and changes that by its acceleration: no jumps.
+        const Vec3 step = offsetNed(last_.position, s.position);
+        const Vec3 mean = (s.velocity + last_.velocity) * 0.5;
+        check(norm(step - mean * dt) < 0.02, who + "jumped " + str(norm(step - mean * dt)) + " m");
+        const Vec3 change = s.velocity - last_.velocity;
+        check(norm(change) < 1.6 * m.maxLoad * kGravity * dt, who + "velocity jumped " + str(norm(change)) + " m/s");
+        check(norm(change - s.acceleration * dt) < 0.25, who + "velocity and acceleration disagree");
+        // Turns by its rates.
+        const double turned = std::acos(clamp(dot(s.forward, last_.forward), -1, 1));
+        const double rates = std::hypot(s.rates.y, s.rates.z);
+        check(turned < (rates + 0.05) * dt + 0.002, who + "the nose jumped");
+        check(std::abs(s.rates.x) < 1.35 * m.rollRate + 0.1, who + "rolls at " + str(degrees(s.rates.x)) + " deg/s");
+        check(std::abs(s.rates.x - last_.rates.x) < 6 * m.rollAccel * dt + 0.02, who + "the roll starts with a jerk");
+
+        // Stays within what the airframe takes.
+        check(s.load < 1.08 * m.maxLoad + 0.1 && s.load > m.minLoad - 0.4, who + str(s.load) + " g");
+        check(s.alpha < m.maxAlpha + 0.05, who + "angle of attack " + str(degrees(s.alpha)) + " deg");
+        check(s.calibrated < 1.06 * m.maxSpeed, who + "too fast, " + str(s.calibrated / kKnot) + " kt");
+        check(s.heightAboveGround > 30, who + "too low, " + str(s.heightAboveGround) + " m");
+        for (const EngineState& e : s.engines) check(e.running, who + "an engine stopped");
+
+        maxLoad = std::max(maxLoad, s.load);
+        minLoad = std::min(minLoad, s.load);
+        maxBank = std::max(maxBank, std::abs(s.roll));
+        maxSlip = std::max(maxSlip, std::abs(s.beta));
+        lowest = std::min(lowest, s.position.alt);
+        highest = std::max(highest, s.position.alt);
+        slowest = std::min(slowest, s.calibrated);
+        fastest = std::max(fastest, s.calibrated);
+        last_ = s;
+    }
+
+private:
+    const Aircraft& a_;
+    State last_;
+};
+
+struct Sky {
+    Fleet fleet{MODEL_FOLDER, JSBSIM_FOLDER};
+    std::map<std::string, Watch> watches;
+    std::vector<std::string> news;
+    double time = 0;
+
+    Aircraft& add(const std::string& name, const std::string& model, Vec3 offset = {}, double heading = 0, double speed = 0,
+                  double altitude = 0)
+    {
+        const Model* m = fleet.findModel(model);
+        if (!m) throw std::runtime_error("no model " + model);
+        Start start;
+        start.position = moved({47, 11, altitude > 0 ? altitude : m->cruiseAltitude}, offset);
+        start.heading = heading;
+        start.calibrated = speed > 0 ? speed : m->cruiseSpeed;
+        Aircraft& a = fleet.spawn(name, model, start);
+        watches.emplace(name, Watch(a));
+        return a;
+    }
+
+    // Flies on; stops early when `until` says so. Returns the time flown.
+    double fly(double seconds, const std::function<bool()>& until = {})
+    {
+        for (double t = 0; t < seconds; t += Airframe::kStep) {
+            fleet.advance(Airframe::kStep);
+            time += Airframe::kStep;
+            for (auto& [name, watch] : watches) watch.look();
+            for (const auto& [name, a] : fleet.aircraft())
+                for (std::string& n : a->pilot().takeNews()) {
+                    if (verbose) std::printf("      %6.1f s %s: %s\n", time, name.c_str(), n.c_str());
+                    news.push_back(name + ": " + n);
+                }
+            if (until && until()) return t;
+        }
+        return seconds;
+    }
+
+    bool heard(const std::string& text) const
+    {
+        for (const std::string& n : news)
+            if (n.find(text) != std::string::npos) return true;
+        return false;
+    }
+};
+
+void accept(const Reply& reply) { check(reply.accepted, "refused: " + reply.message); }
+void refuse(const Reply& reply) { check(!reply.accepted, "should have refused: " + reply.message); }
+
+double headingError(const State& s, double wanted) { return degrees(std::abs(wrapPi(s.heading - wanted))); }
+
+// ---------------------------------------------------------------------------------------------- one aircraft, any model
+
+void straightAndLevel(const std::string& model)
+{
+    Sky sky;
+    Aircraft& a = sky.add("one", model);
+    const double altitude = a.model().cruiseAltitude;
+    sky.fly(60);
+    const Watch& w = sky.watches.at("one");
+    measure("lowest, m from the altitude", w.lowest - altitude, -8, 8);
+    measure("highest, m from the altitude", w.highest - altitude, -8, 8);
+    measure("heading error, deg", headingError(a.state(), 0), 0, 1);
+    measure("speed error, kt", (a.state().calibrated - a.model().cruiseSpeed) / kKnot, -5, 5);
+    measure("most bank, deg", degrees(w.maxBank), 0, 2);
+    measure("most sideslip, deg", degrees(w.maxSlip), 0, 0.7);
+    measure("load, g", w.maxLoad, 0.97, 1.05);
+}
+
+void turn(const std::string& model)
+{
+    for (const double sign : {1.0, -1.0}) {
+        Sky sky;
+        Aircraft& a = sky.add("one", model);
+        const Model& m = a.model();
+        const double altitude = m.cruiseAltitude, wanted = sign * 120 * kDeg;
+        accept(a.pilot().setHeading(wrap2Pi(wanted), Side::shortest));
+        double overshoot = 0, flown = 0, steadyLoad = 0, steadyBank = 0, steadySlip = 0;
+        int steady = 0;
+        sky.fly(240, [&] {
+            const State& s = a.state();
+            flown += s.rates.z * std::cos(s.roll) * Airframe::kStep;
+            const double left = sign * wrapPi(wanted - s.heading);
+            if (left < 0 && left > -1) overshoot = std::max(overshoot, -left);
+            if (left > 40 * kDeg && left < 80 * kDeg) {
+                steadyLoad += s.load, steadyBank += std::abs(s.roll), steadySlip += std::abs(s.beta), ++steady;
+                check(sign * s.roll > 0, "banks to the outside of the turn");
+            }
+            return false;
+        });
+        const Watch& w = sky.watches.at("one");
+        check(steady > 0, "never got into the turn");
+        steady = std::max(steady, 1);
+        measure("bank in the turn, deg", degrees(steadyBank / steady), degrees(m.bank) - 4, degrees(m.bank) + 3);
+        // A level turn needs 1/cos(bank) g, whatever the aircraft.
+        measure("load against 1/cos(bank)", steadyLoad / steady * std::cos(steadyBank / steady), 0.95, 1.05);
+        measure("sideslip in the turn, deg", degrees(steadySlip / steady), 0, 0.8);
+        measure("overshoot, deg", degrees(overshoot), 0, 2.5);
+        measure("heading error, deg", headingError(a.state(), wanted), 0, 1);
+        measure("altitude lost, m", altitude - w.lowest, -1, 30);
+        measure("altitude gained, m", w.highest - altitude, -1, 30);
+        measure("slowest, kt", w.slowest / kKnot, m.minSpeed / kKnot, 999);
+    }
+}
+
+void climbAndDescend(const std::string& model)
+{
+    Sky sky;
+    const double base = std::max(1200.0, 0.5 * sky.fleet.findModel(model)->cruiseAltitude);
+    Aircraft& a = sky.add("one", model, {}, 1.0, 0, base);
+    const Model& m = a.model();
+    Watch& w = sky.watches.at("one");
+    for (const double step : {900.0, -900.0}) {
+        const double from = a.state().position.alt, to = from + step;
+        accept(a.pilot().setAltitude(to));
+        w.lowest = 1e9, w.highest = -1e9, w.maxLoad = -99, w.minLoad = 99;
+        const double t = sky.fly(700, [&] { return std::abs(a.state().position.alt - to) < 15; });
+        measure(step > 0 ? "average climb, fpm" : "average descent, fpm", std::abs(step) / t / kFoot * 60,
+                std::min(200.0, 0.3 * m.climbRate / kFoot * 60), 1.1 * std::max(m.climbRate, m.sinkRate) / kFoot * 60);
+        sky.fly(40);
+        measure("altitude error, m", a.state().position.alt - to, -6, 6);
+        measure("overshoot, m", step > 0 ? w.highest - to : to - w.lowest, -9, 12);
+        measure("load, g", w.maxLoad, 1, 1 + 1.6 * m.comfortLoad);
+        measure("least load, g", w.minLoad, 1 - 1.6 * m.comfortLoad, 1);
+        measure("slowest, kt from the speed", (w.slowest - m.cruiseSpeed) / kKnot, -0.12 * m.cruiseSpeed / kKnot, 0);
+    }
+}
+
+void changeSpeed(const std::string& model)
+{
+    Sky sky;
+    Aircraft& a = sky.add("one", model);
+    const Model& m = a.model();
+    const double altitude = m.cruiseAltitude;
+    for (const double speed : {std::max(1.1 * m.minSpeed, 0.75 * m.cruiseSpeed), m.cruiseSpeed}) {
+        accept(a.pilot().setSpeed(speed));
+        const double t = sky.fly(400, [&] { return std::abs(a.state().calibrated - speed) < 2 * kKnot; });
+        measure("time to change speed, s", t, 1, 300);
+        sky.fly(30);
+        measure("speed error, kt", (a.state().calibrated - speed) / kKnot, -6, 6);
+    }
+    const Watch& w = sky.watches.at("one");
+    measure("lowest, m from the altitude", w.lowest - altitude, -25, 1);
+    measure("highest, m from the altitude", w.highest - altitude, -1, 25);
+}
+
+void roughAir(const std::string& model)
+{
+    Sky sky;
+    Aircraft& a = sky.add("one", model);
+    sky.fleet.setWeather({{-15, 20, 0}, 3});
+    sky.fly(20);
+    accept(a.pilot().setHeading(90 * kDeg, Side::shortest));
+    double sum = 0, squares = 0;
+    int n = 0;
+    sky.fly(150, [&] {
+        if (sky.time > 90) sum += a.state().load, squares += a.state().load * a.state().load, ++n;
+        return false;
+    });
+    const Watch& w = sky.watches.at("one");
+    const double shake = std::sqrt(std::max(0.0, squares / n - sum / n * sum / n));
+    measure("shaking, g rms", shake, 0.005, 0.5);
+    measure("heading error, deg", headingError(a.state(), 90 * kDeg), 0, 8);
+    measure("altitude error, m", a.state().position.alt - a.model().cruiseAltitude, -60, 60);
+    measure("slowest, part of the least speed", w.slowest / a.model().minSpeed, 0.9, 99);
+}
+
+void route(const std::string& model)
+{
+    Sky sky;
+    Aircraft& a = sky.add("one", model);
+    const Model& m = a.model();
+    const double v = a.state().airspeed;
+    const double radius = v * v / (kGravity * std::tan(m.bank));
+    const double leg = 4 * radius + 40 * v; // room for the turns
+    const GeoPoint home = a.state().position;
+    std::vector<Waypoint> points;
+    for (const Vec3 p : {Vec3{leg, 0, 0}, Vec3{leg, leg, 0}, Vec3{0, leg, 0}}) points.push_back({moved(home, p), false, {}});
+    points[1].hasAltitude = true;
+    points[1].position.alt = m.cruiseAltitude + 200;
+    accept(a.pilot().flyRoute(points, false));
+
+    std::vector<double> nearest(3, 1e9);
+    double aside = 0;
+    int samples = 0;
+    sky.fly(4 * leg / v, [&] {
+        const GeoPoint& p = a.state().position;
+        for (int i = 0; i < 3; ++i) nearest[i] = std::min(nearest[i], distance(p, points[i].position));
+        // Halfway along the second leg it has to be on the line.
+        const Vec3 off = offsetNed(home, p);
+        if (off.y > 0.55 * leg && off.y < 0.65 * leg && off.x > 0.5 * leg) aside = std::max(aside, std::abs(off.x - leg)), ++samples;
+        return sky.heard("route finished");
+    });
+    check(sky.heard("route finished"), "never finished the route");
+    for (int i = 0; i < 3; ++i) measure("passes a waypoint at, m", nearest[i], 0, std::max(400.0, 1.2 * radius));
+    check(samples > 0, "never flew the second leg");
+    measure("off the line of a leg, m", aside, 0, 0.12 * radius + 60);
+    measure("altitude error, m", a.state().position.alt - m.cruiseAltitude - 200, -15, 15);
+}
+
+void orbit(const std::string& model)
+{
+    for (const double wind : {0.0, 0.1}) {
+        Sky sky;
+        Aircraft& a = sky.add("one", model);
+        const Model& m = a.model();
+        const double v = a.state().airspeed;
+        sky.fleet.setWeather({{wind * v, 0, 0}, 0});
+        const double radius = 2 * v * v / (kGravity * std::tan(m.bank));
+        const GeoPoint centre = moved(a.state().position, {2 * radius, 2 * radius, 0});
+        const bool clockwise = wind == 0;
+        accept(a.pilot().orbit(centre, radius, clockwise));
+        sky.fly(4 * radius / v + 60);
+        double worst = 0, sense = 0;
+        sky.fly(2 * kPi * radius / v, [&] {
+            const State& s = a.state();
+            worst = std::max(worst, std::abs(distance(centre, s.position) - radius));
+            const Vec3 off = offsetNed(centre, s.position);
+            sense = (off.x * s.velocity.y - off.y * s.velocity.x) * (clockwise ? 1 : -1);
+            check(sense > 0, "flies round the wrong way");
+            return false;
+        });
+        measure("off the circle, part of the radius", worst / radius, 0, wind > 0 ? 0.06 : 0.03);
+    }
+}
+
+void hardTurn(const std::string& model)
+{
+    Sky sky;
+    Aircraft& a = sky.add("one", model);
+    const Model& m = a.model();
+    const double load = std::min(0.75 * m.maxLoad, 6.0);
+    accept(a.pilot().hardTurn(170 * kDeg, Side::right, load));
+    double altitudeOff = 0;
+    const double t = sky.fly(200, [&] {
+        altitudeOff = std::max(altitudeOff, std::abs(a.state().position.alt - m.cruiseAltitude));
+        return sky.heard("turn finished");
+    });
+    check(sky.heard("turn finished"), "never finished the turn");
+    const Watch& w = sky.watches.at("one");
+    measure("time, s", t, 3, 120);
+    measure("most load, g", w.maxLoad, 1.1, load + 0.5);
+    measure("altitude change, m", altitudeOff, 0, 60);
+    sky.fly(20);
+    measure("heading error, deg", headingError(a.state(), 170 * kDeg), 0, 3);
+    refuse(a.pilot().hardTurn(0, Side::left, m.maxLoad + 1));
+}
+
+void pullUp(const std::string& model)
+{
+    Sky sky;
+    const Model& known = *sky.fleet.findModel(model);
+    Aircraft& a = sky.add("one", model, {}, 0, 0, 700);
+    refuse(a.pilot().setAltitude(20));
+    // A floor that rises, as a hill would: the aircraft has to climb away by itself.
+    a.pilot().setFloor(1600);
+    sky.fly(120);
+    check(sky.heard("pulling up"), "did not notice");
+    measure("height reached, m", a.state().heightAboveGround, 850, 6000);
+    measure("least speed, part of the slowest allowed", sky.watches.at("one").slowest / known.minSpeed, 0.85, 99);
+}
+
+void movingParts(const std::string& model)
+{
+    Sky sky;
+    Aircraft& a = sky.add("one", model);
+    const Model& m = a.model();
+    std::map<std::string, std::size_t> index;
+    for (std::size_t i = 0; i < m.parts.size(); ++i) index[m.parts[i].type] = i;
+    check(m.parts.size() >= 7, "only " + str(m.parts.size()) + " moving parts");
+    const auto part = [&](const std::string& name) {
+        return index.count(name) ? a.airframe().parts()[index[name]] : (check(false, "no " + name), 0.0);
+    };
+    for (const double sign : {1.0, -1.0}) {
+        // Rolling into a turn: the aileron on the side of the turn goes up, the other one down.
+        accept(a.pilot().setHeading(wrap2Pi(a.state().heading + sign * 120 * kDeg), Side::shortest));
+        double left = 0, right = 0;
+        sky.fly(1.5, [&] {
+            left = std::max(left, sign * part("leftAileron"));
+            right = std::max(right, -sign * part("rightAileron"));
+            return false;
+        });
+        measure("aileron on the outside goes down, deg", degrees(left), 0.05, 45);
+        measure("aileron on the inside goes up, deg", degrees(right), 0.05, 45);
+        sky.fly(40);
+    }
+    // Pulling: the trailing edge of the tail goes up. Compare it with level flight.
+    const double before = part("leftStabilatorStabilatorNumber1") + part("rightStabilatorStabilatorNumber2");
+    double most = 0;
+    accept(a.pilot().hardTurn(wrap2Pi(a.state().heading + 170 * kDeg), Side::right, std::min(3.0, 0.7 * m.maxLoad)));
+    sky.fly(8, [&] {
+        most = std::max(most, before - part("leftStabilatorStabilatorNumber1") - part("rightStabilatorStabilatorNumber2"));
+        return false;
+    });
+    measure("tail trailing edge goes up in a pull, deg", degrees(most) / 2, 0.1, 45);
+
+    // Whatever else is published has to answer the lever that moves it.
+    const auto operate = [&](const std::string& name, double least, const std::function<void(Controls&)>& set) {
+        if (!index.count(name)) return;
+        Airframe airframe(m, JSBSIM_FOLDER);
+        airframe.start({{47, 11, 1500}, 0, 0.9 * m.cruiseSpeed}, {});
+        Controls c = a.controls();
+        for (int i = 0; i < 120; ++i) airframe.step(c);
+        const double from = airframe.parts()[index[name]];
+        set(c);
+        double moved = 0;
+        for (int i = 0; i < 1800; ++i) {
+            airframe.step(c);
+            moved = std::max(moved, std::abs(airframe.parts()[index[name]] - from));
+            if (moved > least || airframe.state().heightAboveGround < 100) break;
+        }
+        measure(name + " moves", moved, least, 7);
+    };
+    for (const char* flap : {"leftFlap", "rightFlap"}) operate(flap, 0.1, [](Controls& c) { c.flaps = 1; });
+    for (const char* gear : {"landingGear", "landingGearNose", "landingGearLeftMain", "landingGearRightMain"})
+        operate(gear, 0.9, [](Controls& c) { c.gearDown = true; });
+    operate("speedBrake", 0.5, [](Controls& c) { c.speedbrake = 1; });
+    operate("rudder", 0.02, [](Controls& c) { c.rudder = 1; });
+    for (const auto& [name, i] : index)
+        if (name.rfind("propeller", 0) == 0) measure(name + ", rad/s", part(name), 50, 350);
+}
+
+// ---------------------------------------------------------------------------------------------- figures
+
+void figure(const std::string& model, Figure f)
+{
+    for (const bool right : {true, false}) {
+        Sky sky;
+        const double altitude = f == Figure::splitS ? (model == "t38" ? 7500 : 5500) : std::max(3500.0, 0.6 * sky.fleet.findModel(model)->cruiseAltitude);
+        Aircraft& a = sky.add("one", model, {}, 0, 0, altitude);
+        accept(a.pilot().flyFigure(f, right));
+        bool inverted = false;
+        double steepest = 0, rolled = 0;
+        const double t = sky.fly(150, [&] {
+            const State& s = a.state();
+            inverted = inverted || -s.down.z < -0.9;
+            steepest = std::max(steepest, -s.forward.z);
+            rolled += s.rates.x * Airframe::kStep;
+            return sky.heard("finished");
+        });
+        check(sky.heard("finished") && !sky.heard("cannot reach") && !sky.heard("abandoned"), "did not finish");
+        const Watch& w = sky.watches.at("one");
+        measure("time, s", t, 3, 110);
+        const double change = a.state().position.alt - altitude;
+        const bool turnsBack = f == Figure::immelmann || f == Figure::splitS || f == Figure::halfCubanEight || f == Figure::wingover;
+        const double course = std::atan2(a.state().velocity.y, a.state().velocity.x);
+        measure("course at the end, deg off", degrees(std::abs(wrapPi(course - (turnsBack ? kPi : 0)))), 0, 15);
+        // A wingover may lean past the vertical, but no more.
+        if (f != Figure::wingover) {
+            check(inverted, "should be on its back once");
+        }
+        if (f == Figure::loop) measure("height of the loop, m", w.highest - altitude, 250, 3500);
+        if (f == Figure::loop || f == Figure::halfCubanEight) measure("altitude change, m", change, -450, 450);
+        if (f == Figure::immelmann) measure("altitude gained, m", change, 250, 3500);
+        if (f == Figure::splitS) measure("altitude lost, m", -change, 250, 3500);
+        if (f == Figure::barrelRoll || f == Figure::aileronRoll) {
+            measure("rolled in the right sense, deg", degrees(rolled) * (right ? 1 : -1), 250, 460);
+            measure("altitude change, m", change, -300, 300);
+        }
+        sky.fly(45);
+        measure("bank afterwards, deg", degrees(std::abs(a.state().roll)), 0, 5);
+        measure("load afterwards, g", a.state().load, 0.8, 1.2);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------- several aircraft
+
+void formation(const std::string& leader, const std::string& wingman)
+{
+    Sky sky;
+    // Both at a speed and altitude that suits the slower one.
+    const Model &l = *sky.fleet.findModel(leader), &w = *sky.fleet.findModel(wingman);
+    const double speed = std::min(l.cruiseSpeed, w.cruiseSpeed), altitude = std::min(l.cruiseAltitude, w.cruiseAltitude);
+    Aircraft& one = sky.add("lead", leader, {}, 0, speed, altitude);
+    Aircraft& two = sky.add("wing", wingman, {-2500, 1500, 100}, 0.5, speed, altitude);
+    const bool agile = w.maxLoad > 4;
+    const Vec3 place = agile ? Vec3{-20, 25, 5} : Vec3{-60, 80, 0};
+    accept(two.pilot().joinFormation("lead", place.y, -place.x, -place.z));
+    const auto off = [&] {
+        const State& s = one.state();
+        const Vec3 ahead = normalized({s.velocity.x, s.velocity.y, 0});
+        const Vec3 slot = ahead * place.x + Vec3{-ahead.y, ahead.x, 0} * place.y + Vec3{0, 0, place.z};
+        return norm(offsetNed(s.position, two.state().position) - slot);
+    };
+    double nearest = 1e9;
+    const auto watch = [&] {
+        nearest = std::min(nearest, norm(offsetNed(one.state().position, two.state().position)));
+        return false;
+    };
+    const double limit = agile ? 5 : 15;
+    const double t = sky.fly(700, [&] { return watch(), off() < limit; });
+    // An airliner has little speed to spare for catching up.
+    measure("time to join, s", t, 0, agile ? 200 : 600);
+    sky.fly(40, watch);
+    measure("off its place, m", off(), 0, limit);
+    accept(one.pilot().setHeading(120 * kDeg, Side::right));
+    double worst = 0;
+    sky.fly(60, [&] { return worst = std::max(worst, off()), watch(); });
+    measure("off its place in a turn, m", worst, 0, agile ? 25 : 90);
+    sky.fly(60, watch);
+    measure("off its place after the turn, m", off(), 0, limit);
+    measure("nearest to each other, m", nearest, agile ? 18 : 50, 1e9);
+    sky.watches.erase("lead");
+    sky.fleet.remove("lead");
+    sky.fly(10);
+    check(sky.heard("lead is gone") && two.pilot().leader().empty(), "did not notice that the leader is gone");
+}
+
+// An agile aircraft gets behind a transport that tries to shake it off, and stays there.
+void chase()
+{
+    Sky sky;
+    Aircraft& one = sky.add("one", "f16", {}, 0, 0, 5000);
+    Aircraft& two = sky.add("two", "c130", {6000, 3000, 0}, kPi, 0, 5000);
+    accept(one.pilot().chase("two", 400));
+    accept(two.pilot().evade({"one"}));
+    double nearest = 1e9, behind = 0;
+    sky.fly(240, [&] {
+        const Vec3 gap = offsetNed(one.state().position, two.state().position);
+        nearest = std::min(nearest, norm(gap));
+        const double aspect = std::acos(clamp(dot(normalized(gap), normalized(two.state().velocity)), -1, 1));
+        if (sky.time > 120 && aspect < 60 * kDeg && norm(gap) < 2000) behind += Airframe::kStep;
+        return false;
+    });
+    check(sky.heard("two: one is behind me") && sky.heard("on the tail of two"), "never got there");
+    measure("time spent behind in the last two minutes, s", behind, 50, 121);
+    measure("nearest, m", nearest, 100, 1500);
+    accept(one.pilot().levelOff());
+    sky.watches.erase("one");
+    sky.fleet.remove("one");
+    sky.fly(5);
+    check(sky.heard("nobody left"), "still evading");
+    sky.fly(30);
+    measure("bank afterwards, deg", degrees(std::abs(two.state().roll)), 0, 5);
+    refuse(two.pilot().mockFight({"one"}));
+    refuse(two.pilot().chase("one", 10));
+}
+
+void mockFight()
+{
+    Sky sky;
+    std::vector<std::string> blue, red;
+    int i = 0;
+    for (const char* m : {"f16", "f15", "f16", "t38", "a4", "p51d", "a4", "t38"}) {
+        blue.push_back("blue" + str(++i));
+        sky.add(blue.back(), m, {700.0 * i, 0, 0}, kPi / 2, 0, 4500);
+    }
+    for (const char* m : {"f16", "f15", "f16"}) {
+        red.push_back("red" + str(++i));
+        sky.add(red.back(), m, {700.0 * (i - 6), 9000, 0}, -kPi / 2, 0, 5000);
+    }
+    for (const std::string& b : blue) accept(sky.fleet.find(b)->pilot().mockFight(red));
+    for (const std::string& r : red) accept(sky.fleet.find(r)->pilot().mockFight(blue));
+    double nearest = 1e9, inverted = 0;
+    sky.fly(180, [&] {
+        const auto& all = sky.fleet.aircraft();
+        for (auto a = all.begin(); a != all.end(); ++a) {
+            if (a->second->state().down.z < 0) inverted += Airframe::kStep;
+            for (auto b = all.begin(); b != a; ++b)
+                nearest = std::min(nearest, norm(offsetNed(a->second->state().position, b->second->state().position)));
+        }
+        return false;
+    });
+    check(sky.heard("breaking") && sky.heard("shook off") && sky.heard("on the tail"), "nobody fought");
+    measure("nearest to each other, m", nearest, 60, 1e9);
+    measure("flown on the back, all together, s", inverted, 20, 1e9);
+}
+
+void avoidance()
+{
+    // Head on, crossing and overtaking, at the same altitude.
+    const auto meet = [](double bearing, const std::string& other, double seconds) {
+        Sky sky;
+        const Model &m = *sky.fleet.findModel("a4"), &n = *sky.fleet.findModel(other);
+        const double altitude = std::min(m.cruiseAltitude, n.cruiseAltitude);
+        Aircraft& one = sky.add("one", "a4", {}, 0, 0, altitude);
+        const double v = one.state().airspeed, u = n.cruiseSpeed * v / m.cruiseSpeed;
+        Aircraft& two = sky.add("two", other,
+                                {v * seconds - u * seconds * std::cos(bearing), -u * seconds * std::sin(bearing), 0}, bearing, 0,
+                                altitude);
+        sky.fly(0.01);
+        double nearest = 1e9;
+        sky.fly(2 * seconds, [&] {
+            return nearest = std::min(nearest, norm(offsetNed(one.state().position, two.state().position))), false;
+        });
+        measure("nearest at " + str(degrees(bearing)) + " deg, m", nearest, 100, 1e9);
+        sky.fly(90);
+        measure("back at its altitude, m off", one.state().position.alt - altitude, -10, 10);
+        measure("back at its altitude, m off", two.state().position.alt - altitude, -10, 10);
+        check(sky.heard("clear of"), "never clear");
+    };
+    meet(kPi, "a4", 60);
+    meet(kPi / 2, "f16", 60);
+    meet(0, "c130", 120);
+}
+
+void manyAircraft()
+{
+    Sky sky;
+    int i = 0;
+    std::vector<Aircraft*> all;
+    for (int round = 0; round < 3; ++round)
+        for (const Model& m : sky.fleet.models()) {
+            all.push_back(&sky.add(m.id + "-" + str(round), m.id, {4000.0 * (i % 6), 4000.0 * (i / 6), 0}, 0.7 * i));
+            ++i;
+        }
+    // Orders keep coming, some while the last one is still going on.
+    unsigned random = 1;
+    const auto dice = [&](unsigned n) { return (random = random * 1103515245u + 12345u) / 65536u % n; };
+    for (int k = 0; k < 40; ++k) {
+        for (int j = 0; j < 6; ++j) {
+            Pilot& p = all[dice(unsigned(all.size()))]->pilot();
+            const Model& m = all[0]->model();
+            switch (dice(6)) {
+            case 0: p.setHeading(dice(360) * kDeg, Side::shortest); break;
+            case 1: p.setAltitude(1000 + dice(8000)); break;
+            case 2: p.setSpeed((60 + dice(300)) * kKnot); break;
+            case 3: p.flyFigure(Figure(dice(7)), dice(2) == 0); break;
+            case 4: p.hardTurn(dice(360) * kDeg, Side::shortest, 1.1 + 0.1 * dice(unsigned(10 * m.maxLoad))); break;
+            case 5: p.joinFormation(all[dice(unsigned(all.size()))]->name(), 60, 60, 0); break;
+            }
+        }
+        sky.fly(6);
+    }
+    if (verbose) std::printf("      %d aircraft, %.0f s\n", i, sky.time);
+}
+
+void refusals()
+{
+    Sky sky;
+    const auto cannot = [&](const std::string& name, const std::string& model, double lat, double altitude, double speed) {
+        try {
+            sky.fleet.spawn(name, model, {{lat, 0, altitude}, 0, speed * kKnot});
+            check(false, "spawned " + name + ", a " + model);
+        } catch (const std::invalid_argument&) {
+        }
+    };
+    Aircraft& a = sky.add("one", "b737");
+    cannot("one", "b737", 0, 5000, 250);
+    cannot("", "b737", 0, 5000, 250);
+    cannot("two words", "b737", 0, 5000, 250);
+    cannot("two", "b747", 0, 5000, 250);
+    cannot("two", "b737", 95, 5000, 250);
+    cannot("two", "b737", 0, 25000, 250);
+    cannot("two", "b737", 0, 5000, 80);
+    Pilot& p = a.pilot();
+    const std::string task = p.task();
+    refuse(p.flyFigure(Figure::loop, true));
+    refuse(p.setAltitude(20000));
+    refuse(p.setSpeed(100 * kKnot));
+    refuse(p.setSpeed(500 * kKnot));
+    refuse(p.flyRoute({}, false));
+    refuse(p.orbit(a.state().position, 1000, true));
+    refuse(p.joinFormation("two", 3, 3, 0));
+    check(p.task() == task, "a refused command changed the task");
+    check(sky.fleet.remove("one") && !sky.fleet.remove("one"), "removing");
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    std::vector<std::pair<std::string, std::function<void()>>> cases;
+    for (const Model& m : loadModels(MODEL_FOLDER)) {
+        const std::string id = m.id;
+        for (const auto& [name, run] : std::vector<std::pair<std::string, void (*)(const std::string&)>>{
+                 {"level", straightAndLevel}, {"turn", turn}, {"climb", climbAndDescend}, {"speed", changeSpeed},
+                 {"rough-air", roughAir}, {"route", route}, {"orbit", orbit}, {"hard-turn", hardTurn}, {"pull-up", pullUp},
+                 {"parts", movingParts}})
+            cases.emplace_back(name + "/" + id, [run = run, id] { run(id); });
+        if (m.aerobatic) {
+            const char* names[] = {"loop", "immelmann", "split-s", "barrel-roll", "aileron-roll", "half-cuban-eight", "wingover"};
+            for (int f = 0; f < 7; ++f)
+                cases.emplace_back(std::string(names[f]) + "/" + id, [id, f] { figure(id, Figure(f)); });
+        }
+    }
+    for (const auto& [l, w] : std::vector<std::pair<std::string, std::string>>{
+             {"f16", "f16"}, {"f15", "f16"}, {"t38", "t38"}, {"a4", "a4"}, {"p51d", "p51d"}, {"c130", "p51d"}, {"b737", "a320"},
+             {"c130", "c130"}, {"c172", "c172"}, {"c310", "c310"}})
+        cases.emplace_back("formation/" + w + "-on-" + l, [l = l, w = w] { formation(l, w); });
+    cases.emplace_back("avoidance", avoidance);
+    cases.emplace_back("chase", chase);
+    cases.emplace_back("mock-fight", mockFight);
+    cases.emplace_back("many", manyAircraft);
+    cases.emplace_back("refusals", refusals);
+
+    std::vector<std::string> wanted;
+    for (int i = 1; i < argc; ++i) {
+        if (!std::strcmp(argv[i], "--list")) {
+            for (const auto& c : cases) std::printf("%s\n", c.first.c_str());
+            return 0;
+        }
+        if (!std::strcmp(argv[i], "-v")) verbose = true;
+        else wanted.push_back(argv[i]);
+    }
+    int failed = 0, ran = 0;
+    for (const auto& [name, run] : cases) {
+        bool chosen = wanted.empty();
+        // "turn" stands for every "turn/...".
+        for (const std::string& w : wanted) chosen = chosen || name == w || name.rfind(w + "/", 0) == 0;
+        if (!chosen) continue;
+        ++ran;
+        failures.clear();
+        if (verbose) std::printf("%s\n", name.c_str());
+        try {
+            run();
+        } catch (const std::exception& e) {
+            failures.push_back(e.what());
+        }
+        std::printf("%s %s\n", failures.empty() ? "ok  " : "FAIL", name.c_str());
+        for (const std::string& f : failures) std::printf("       %s\n", f.c_str());
+        std::fflush(stdout);
+        failed += !failures.empty();
+    }
+    if (!ran) {
+        std::printf("no such case\n");
+        return 2;
+    }
+    std::printf("%d of %d passed\n", ran - failed, ran);
+    return failed ? 1 : 0;
+}

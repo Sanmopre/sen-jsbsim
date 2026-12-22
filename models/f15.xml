@@ -2,15 +2,15 @@
 <model name="F-15C Eagle" category="fighter" jsbsim="f15" dis="1.2.225.1.5.3.0">
   <limits max-load-g="8" min-load-g="-2.5" max-alpha-deg="22" min-speed-kt="170" max-speed-kt="750"
           max-mach="2.0" ceiling-ft="55000" roll-rate-deg-s="180" roll-accel-deg-s2="400"/>
-  <cruise speed-kt="350" altitude-ft="25000" bank-deg="50" load-change-g="0.7" climb-fpm="8000" descent-fpm="6000"
+  <cruise speed-kt="350" altitude-ft="25000" bank-deg="50" load-change-g="0.5" climb-fpm="8000" descent-fpm="6000"
           course-gain="0.5"/>
-  <engine dry-throttle="0.96"/>
+  <engine dry-throttle="0.5" throttle-range="2"/>
   <aerobatics entry-speed-kt="430" entry-load-g="5"/>
   <!-- Written by tools/tune. -->
-  <gains qbar-pa="18581" lift-slope-g-rad="13.2" roll-scaling="0.0778" pitch-scaling="0.292"
-         roll-p="0.2919" roll-i="0.006081" roll-ff="0.613"
-         pitch-p="1.481" pitch-i="1.01" pitch-ff="2.409" pitch-load="1"
-         yaw-slip="569.5" yaw-rate="16.2"/>
+  <gains qbar-pa="18671" lift-slope-g-rad="13.3" roll-scaling="0.56" pitch-scaling="0.28"
+         roll-p="0.2794" roll-i="0.4366" roll-ff="0.6112"
+         pitch-p="1.076" pitch-i="1.63" pitch-ff="2.738" pitch-load="0.7333"
+         yaw-slip="10" yaw-rate="5"/>
   <!-- Surfaces: radians, positive with the trailing edge down (rudder: to the left). Positions: 0 in, 1 out. -->
   <parts>
     <part type="rudder" metric="azimuth" property="fcs/rudder-pos-rad"/>

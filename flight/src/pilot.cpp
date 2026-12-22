@@ -1,5 +1,6 @@
 #include "flight/pilot.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <utility>
 
@@ -157,6 +158,11 @@ Reply Pilot::flyFigure(Figure figure, bool toTheRight)
     double drop = 0;
     if (figure == Figure::splitS) drop = 2.2 * radius;
     else if (figure == Figure::barrelRoll || figure == Figure::aileronRoll || figure == Figure::wingover) drop = 0.3 * radius;
+    // Thin air: the wings cannot carry the load that a figure needs.
+    const double entry = model_.aerobaticSpeed / last_.calibrated;
+    const double carried = model_.liftSlope * last_.qbar * entry * entry / model_.tuneQbar * model_.maxAlpha;
+    if (figure != Figure::aileronRoll && carried < 0.7 * model_.aerobaticLoad)
+        return {false, text("the air is too thin up here for a %s, go lower first", toString(figure))};
     const double needed = floor_ + kAerobaticMargin + drop;
     if (last_.heightAboveGround < needed)
         return {false, text("a %s needs %.0f ft above the ground, this aircraft has %.0f ft", toString(figure), feet(needed),
@@ -167,6 +173,37 @@ Reply Pilot::flyFigure(Figure figure, bool toTheRight)
     a.entryAltitude = last_.position.alt;
     become(a);
     return {true, text("flying %s %s", figure == Figure::immelmann || figure == Figure::aileronRoll ? "an" : "a", toString(figure))};
+}
+
+Reply Pilot::chase(const std::string& target, double distance)
+{
+    if (distance < 100 || distance > 5000) return {false, "stay between 100 and 5000 m behind"};
+    Duel duel;
+    duel.rivals = {target};
+    duel.defend = false;
+    duel.distance = distance;
+    become(std::move(duel));
+    return {true, "chasing " + target};
+}
+
+Reply Pilot::evade(std::vector<std::string> rivals)
+{
+    if (rivals.empty()) return {false, "evade whom?"};
+    Duel duel;
+    duel.rivals = std::move(rivals);
+    duel.attack = false;
+    become(std::move(duel));
+    return {true, "watching my tail"};
+}
+
+Reply Pilot::mockFight(std::vector<std::string> rivals)
+{
+    if (rivals.empty()) return {false, "a mock fight needs a rival"};
+    if (!model_.aerobatic) return {false, "this aircraft is not built for that"};
+    Duel duel;
+    duel.rivals = std::move(rivals);
+    become(std::move(duel));
+    return {true, "fight's on"};
 }
 
 Reply Pilot::levelOff()
@@ -187,6 +224,11 @@ std::string Pilot::task() const
         std::string operator()(const Formation& f) const { return "formation on " + f.leader; }
         std::string operator()(const HardTurn& t) const { return text("hard turn to %03d at %.1f g", degrees(t.heading), t.load); }
         std::string operator()(const Aerobatics& a) const { return toString(a.figure); }
+        std::string operator()(const Duel& d) const
+        {
+            if (!d.attack) return "evading";
+            return d.defend ? "mock fight" : "chasing " + d.rivals.front();
+        }
     };
     return std::visit(Names{}, task_);
 }
@@ -195,6 +237,12 @@ std::string Pilot::leader() const
 {
     const auto* f = std::get_if<Formation>(&task_);
     return f ? f->leader : "";
+}
+
+std::string Pilot::chasing() const
+{
+    const auto* d = std::get_if<Duel>(&task_);
+    return d ? d->target : "";
 }
 
 std::optional<double> Pilot::targetHeading() const
@@ -261,6 +309,7 @@ Demand Pilot::fly(const State& s, const std::vector<Traffic>& traffic, const std
         const HardTurn turn = *t; // the task may change underneath
         return flyHardTurn(s, turn, ap, dt);
     }
+    if (auto* d = std::get_if<Duel>(&task_)) return flyDuel(s, *d, traffic, ownId, ap, dt);
     if (auto* f = std::get_if<Formation>(&task_)) {
         if (const auto d = flyFormation(s, *f, traffic, ap, dt)) return *d;
     }
@@ -310,7 +359,9 @@ Demand Pilot::cruise(const State& s, const Autopilot& ap, Sideways turn, double 
     if (ap.throttleSaturated() && missing > 1) climbLimited_ = true;
     if (climbLimited_) {
         // Climb at full power and hold the speed with the nose, until the altitude or the speed no longer needs it.
-        const double steepest = std::max(gamma + (speedChange_ - clamp(0.12 * missing, -0.5, 0.8)) / kGravity, -0.03);
+        // Altitude is only given up when the speed gets low.
+        const double lowest = s.calibrated < 1.15 * model_.minSpeed ? -0.05 : 0;
+        const double steepest = std::max(gamma + (speedChange_ - clamp(0.12 * missing, -0.5, 0.8)) / kGravity, lowest);
         if (wantedGamma < steepest - 0.004 && missing < 1) climbLimited_ = false;
         wantedGamma = std::min(wantedGamma, steepest);
     }
@@ -330,7 +381,8 @@ Demand Pilot::cruise(const State& s, const Autopilot& ap, Sideways turn, double 
     Demand d;
     d.lift = rightOf(path) * side + upOf(path) * carry;
     d.maxRollRate = std::max(0.12, 0.45 * model_.rollRate);
-    d.loadOnset = std::max(0.3, 2 * model_.comfortLoad);
+    // Gently, except to let go of a hard pull that is left over from a figure.
+    d.loadOnset = std::max({0.3, 2 * model_.comfortLoad, 2 * (std::abs(s.load - carry / kGravity) - 0.5)});
     d.airspeed = wantedSpeed;
     d.afterburner = missing > 25 && model_.afterburner;
     return d;
@@ -406,11 +458,17 @@ Pilot::Sideways Pilot::flyOrbit(const State& s, const Orbit& o) const
     return turn;
 }
 
+double Pilot::usableLoad(const State& s, const Autopilot& ap) const
+{
+    const double sensible = std::max(1.15, 0.85 * std::pow(s.calibrated / model_.minSpeed, 2));
+    return std::max(1.05, std::min(0.95 * ap.availableLoad(s), sensible));
+}
+
 Demand Pilot::flyHardTurn(const State& s, const HardTurn& t, const Autopilot& ap, double dt)
 {
     const double heading = course(s.airVelocity);
     const double left = std::abs(wrapPi(t.heading - heading));
-    const double usable = std::max(1.05, std::min(t.load, 0.95 * ap.availableLoad(s)));
+    const double usable = std::min(t.load, usableLoad(s, ap));
     // Roll out early: the turn goes on while the wings come back to level.
     const double bank = std::acos(1 / usable);
     const double rate = kGravity * std::tan(bank) / s.airspeed;
@@ -421,7 +479,7 @@ Demand Pilot::flyHardTurn(const State& s, const HardTurn& t, const Autopilot& ap
     }
     phase_ = text("pulling %.1f g", s.load);
 
-    Demand d = cruise(s, ap, {0, 0}, dt);
+    Demand d = cruise(s, ap, {0, 0}, dt); // the speed may go, the altitude stays
     const Vec3 path = normalized(s.airVelocity, s.forward);
     const double carry = dot(d.lift, upOf(path));
     const double side = kGravity * std::sqrt(std::max(0.0, usable * usable - std::pow(carry / kGravity, 2)));
@@ -571,9 +629,15 @@ Demand Pilot::flyAerobatics(const State& s, Aerobatics& a, const Autopilot& ap, 
         return d;
     }
 
-    // How far the flight path has turned in this stage.
-    a.turned += std::acos(clamp(dot(path, a.lastPath), -1, 1));
+    // How far the flight path has turned in this stage: pulling up counts, falling back does not.
+    a.turned += dot(cross(a.across, a.lastPath), path) * (a.figure == Figure::splitS ? -1 : 1);
     a.lastPath = path;
+    if (s.calibrated < 0.4 * model_.minSpeed || (a.figure != Figure::splitS && a.turned < -0.3)) {
+        say(text("%s abandoned, too slow", toString(a.figure)));
+        altitude_ = clamp(s.position.alt, s.position.alt - s.heightAboveGround + 2 * floor_, model_.ceiling);
+        become(Cruise{wrap2Pi(std::atan2(a.ahead.y, a.ahead.x)), Side::shortest});
+        return cruise(s, ap, {0, 0}, dt);
+    }
 
     Demand d;
     d.holdVertical = false;
@@ -728,6 +792,161 @@ Demand Pilot::flyAerobatics(const State& s, Aerobatics& a, const Autopilot& ap, 
     return d;
 }
 
+// ---------------------------------------------------------------------------------------------------- mock fights
+
+Demand Pilot::flyDuel(const State& s, Duel& duel, const std::vector<Traffic>& traffic, const std::string& ownId,
+                      const Autopilot& ap, double dt)
+{
+    const Vec3 path = normalized(s.airVelocity, s.forward);
+    const double v = s.airspeed;
+    if (!duel.arena) duel.arena = s.position;
+    duel.chosen += dt;
+
+    const auto isRival = [&](const std::string& id) {
+        return std::find(duel.rivals.begin(), duel.rivals.end(), id) != duel.rivals.end();
+    };
+    const auto angle = [](const Vec3& a, const Vec3& b) { return std::acos(clamp(dot(normalized(a), normalized(b)), -1, 1)); };
+
+    // Who is behind, and who is worth going after?
+    const Traffic *threat = nullptr, *target = nullptr;
+    double worst = 0, best = 1e9;
+    bool anyone = false;
+    for (const Traffic& t : traffic) {
+        if (!isRival(t.id)) continue;
+        anyone = true;
+        const Vec3 gap = offsetNed(s.position, t.position);
+        const double range = norm(gap);
+        const double offMyNose = angle(gap, path), offItsNose = angle(-gap, t.velocity);
+        const bool same = t.id == duel.threat;
+        if (duel.defend && range < (same ? 3500 : 2500) && offItsNose < (same ? 1.0 : 0.6) && offMyNose > 1.4) {
+            const double danger = 1 / (range + 300) / (0.3 + offItsNose);
+            if (danger > worst) worst = danger, threat = &t;
+        }
+        if (duel.attack) {
+            double cost = range / 1500 + 1.5 * offMyNose;
+            for (const Traffic& other : traffic)
+                if (other.chasing == t.id && !isRival(other.id)) cost += 1.5; // leave it to the others
+            if (t.id == duel.target) cost -= duel.chosen < 8 ? 100 : 2; // do not dither
+            if (cost < best) best = cost, target = &t;
+        }
+    }
+    if (!anyone) {
+        say("nobody left, levelling off");
+        levelOff();
+        return cruise(s, ap, {0, 0}, dt);
+    }
+    if (threat && threat->id != duel.threat) say(threat->id + " is behind me, breaking");
+    if (!threat && !duel.threat.empty()) say("shook off " + duel.threat);
+    if (!threat || threat->id != duel.threat) duel.defending = 0;
+    duel.threat = threat ? threat->id : "";
+    if (threat) duel.defending += dt, target = nullptr;
+    const std::string wanted = target ? target->id : "";
+    if (wanted != duel.target) {
+        duel.target = wanted;
+        duel.onTail = duel.chosen = 0;
+    }
+
+    const double cruiseTas = tasFor(s, model_.cruiseSpeed);
+    const double fighting = model_.aerobatic ? std::max(model_.cruiseSpeed, 0.95 * model_.aerobaticSpeed) : 1.1 * model_.cruiseSpeed;
+    double speed = tasFor(s, fighting);
+    Vec3 aim = path;           // where to point the flight path
+    double effort = 0.8;       // part of the airframe limit to use
+    if (threat) {
+        // Turn into the one behind so that it flies past; every few seconds the other way or the other height.
+        phase_ = "breaking away from " + threat->id;
+        const Vec3 gap = offsetNed(s.position, threat->position);
+        const Vec3 right = rightOf(path);
+        double side = dot(gap, right) >= 0 ? 1 : -1;
+        const int beat = int(duel.defending / 7);
+        if (beat % 3 == 2) side = -side;
+        const double height = beat % 2 == 0 ? -0.15 : 0.45;
+        const bool slow = s.calibrated < 1.5 * model_.minSpeed;
+        aim = normalized(right * side + path * 0.15 + kUp * (slow ? -0.35 : height));
+    } else if (target) {
+        const Vec3 gap = offsetNed(s.position, target->position);
+        const double range = norm(gap);
+        const Vec3 heading = normalized(target->velocity);
+        const double itsSpeed = norm(target->velocity);
+        const double closing = -dot(gap, target->velocity - s.velocity) / std::max(range, 1.0);
+        // Far away cut the corner; close in go for the place behind it.
+        const double lead = clamp((range - 3 * duel.distance) / 4000, 0, 1) * range / std::max(v, 1.0) * 0.6;
+        const Vec3 place = gap + target->velocity * lead - heading * std::min(duel.distance, 0.5 * range);
+        aim = normalized(place, path);
+        const double along = range - duel.distance;
+        speed = clamp(itsSpeed + 0.12 * along, 0.7 * itsSpeed, tasFor(s, 0.95 * model_.maxSpeed));
+        if (range > 6000) speed = std::max(speed, 1.1 * cruiseTas);
+        // A tight turn wants the speed at which the wings can use all their strength, not more.
+        if (angle(aim, path) > 0.8) speed = std::min(speed, tasFor(s, fighting));
+        if (range < 1500 && closing > 0.12 * std::max(0.0, along) + 40) {
+            // Too fast to stay behind: trade the speed for height and come down again.
+            aim = normalized(aim + kUp * 0.5);
+            phase_ = "yo-yo over " + target->id;
+        } else {
+            phase_ = text("%.1f km from %s", range / 1000, target->id.c_str());
+        }
+        const bool behind = range < 3 * duel.distance && angle(gap, path) < 0.45 && angle(gap, heading) < 0.8;
+        const double before = duel.onTail;
+        duel.onTail = behind ? duel.onTail + dt : std::max(0.0, std::min(duel.onTail, 3.0) - dt);
+        if (before < 3 && duel.onTail >= 3) say("on the tail of " + target->id);
+        if (behind) phase_ = "on the tail of " + target->id;
+        effort = 0.85;
+    } else {
+        // Nobody close: go on fast and level, turning back when the arena is left behind.
+        phase_ = "looking around";
+        aim = normalized({path.x, path.y, clamp(0.002 * (s.position.alt - duel.arena->alt), -0.3, 0.3)}, path);
+        effort = 0.4;
+    }
+    if (!target) {
+        const Vec3 back = offsetNed(s.position, *duel.arena);
+        const Vec3 flat{back.x, back.y, 0};
+        if (norm(flat) > 12000) aim = normalized(aim + normalized(flat) * 0.8, path);
+    }
+
+    // The deck and the top of the arena.
+    const double deck = 4 * floor_, top = std::min(0.75 * model_.ceiling, duel.arena->alt + 2500);
+    const double height = s.heightAboveGround;
+    if (height < 3 * deck) aim.z = std::min(aim.z, clamp((height - deck) / (3 * deck), -0.5, 1.0));
+    if (s.position.alt > top - 500) aim.z = std::max(aim.z, clamp((s.position.alt - top) / 800, -0.4, 0.5));
+    // No speed, no turning: nose down first.
+    if (s.calibrated < 1.25 * model_.minSpeed && height > 2 * deck) aim.z = std::max(aim.z, 0.25);
+    aim = normalized(aim, path);
+
+    const double limit = std::min(std::max(1.5, effort * model_.maxLoad), usableLoad(s, ap)) * kGravity;
+    const double off = angle(aim, path);
+    Vec3 across_ = across(aim, path);
+    if (norm(across_) < 0.05 && off > 1.5) across_ = rightOf(path); // straight behind: any side will do
+    const Vec3 weightless = -across({0, 0, kGravity}, path);
+    Vec3 lift = weightless + normalized(across_, rightOf(path)) * std::min(0.9 * v * off, limit);
+
+    // Nobody wants to touch. This goes before everything else.
+    for (const Traffic& t : traffic) {
+        const Vec3 gap = offsetNed(s.position, t.position), motion = t.velocity - s.velocity;
+        if (t.id == ownId || norm(gap) < 1 || norm(gap) > 3000) continue;
+        const double when = clamp(-dot(gap, motion) / std::max(1.0, dot(motion, motion)), 0, 5);
+        const Vec3 pass = gap + motion * when;
+        const double miss = norm(pass);
+        constexpr double kBubble = 220;
+        if (miss > kBubble) continue;
+        const Vec3 fallback = t.id < ownId ? kUp : -kUp;
+        const Vec3 away = normalized(across(miss > 15 ? -pass : fallback, path), upOf(path));
+        const double urgency = clamp(1.3 * (1 - miss / kBubble) + (when < 2.5 ? 0.4 : 0), 0, 1);
+        lift = lift * (1 - urgency) + (weightless + away * limit) * urgency;
+        phase_ = "keeping clear of " + t.id;
+    }
+    if (norm(lift) > limit) lift = lift * (limit / norm(lift));
+
+    Demand d;
+    d.lift = lift;
+    d.maxRollRate = 0.85 * model_.rollRate;
+    d.loadOnset = 0.6 * model_.maxLoad;
+    d.holdVertical = false;
+    d.airspeed = limitedSpeed(s, speed * s.calibrated / v);
+    d.afterburner = model_.afterburner && d.airspeed - v > 8;
+    altitude_ = clamp(s.position.alt, s.position.alt - height + 2 * floor_, model_.ceiling);
+    climb_ = 0;
+    return d;
+}
+
 // ---------------------------------------------------------------------------------------------------- safety
 
 bool Pilot::tooLow(const State& s) const
@@ -746,7 +965,12 @@ Demand Pilot::pullUp(const State& s) const
 {
     const Vec3 path = normalized(s.airVelocity, s.forward);
     Demand d;
-    d.lift = upOf(path) * (kGravity * std::max(1.25, 0.7 * model_.maxLoad));
+    // Pull hard into a climb that the engine can keep up, not into a stall.
+    const double v = s.airspeed;
+    const double climb = std::asin(clamp(1.2 * model_.climbRate / v, 0.05, s.calibrated < 1.2 * model_.minSpeed ? 0.05 : 0.35));
+    const double now = std::asin(clamp(-path.z, -1, 1));
+    const double most = kGravity * std::max(1.25, 0.7 * model_.maxLoad);
+    d.lift = upOf(path) * clamp(kGravity * std::cos(now) + 1.5 * v * (climb - now), 0.3 * kGravity, most);
     d.maxRollRate = model_.rollRate;
     d.loadOnset = model_.maxLoad;
     d.airspeed = tasFor(s, model_.cruiseSpeed);
@@ -758,7 +982,8 @@ Demand Pilot::pullUp(const State& s) const
 void Pilot::lookOut(const State& s, const std::vector<Traffic>& traffic, const std::string& ownId, double dt)
 {
     constexpr double kAhead = 40, kAside = 600, kAbove = 150; // s, m, m
-    const bool busy = std::holds_alternative<Aerobatics>(task_) || std::holds_alternative<HardTurn>(task_);
+    const bool busy = std::holds_alternative<Aerobatics>(task_) || std::holds_alternative<HardTurn>(task_) ||
+                      std::holds_alternative<Duel>(task_);
     const std::string flown = leader();
     const Traffic* danger = nullptr;
     double soonest = kAhead;

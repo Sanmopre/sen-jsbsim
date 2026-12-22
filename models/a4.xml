@@ -6,15 +6,15 @@
           course-gain="0.45"/>
   <aerobatics entry-speed-kt="400" entry-load-g="4.5"/>
   <!-- Written by tools/tune. -->
-  <gains qbar-pa="14679" lift-slope-g-rad="20.5" roll-scaling="0.233" pitch-scaling="0.282"
-         roll-p="0.5426" roll-i="0.01827" roll-ff="0.2093"
-         pitch-p="4.262" pitch-i="1.894" pitch-ff="2.26" pitch-load="1.364"
-         yaw-slip="135" yaw-rate="13.5"/>
+  <gains qbar-pa="14679" lift-slope-g-rad="20.5" roll-scaling="0.233" pitch-scaling="0.35"
+         roll-p="0.3083" roll-i="0.00609" roll-ff="0.1842"
+         pitch-p="2.583" pitch-i="2.066" pitch-ff="2.712" pitch-load="0.88"
+         yaw-slip="10" yaw-rate="5"/>
   <!-- Surfaces: radians, positive with the trailing edge down (rudder: to the left). Positions: 0 in, 1 out. -->
   <parts>
     <part type="rudder" metric="azimuth" property="fcs/rudder-pos-rad"/>
     <part type="leftAileron" metric="elevation" property="fcs/left-aileron-pos-rad"/>
-    <part type="rightAileron" metric="elevation" property="fcs/right-aileron-pos-rad"/>
+    <part type="rightAileron" metric="elevation" property="fcs/right-aileron-pos-rad" scale="-1"/>
     <part type="leftStabilatorStabilatorNumber1" metric="elevation" property="fcs/elevator-pos-rad"/>
     <part type="rightStabilatorStabilatorNumber2" metric="elevation" property="fcs/elevator-pos-rad"/>
     <part type="leftFlap" metric="elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>

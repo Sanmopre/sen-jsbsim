@@ -117,6 +117,7 @@ Mission readMission(const flight::Pilot& pilot)
     m.task = pilot.task();
     m.phase = pilot.phase();
     m.leader = pilot.leader();
+    m.chasing = pilot.chasing();
     m.avoiding = pilot.avoiding();
     m.targetAltitudeFt = std::round(pilot.targetAltitude() / kFoot);
     m.targetSpeedKt = std::round(pilot.targetSpeed() / kKnot);

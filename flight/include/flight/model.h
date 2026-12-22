@@ -55,6 +55,7 @@ struct Model {
     // Throttle.
     double dryThrottle = 1;              // lever position of the most thrust without afterburner
     bool afterburner = false;
+    double throttleRange = 1;            // what JSBSim wants to hear for a lever that is fully forward
 
     bool aerobatic = false;
     double aerobaticSpeed = 0;           // calibrated airspeed to enter a loop, m/s

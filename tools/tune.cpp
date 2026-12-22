@@ -1,8 +1,8 @@
 // Finds the control gains of an aircraft model by flying it.
 //
 // Each candidate set of gains flies the same short test at slow, cruise and fast speed: a series of bank changes and
-// load changes in light turbulence. The search keeps the gains that follow the wanted roll rate and load most closely
-// without working the controls hard. The result is written into the model file.
+// load changes in light to moderate turbulence. The search keeps the gains that follow the wanted roll rate and load most closely
+// without working the controls hard, within the gains that a human or a real autopilot would use. The result is written into the model file.
 //
 //   tune <jsbsim folder> <model file>
 
@@ -14,6 +14,7 @@
 #include <iterator>
 #include <regex>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 using namespace flight;
@@ -52,7 +53,7 @@ Cost fly(const Model& m, const std::string& jsbsim, const std::vector<Point>& po
     for (const Point& point : points) {
         Airframe a(m, jsbsim, 7);
         Autopilot pilot(m);
-        a.start({{40, 0, point.altitude}, 0, point.calibrated}, {{0, 0, 0}, 1});
+        a.start({{40, 0, point.altitude}, 0, point.calibrated}, {{0, 0, 0}, 2});
         const double airspeed = a.state().airspeed;
         const bool agile = m.maxLoad > 4;
         const double bank = agile ? 1.0 : 0.45;
@@ -80,9 +81,9 @@ Cost fly(const Model& m, const std::string& jsbsim, const std::vector<Point>& po
                 const double rollError = (pilot.rollCommand() - p) / m.rollRate;
                 const double loadError = (lagged - s.load) / std::max(0.3, pull);
                 const auto speedOf = [](double now, double before) { return (now - before) / kDt; };
-                c.roll += std::pow(rollError, 2) + 0.004 * std::pow(speedOf(u.aileron, last.aileron), 2);
-                c.pitch += std::pow(loadError, 2) + 0.004 * std::pow(speedOf(u.elevator, last.elevator), 2);
-                c.yaw += std::pow(s.beta / (1 * kDeg), 2) + 0.004 * std::pow(speedOf(u.rudder, last.rudder), 2);
+                c.roll += std::pow(rollError, 2) + 0.01 * std::pow(speedOf(u.aileron, last.aileron), 2);
+                c.pitch += std::pow(loadError, 2) + 0.01 * std::pow(speedOf(u.elevator, last.elevator), 2);
+                c.yaw += std::pow(s.beta / (1 * kDeg), 2) + 0.01 * std::pow(speedOf(u.rudder, last.rudder), 2);
             }
             last = u;
         }
@@ -97,17 +98,18 @@ Cost fly(const Model& m, const std::string& jsbsim, const std::vector<Point>& po
     return total;
 }
 
-// Pattern search: scale one number at a time up and down, with ever smaller factors.
-double search(std::vector<double*> numbers, const std::function<double()>& cost)
+// Pattern search: scale one number at a time up and down, with ever smaller factors, keeping it below its limit.
+double search(const std::vector<std::pair<double*, double>>& numbers, const std::function<double()>& cost)
 {
+    for (const auto& [x, most] : numbers) *x = std::min(*x, most);
     double best = cost();
     for (double factor : {3.0, 2.0, 1.5, 1.25, 1.1}) {
         for (int round = 0; round < 3; ++round) {
             bool better = false;
-            for (double* x : numbers) {
+            for (const auto& [x, most] : numbers) {
                 const double before = *x;
                 for (double f : {factor, 1 / factor}) {
-                    *x = before * f;
+                    *x = std::min(before * f, most);
                     const double c = cost();
                     if (c < best * 0.999) {
                         best = c;
@@ -197,9 +199,9 @@ int main(int argc, char** argv)
     const auto yawCost = [&] { c = fly(m, jsbsim, points); return c.yaw + 0.3 * c.roll; };
     // The loops influence each other, so go round twice.
     for (int pass = 0; pass < 2; ++pass) {
-        search({&m.pitch.p, &m.pitch.i, &m.pitch.ff, &m.pitch.load, &m.pitchScaling}, pitchCost);
-        search({&m.yaw.slip, &m.yaw.rate}, yawCost);
-        search({&m.roll.p, &m.roll.i, &m.roll.ff, &m.rollScaling}, rollCost);
+        search({{&m.pitch.p, 6}, {&m.pitch.i, 10}, {&m.pitch.ff, 5}, {&m.pitch.load, 4}, {&m.pitchScaling, 1.2}}, pitchCost);
+        search({{&m.yaw.slip, 10}, {&m.yaw.rate, 5}}, yawCost);
+        search({{&m.roll.p, 5}, {&m.roll.i, 8}, {&m.roll.ff, 5}, {&m.rollScaling, 1.2}}, rollCost);
     }
     c = fly(m, jsbsim, points);
     std::printf("%-6s cost: roll %.3f pitch %.3f yaw %.3f\n", m.id.c_str(), c.roll, c.pitch, c.yaw);

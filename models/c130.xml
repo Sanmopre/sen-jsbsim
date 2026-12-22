@@ -5,10 +5,10 @@
   <cruise speed-kt="220" altitude-ft="18000" bank-deg="25" load-change-g="0.2" climb-fpm="1500" descent-fpm="1800"
           course-gain="0.16"/>
   <!-- Written by tools/tune. -->
-  <gains qbar-pa="7313" lift-slope-g-rad="18.5" roll-scaling="0.7" pitch-scaling="0.329"
-         roll-p="9.785" roll-i="48.03" roll-ff="0.07687"
-         pitch-p="4.369" pitch-i="3.101" pitch-ff="0.004798" pitch-load="1.891"
-         yaw-slip="2274" yaw-rate="145.8"/>
+  <gains qbar-pa="7313" lift-slope-g-rad="18.5" roll-scaling="1.2" pitch-scaling="0.477"
+         roll-p="5" roll-i="8" roll-ff="0.8648"
+         pitch-p="4.4" pitch-i="3.464" pitch-ff="0.4983" pitch-load="1.375"
+         yaw-slip="10" yaw-rate="5"/>
   <!-- Surfaces: radians, positive with the trailing edge down (rudder: to the left). Positions: 0 in, 1 out. -->
   <parts>
     <part type="rudder" metric="azimuth" property="fcs/rudder-pos-rad"/>

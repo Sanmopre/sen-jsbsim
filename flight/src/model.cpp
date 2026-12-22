@@ -90,6 +90,7 @@ Model loadModel(const std::filesystem::path& file)
         const Reader engine(e, where + " <engine>");
         engine.number("dry-throttle", m.dryThrottle);
         m.afterburner = m.dryThrottle < 1;
+        engine.number("throttle-range", m.throttleRange);
     }
     if (auto* e = root->FindElement("aerobatics")) {
         m.aerobatic = true;

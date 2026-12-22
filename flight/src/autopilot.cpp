@@ -2,6 +2,13 @@
 
 namespace flight {
 
+namespace {
+
+// How fast the controls move, in full strokes from the middle per second.
+constexpr double kHand = 5, kFeet = 3;
+
+} // namespace
+
 double Autopilot::availableLoad(const State& s) const
 {
     const double slope = model_.liftSlope * s.qbar / model_.tuneQbar;
@@ -29,7 +36,7 @@ Controls Autopilot::update(const State& s, const Demand& d, double dt)
 
     roll(s, d, error, dt);
     pitch(s, d, load, dt);
-    yaw(s);
+    yaw(s, dt);
     throttle(s, d, dt);
     return controls_;
 }
@@ -52,8 +59,8 @@ void Autopilot::roll(const State& s, const Demand& d, double error, double dt)
     const double rate = s.rates.x * std::cos(s.alpha) + s.rates.z * std::sin(s.alpha);
     const double e = rollCommand_ - rate;
     const double free = (model_.roll.ff * rollCommand_ + model_.roll.p * e) * scale + rollIntegral_;
-    controls_.aileron = clamp(free, -1, 1);
-    if (controls_.aileron == free || free * e < 0) rollIntegral_ = clamp(rollIntegral_ + model_.roll.i * e * scale * dt, -0.5, 0.5);
+    controls_.aileron = approach(controls_.aileron, clamp(free, -1, 1), kHand * dt);
+    if (std::abs(free) <= 1 || free * e < 0) rollIntegral_ = clamp(rollIntegral_ + model_.roll.i * e * scale * dt, -0.5, 0.5);
 }
 
 void Autopilot::pitch(const State& s, const Demand& d, double load, double dt)
@@ -79,19 +86,22 @@ void Autopilot::pitch(const State& s, const Demand& d, double load, double dt)
     const double scale = clamp(std::pow(model_.tuneQbar / s.qbar, model_.pitchScaling), 0.15, 6.0);
     const double e = wanted - s.rates.y;
     const double free = (model_.pitch.ff * wanted + model_.pitch.p * e) * scale + pitchIntegral_;
-    controls_.elevator = clamp(free, -1, 1);
-    if (controls_.elevator == free || free * e < 0) pitchIntegral_ = clamp(pitchIntegral_ + model_.pitch.i * e * scale * dt, -1, 1);
+    controls_.elevator = approach(controls_.elevator, clamp(free, -1, 1), kHand * dt);
+    if (std::abs(free) <= 1 || free * e < 0) pitchIntegral_ = clamp(pitchIntegral_ + model_.pitch.i * e * scale * dt, -1, 1);
 }
 
-void Autopilot::yaw(const State& s)
+void Autopilot::yaw(const State& s, double dt)
 {
     const Vec3 path = normalized(s.airVelocity, s.forward);
     const Vec3 up = normalized(across(-s.down, path), {0, 0, -1});
     // Yaw rate of a coordinated turn, and the yaw that belongs to a roll at this angle of attack.
     const double turn = kGravity / s.airspeed * dot(cross(path, up), {0, 0, 1});
     const double wanted = turn + s.rates.x * std::tan(s.alpha);
-    const double scale = clamp(model_.tuneQbar / s.qbar, 0.15, 6.0);
-    controls_.rudder = clamp((model_.yaw.slip * s.beta + model_.yaw.rate * (wanted - s.rates.z)) * scale, -1, 1);
+    const double scale = clamp(model_.tuneQbar / s.qbar, 0.15, 3.0);
+    // Some aircraft need a steady foot on the pedal in a long turn.
+    yawIntegral_ = clamp(yawIntegral_ + 0.5 * model_.yaw.slip * s.beta * dt, -0.5, 0.5);
+    const double pedal = clamp((model_.yaw.slip * s.beta + model_.yaw.rate * (wanted - s.rates.z) + yawIntegral_) * scale, -1, 1);
+    controls_.rudder = approach(controls_.rudder, pedal, kFeet * dt);
 }
 
 void Autopilot::throttle(const State& s, const Demand& d, double dt)

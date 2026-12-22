@@ -39,11 +39,17 @@ protected:
     Reply joinFormationImpl(const std::string& leader, f64 rightM, f64 behindM, f64 aboveM) override;
     Reply hardTurnImpl(f64 headingDeg, const Side& side, f64 loadG) override;
     Reply flyFigureImpl(const Figure& figure, const Side& side) override;
+    Reply chaseImpl(const std::string& target, f64 distanceM) override;
+    Reply evadeImpl(const NameList& rivals) override;
+    Reply mockFightImpl(const NameList& rivals) override;
     Reply levelOffImpl() override;
 
 private:
     // Hands a command to the pilot, unless one of the numbers in it is not a number.
     Reply tell(std::initializer_list<double> numbers, const std::function<flight::Reply(flight::Pilot&)>& command);
+
+    // Why these cannot be the rivals of this aircraft, or nothing if they can.
+    std::string wrongWith(const NameList& rivals) const;
 
     flight::Aircraft* aircraft_;
     std::function<bool(const std::string&)> isFlying_;

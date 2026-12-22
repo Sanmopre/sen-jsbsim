@@ -151,7 +151,7 @@ void Airframe::step(const Controls& c)
     impl_->flaps->setDoubleValue(c.flaps);
     impl_->gear->setDoubleValue(c.gearDown ? 1 : 0);
     for (unsigned i = 0; i < fdm.GetPropulsion()->GetNumEngines(); ++i)
-        fdm.GetFCS()->SetThrottleCmd(int(i), c.throttle);
+        fdm.GetFCS()->SetThrottleCmd(int(i), c.throttle * impl_->model.throttleRange);
     impl_->link();
     if (state_.time < kEngineStartTime) keepEnginesTurning();
     fdm.Run();
@@ -211,7 +211,7 @@ void Airframe::read()
         const auto engine = propulsion->GetEngine(i);
         out.running = engine->GetRunning();
         out.thrust = engine->GetThruster()->GetThrust() * kPoundForce;
-        out.throttle = fdm.GetFCS()->GetThrottleCmd(int(i));
+        out.throttle = fdm.GetFCS()->GetThrottleCmd(int(i)) / impl_->model.throttleRange;
         out.propeller = engine->GetThruster()->GetType() == FGThruster::ttPropeller;
         if (out.propeller) {
             out.rpm = engine->GetThruster()->GetRPM();

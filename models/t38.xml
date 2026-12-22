@@ -7,10 +7,10 @@
   <engine dry-throttle="0.5"/>
   <aerobatics entry-speed-kt="450" entry-load-g="4.5"/>
   <!-- Written by tools/tune. -->
-  <gains qbar-pa="16942" lift-slope-g-rad="14.3" roll-scaling="0.233" pitch-scaling="0.299"
-         roll-p="0.8256" roll-i="0.007474" roll-ff="0.06279"
-         pitch-p="3.504" pitch-i="1.947" pitch-ff="1.338" pitch-load="2.2"
-         yaw-slip="151.9" yaw-rate="60.75"/>
+  <gains qbar-pa="16942" lift-slope-g-rad="14.3" roll-scaling="0.233" pitch-scaling="0.243"
+         roll-p="0.5504" roll-i="0.007474" roll-ff="0.07848"
+         pitch-p="2.628" pitch-i="1.752" pitch-ff="1.622" pitch-load="1.815"
+         yaw-slip="10" yaw-rate="5"/>
   <!-- Surfaces: radians, positive with the trailing edge down (rudder: to the left). Positions: 0 in, 1 out. -->
   <parts>
     <part type="rudder" metric="azimuth" property="fcs/rudder-pos-norm" scale="0.524"/>

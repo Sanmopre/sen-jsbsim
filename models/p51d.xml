@@ -6,10 +6,10 @@
           course-gain="0.4"/>
   <aerobatics entry-speed-kt="300" entry-load-g="4.5"/>
   <!-- Written by tools/tune. -->
-  <gains qbar-pa="9521" lift-slope-g-rad="34.9" roll-scaling="0.35" pitch-scaling="0.162"
-         roll-p="1.414" roll-i="10.84" roll-ff="0.009255"
-         pitch-p="3.32" pitch-i="12.58" pitch-ff="0.2404" pitch-load="1.65"
-         yaw-slip="455.6" yaw-rate="16.2"/>
+  <gains qbar-pa="9521" lift-slope-g-rad="34.9" roll-scaling="0.233" pitch-scaling="0.117"
+         roll-p="1.095" roll-i="1.205" roll-ff="0.2499"
+         pitch-p="2.213" pitch-i="8" pitch-ff="0.7512" pitch-load="1.375"
+         yaw-slip="10" yaw-rate="5"/>
   <setup>
     <set property="fcs/mixture-cmd-norm" value="0.5"/>
     <set property="fcs/advance-cmd-norm" value="0.85"/>

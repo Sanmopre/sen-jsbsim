@@ -15,6 +15,7 @@ namespace flight {
 struct Traffic {
     std::string id;
     std::string leader; // whom it flies formation on, if anyone
+    std::string chasing; // whom it is after in a mock fight, if anyone
     GeoPoint position;
     Vec3 velocity;      // NED, m/s
     Vec3 acceleration;  // NED, m/s^2
@@ -53,6 +54,12 @@ public:
     // A tight turn at `load` g to a heading.
     Reply hardTurn(double heading, Side side, double load);
     Reply flyFigure(Figure figure, bool toTheRight);
+    // Get behind another aircraft and stay there, whatever it does.
+    Reply chase(const std::string& target, double distance);
+    // Shake off these aircraft when they come up from behind.
+    Reply evade(std::vector<std::string> rivals);
+    // Both: chase one of the rivals, unless one of them is behind.
+    Reply mockFight(std::vector<std::string> rivals);
     // Stop what you are doing and fly straight and level.
     Reply levelOff();
 
@@ -68,6 +75,7 @@ public:
     std::string task() const;
     std::string phase() const { return phase_; }
     std::string leader() const;
+    std::string chasing() const;
     std::string avoiding() const { return avoiding_; }
     double targetAltitude() const { return altitude_; }
     double targetSpeed() const { return speed_; }
@@ -96,7 +104,18 @@ private:
         double lastRoll = 0;
         Vec3 lastPath;
     };
-    using Task = std::variant<Cruise, Route, Orbit, Formation, HardTurn, Aerobatics>;
+    // A contest of flying: who gets behind whom.
+    struct Duel {
+        std::vector<std::string> rivals;
+        bool attack = true, defend = true;
+        double distance = 300; // m, how far behind the other one to stay
+        std::string target, threat;
+        double onTail = 0;     // s spent behind the target
+        double defending = 0;  // s since the threat came up
+        double chosen = 0;     // s since the target was chosen
+        std::optional<GeoPoint> arena; // where it began, so that it does not drift away
+    };
+    using Task = std::variant<Cruise, Route, Orbit, Formation, HardTurn, Aerobatics, Duel>;
 
     struct Sideways { double acceleration = 0; double bank = 0; }; // m/s^2 to the right, and the most bank to use
 
@@ -108,6 +127,10 @@ private:
                                        double dt);
     Demand flyHardTurn(const State& s, const HardTurn& turn, const Autopilot& ap, double dt);
     Demand flyAerobatics(const State& s, Aerobatics& a, const Autopilot& ap, double dt);
+    Demand flyDuel(const State& s, Duel& duel, const std::vector<Traffic>& traffic, const std::string& ownId,
+                   const Autopilot& ap, double dt);
+    // The most load worth pulling: beyond it the speed goes and the turn gets slower instead of tighter.
+    double usableLoad(const State& s, const Autopilot& ap) const;
     Demand pullUp(const State& s) const;
     bool tooLow(const State& s) const;
     void lookOut(const State& s, const std::vector<Traffic>& traffic, const std::string& ownId, double dt);

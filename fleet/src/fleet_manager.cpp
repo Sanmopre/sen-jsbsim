@@ -81,7 +81,7 @@ protected:
             fleet_->remove(start.name);
             return {false, e.what()};
         }
-        log_->info("{} is flying, a {}", start.name, model->name);
+        log_->info("{} is flying ({})", start.name, model->name);
         return {true, start.name + " is flying"};
     }
 

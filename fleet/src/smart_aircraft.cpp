@@ -103,6 +103,33 @@ Reply SmartAircraftImpl::flyFigureImpl(const Figure& figure, const Side& side)
     return tell({}, [&](flight::Pilot& p) { return p.flyFigure(toFlight(figure), side != Side::left); });
 }
 
+std::string SmartAircraftImpl::wrongWith(const NameList& rivals) const
+{
+    for (const std::string& name : rivals) {
+        if (name == getName()) return "an aircraft cannot be its own rival";
+        if (!isFlying_(name)) return "there is no aircraft called " + name;
+    }
+    return {};
+}
+
+Reply SmartAircraftImpl::chaseImpl(const std::string& target, f64 distanceM)
+{
+    if (const std::string wrong = wrongWith({target}); !wrong.empty()) return {false, wrong};
+    return tell({distanceM}, [&](flight::Pilot& p) { return p.chase(target, distanceM); });
+}
+
+Reply SmartAircraftImpl::evadeImpl(const NameList& rivals)
+{
+    if (const std::string wrong = wrongWith(rivals); !wrong.empty()) return {false, wrong};
+    return tell({}, [&](flight::Pilot& p) { return p.evade({rivals.begin(), rivals.end()}); });
+}
+
+Reply SmartAircraftImpl::mockFightImpl(const NameList& rivals)
+{
+    if (const std::string wrong = wrongWith(rivals); !wrong.empty()) return {false, wrong};
+    return tell({}, [&](flight::Pilot& p) { return p.mockFight({rivals.begin(), rivals.end()}); });
+}
+
 Reply SmartAircraftImpl::levelOffImpl()
 {
     return tell({}, [](flight::Pilot& p) { return p.levelOff(); });

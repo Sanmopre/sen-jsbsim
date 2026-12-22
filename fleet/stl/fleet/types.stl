@@ -52,6 +52,7 @@ struct Waypoint
   speedKt      : f64   // 0 keeps the speed
 }
 sequence<Waypoint> Route;
+sequence<string> NameList;
 
 // Where an aircraft starts.
 struct Start
@@ -108,6 +109,7 @@ struct Mission
   task             : string,
   phase            : string,
   leader           : string,  // whom it flies formation on, or empty
+  chasing          : string,  // whom it is trying to get behind, or empty
   avoiding         : string,  // the aircraft it is getting out of the way of, or empty
   targetAltitudeFt : f64,
   targetSpeedKt    : f64,
