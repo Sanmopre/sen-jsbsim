@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<model name="F-15C Eagle" category="fighter" jsbsim="f15" dis="1.2.225.1.5.0.0">
+  <limits max-load-g="8" min-load-g="-2.5" max-alpha-deg="22" min-speed-kt="170" max-speed-kt="750"
+          max-mach="2.0" ceiling-ft="55000" roll-rate-deg-s="180" roll-accel-deg-s2="400"/>
+  <cruise speed-kt="350" altitude-ft="25000" bank-deg="50" load-change-g="0.7" climb-fpm="8000" descent-fpm="6000"
+          course-gain="0.5"/>
+  <engine dry-throttle="0.96"/>
+  <aerobatics entry-speed-kt="430" entry-load-g="5"/>
+  <!-- Written by tools/tune. -->
+  <gains qbar-pa="18581" lift-slope-g-rad="13.2" roll-scaling="0.0778" pitch-scaling="0.292"
+         roll-p="0.2919" roll-i="0.006081" roll-ff="0.613"
+         pitch-p="1.481" pitch-i="1.01" pitch-ff="2.409" pitch-load="1"
+         yaw-slip="569.5" yaw-rate="16.2"/>
+  <!-- Surfaces: radians, positive with the trailing edge down (rudder: to the left). Positions: 0 in, 1 out. -->
+  <parts>
+    <part type="Rudder" metric="Azimuth" property="fcs/rudder-pos-rad"/>
+    <part type="LeftAileron" metric="Elevation" property="fcs/left-aileron-pos-rad"/>
+    <part type="RightAileron" metric="Elevation" property="fcs/right-aileron-pos-rad"/>
+    <part type="LeftStabilator_StabilatorNumber1_" metric="Elevation" property="fcs/elevator-pos-rad"/>
+    <part type="RightStabilator_StabilatorNumber2_" metric="Elevation" property="fcs/elevator-pos-rad"/>
+    <part type="SpeedBrake" metric="Position" property="fcs/speedbrake-pos-norm"/>
+    <part type="LandingGear" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="LandingGear-Nose" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="LandingGear-LeftMain" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="LandingGear-RightMain" metric="Position" property="gear/gear-pos-norm"/>
+  </parts>
+</model>

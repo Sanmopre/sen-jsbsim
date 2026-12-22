@@ -1,0 +1,11 @@
+RPR FOM 2.0 (SISO-STD-001.1-2015), by the Simulation Interoperability Standards Organization (SISO).
+Unmodified copies of the FOM modules from:
+https://sisostandards.connectedcommunity.org/viewdocument/rpr-fom-v20-link-11-11b-link-1?CommunityKey=14211bb0-09e7-4c67-871c-e1eabffa138f&tab=librarydocuments&LibraryFolderKey=530b10ff-7e0c-40f4-a825-01897a1f309c&DefaultView=folder
+
+Reprinted with permission from SISO Inc.
+
+Copyright © 2015 by the Simulation Interoperability Standards Organization, Inc. SISO grants a general, royalty-free
+licence to copy, distribute, display and make derivative works from the schema, for all purposes, provided that any
+use contains the attribution above (see the notice in each file).
+
+Iris uses these files for interoperability with other RPR FOM simulations.

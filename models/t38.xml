@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<model name="T-38A Talon" category="trainer" jsbsim="T38" dis="1.2.225.1.11.0.0">
+  <limits max-load-g="7" min-load-g="-2" max-alpha-deg="14" min-speed-kt="190" max-speed-kt="600"
+          max-mach="1.2" ceiling-ft="45000" roll-rate-deg-s="180" roll-accel-deg-s2="400"/>
+  <cruise speed-kt="330" altitude-ft="20000" bank-deg="50" load-change-g="0.6" climb-fpm="6000" descent-fpm="5000"
+          course-gain="0.45"/>
+  <engine dry-throttle="0.5"/>
+  <aerobatics entry-speed-kt="450" entry-load-g="4.5"/>
+  <!-- Written by tools/tune. -->
+  <gains qbar-pa="16942" lift-slope-g-rad="14.3" roll-scaling="0.233" pitch-scaling="0.299"
+         roll-p="0.8256" roll-i="0.007474" roll-ff="0.06279"
+         pitch-p="3.504" pitch-i="1.947" pitch-ff="1.338" pitch-load="2.2"
+         yaw-slip="151.9" yaw-rate="60.75"/>
+  <!-- Surfaces: radians, positive with the trailing edge down (rudder: to the left). Positions: 0 in, 1 out. -->
+  <parts>
+    <part type="Rudder" metric="Azimuth" property="fcs/rudder-pos-norm" scale="0.524"/>
+    <part type="LeftAileron" metric="Elevation" property="fcs/left-aileron-pos-norm" scale="0.436"/>
+    <part type="RightAileron" metric="Elevation" property="fcs/right-aileron-pos-norm" scale="0.436"/>
+    <part type="LeftStabilator_StabilatorNumber1_" metric="Elevation" property="fcs/elevator-pos-norm" scale="0.297"/>
+    <part type="RightStabilator_StabilatorNumber2_" metric="Elevation" property="fcs/elevator-pos-norm" scale="0.297"/>
+    <part type="LeftFlap" metric="Elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
+    <part type="RightFlap" metric="Elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
+    <part type="SpeedBrake" metric="Position" property="fcs/speedbrake-pos-norm"/>
+    <part type="LandingGear" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="LandingGear-Nose" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="LandingGear-LeftMain" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="LandingGear-RightMain" metric="Position" property="gear/gear-pos-norm"/>
+  </parts>
+</model>

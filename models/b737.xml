@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<model name="Boeing 737-300" category="transport" jsbsim="737" dis="1.2.225.50.0.0.0">
+  <limits max-load-g="2.5" min-load-g="0.2" max-alpha-deg="10" min-speed-kt="170" max-speed-kt="330"
+          max-mach="0.8" ceiling-ft="37000" roll-rate-deg-s="14" roll-accel-deg-s2="14"/>
+  <cruise speed-kt="280" altitude-ft="30000" bank-deg="25" load-change-g="0.2" climb-fpm="2200" descent-fpm="2200"
+          course-gain="0.13"/>
+  <!-- Written by tools/tune. -->
+  <gains qbar-pa="11898" lift-slope-g-rad="10.7" roll-scaling="0.35" pitch-scaling="0.7"
+         roll-p="8.769" roll-i="65.77" roll-ff="0.01895"
+         pitch-p="10.44" pitch-i="7.653" pitch-ff="2.678" pitch-load="1"
+         yaw-slip="1421" yaw-rate="64.8"/>
+  <!-- Surfaces: radians, positive with the trailing edge down (rudder: to the left). Positions: 0 in, 1 out. -->
+  <parts>
+    <part type="Rudder" metric="Azimuth" property="fcs/rudder-pos-rad"/>
+    <part type="LeftAileron" metric="Elevation" property="fcs/left-aileron-pos-rad"/>
+    <part type="RightAileron" metric="Elevation" property="fcs/right-aileron-pos-rad"/>
+    <part type="LeftStabilator_StabilatorNumber1_" metric="Elevation" property="fcs/elevator-pos-rad"/>
+    <part type="RightStabilator_StabilatorNumber2_" metric="Elevation" property="fcs/elevator-pos-rad"/>
+    <part type="LeftFlap" metric="Elevation" property="fcs/flap-pos-norm" scale="0.698132"/>
+    <part type="RightFlap" metric="Elevation" property="fcs/flap-pos-norm" scale="0.698132"/>
+    <part type="SpeedBrake" metric="Position" property="fcs/speedbrake-pos-norm"/>
+    <part type="LandingGear" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="LandingGear-Nose" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="LandingGear-LeftMain" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="LandingGear-RightMain" metric="Position" property="gear/gear-pos-norm"/>
+  </parts>
+</model>

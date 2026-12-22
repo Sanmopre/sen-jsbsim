@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<model name="Cessna 310R" category="light" jsbsim="c310" dis="1.2.225.81.1.0.0">
+  <limits max-load-g="3.5" min-load-g="-1" max-alpha-deg="12" min-speed-kt="85" max-speed-kt="210"
+          max-mach="0.35" ceiling-ft="19000" roll-rate-deg-s="30" roll-accel-deg-s2="50"/>
+  <cruise speed-kt="165" altitude-ft="8000" bank-deg="25" load-change-g="0.2" climb-fpm="1000" descent-fpm="1000"
+          course-gain="0.3"/>
+  <!-- Written by tools/tune. -->
+  <gains qbar-pa="2950" lift-slope-g-rad="13.9" roll-scaling="0.467" pitch-scaling="0.00384"
+         roll-p="6.97" roll-i="1.056" roll-ff="0.7393"
+         pitch-p="0.4267" pitch-i="3.1" pitch-ff="0.4923" pitch-load="7.487"
+         yaw-slip="911.2" yaw-rate="32.4"/>
+  <setup>
+    <set property="fcs/mixture-cmd-norm[0]" value="0.85"/>
+    <set property="fcs/mixture-cmd-norm[1]" value="0.85"/>
+    <set property="fcs/advance-cmd-norm[0]" value="0.9"/>
+    <set property="fcs/advance-cmd-norm[1]" value="0.9"/>
+  </setup>
+  <!-- Surfaces: radians, positive with the trailing edge down (rudder: to the left). Positions: 0 in, 1 out. -->
+  <parts>
+    <part type="Rudder" metric="Azimuth" property="fcs/rudder-pos-rad"/>
+    <part type="LeftAileron" metric="Elevation" property="fcs/left-aileron-pos-rad"/>
+    <part type="RightAileron" metric="Elevation" property="fcs/right-aileron-pos-rad"/>
+    <part type="LeftStabilator_StabilatorNumber1_" metric="Elevation" property="fcs/elevator-pos-rad"/>
+    <part type="RightStabilator_StabilatorNumber2_" metric="Elevation" property="fcs/elevator-pos-rad"/>
+    <part type="LeftFlap" metric="Elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
+    <part type="RightFlap" metric="Elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
+    <part type="LandingGear" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="LandingGear-Nose" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="LandingGear-LeftMain" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="LandingGear-RightMain" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="PropellerNumber1" metric="RotationRate" property="propulsion/engine/propeller-rpm" scale="0.10472"/>
+    <part type="PropellerNumber2" metric="RotationRate" property="propulsion/engine[1]/propeller-rpm" scale="0.10472"/>
+  </parts>
+</model>

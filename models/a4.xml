@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<model name="A-4F Skyhawk" category="fighter" jsbsim="A4" dis="1.2.225.2.1.0.0">
+  <limits max-load-g="7" min-load-g="-2.5" max-alpha-deg="15" min-speed-kt="150" max-speed-kt="560"
+          max-mach="0.92" ceiling-ft="40000" roll-rate-deg-s="180" roll-accel-deg-s2="400"/>
+  <cruise speed-kt="300" altitude-ft="18000" bank-deg="45" load-change-g="0.6" climb-fpm="5000" descent-fpm="5000"
+          course-gain="0.45"/>
+  <aerobatics entry-speed-kt="400" entry-load-g="4.5"/>
+  <!-- Written by tools/tune. -->
+  <gains qbar-pa="14679" lift-slope-g-rad="20.5" roll-scaling="0.233" pitch-scaling="0.282"
+         roll-p="0.5426" roll-i="0.01827" roll-ff="0.2093"
+         pitch-p="4.262" pitch-i="1.894" pitch-ff="2.26" pitch-load="1.364"
+         yaw-slip="135" yaw-rate="13.5"/>
+  <!-- Surfaces: radians, positive with the trailing edge down (rudder: to the left). Positions: 0 in, 1 out. -->
+  <parts>
+    <part type="Rudder" metric="Azimuth" property="fcs/rudder-pos-rad"/>
+    <part type="LeftAileron" metric="Elevation" property="fcs/left-aileron-pos-rad"/>
+    <part type="RightAileron" metric="Elevation" property="fcs/right-aileron-pos-rad"/>
+    <part type="LeftStabilator_StabilatorNumber1_" metric="Elevation" property="fcs/elevator-pos-rad"/>
+    <part type="RightStabilator_StabilatorNumber2_" metric="Elevation" property="fcs/elevator-pos-rad"/>
+    <part type="LeftFlap" metric="Elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
+    <part type="RightFlap" metric="Elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
+    <part type="SpeedBrake" metric="Position" property="fcs/speedbrake-pos-norm"/>
+    <part type="LandingGear" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="LandingGear-Nose" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="LandingGear-LeftMain" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="LandingGear-RightMain" metric="Position" property="gear/gear-pos-norm"/>
+  </parts>
+</model>

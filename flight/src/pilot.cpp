@@ -1,0 +1,806 @@
+#include "flight/pilot.h"
+
+#include <cstdio>
+#include <utility>
+
+namespace flight {
+
+namespace {
+
+const Vec3 kUp{0, 0, -1};
+constexpr double kAerobaticMargin = 300; // m above the floor that an aerobatic figure keeps
+
+template <typename... Args>
+std::string text(const char* format, Args... args)
+{
+    char buffer[256];
+    std::snprintf(buffer, sizeof buffer, format, args...);
+    return buffer;
+}
+
+int degrees(double angle)
+{
+    const int d = int(std::lround(wrap2Pi(angle) / kDeg)) % 360;
+    return d;
+}
+double feet(double metres) { return metres / kFoot; }
+double knots(double speed) { return speed / kKnot; }
+
+Vec3 rightOf(const Vec3& path) { return normalized(cross(path, kUp)); }
+Vec3 upOf(const Vec3& path) { return cross(rightOf(path), path); }
+double course(const Vec3& velocity) { return std::atan2(velocity.y, velocity.x); }
+
+} // namespace
+
+const char* toString(Figure figure)
+{
+    switch (figure) {
+    case Figure::loop: return "loop";
+    case Figure::immelmann: return "Immelmann turn";
+    case Figure::splitS: return "split S";
+    case Figure::barrelRoll: return "barrel roll";
+    case Figure::aileronRoll: return "aileron roll";
+    case Figure::halfCubanEight: return "half Cuban eight";
+    case Figure::wingover: return "wingover";
+    }
+    return "";
+}
+
+Pilot::Pilot(const Model& model) : model_(model), altitude_(model.cruiseAltitude), speed_(model.cruiseSpeed) {}
+
+void Pilot::takeOver(const State& s)
+{
+    last_ = s;
+    altitude_ = s.position.alt;
+    speed_ = s.calibrated;
+    task_ = Cruise{s.heading, Side::shortest};
+}
+
+void Pilot::become(Task task)
+{
+    task_ = std::move(task);
+    phase_.clear();
+}
+
+// ---------------------------------------------------------------------------------------------------- commands
+
+double Pilot::turnRadius(double v, double bank) const { return v * v / (kGravity * std::tan(bank)); }
+
+Reply Pilot::setHeading(double heading, Side side)
+{
+    become(Cruise{wrap2Pi(heading), side});
+    return {true, text("heading %03d", degrees(heading))};
+}
+
+Reply Pilot::setAltitude(double altitude)
+{
+    if (altitude > model_.ceiling)
+        return {false, text("%.0f ft is above the ceiling of this aircraft, %.0f ft", feet(altitude), feet(model_.ceiling))};
+    const double ground = last_.position.alt - last_.heightAboveGround;
+    if (altitude < ground + floor_)
+        return {false, text("%.0f ft is below the lowest safe altitude here, %.0f ft", feet(altitude), feet(ground + floor_))};
+    altitude_ = altitude;
+    return {true, text("%s to %.0f ft", altitude > last_.position.alt ? "climbing" : "descending", feet(altitude))};
+}
+
+Reply Pilot::setSpeed(double calibrated)
+{
+    if (calibrated < model_.minSpeed || calibrated > model_.maxSpeed)
+        return {false, text("%.0f kt is outside the speed range of this aircraft, %.0f to %.0f kt", knots(calibrated),
+                            knots(model_.minSpeed), knots(model_.maxSpeed))};
+    speed_ = calibrated;
+    return {true, text("speed %.0f kt", knots(calibrated))};
+}
+
+Reply Pilot::flyRoute(std::vector<Waypoint> route, bool loop)
+{
+    if (route.empty()) return {false, "the route has no waypoints"};
+    const double ground = last_.position.alt - last_.heightAboveGround;
+    for (std::size_t i = 0; i < route.size(); ++i) {
+        const Waypoint& w = route[i];
+        if (std::abs(w.position.lat) > 89 || std::abs(w.position.lon) > 180)
+            return {false, text("waypoint %d is not a position on the map", int(i + 1))};
+        if (w.hasAltitude && (w.position.alt > model_.ceiling || w.position.alt < ground + floor_))
+            return {false, text("waypoint %d: this aircraft can fly between %.0f and %.0f ft", int(i + 1), feet(ground + floor_),
+                                feet(model_.ceiling))};
+        if (w.speed && (*w.speed < model_.minSpeed || *w.speed > model_.maxSpeed))
+            return {false, text("waypoint %d: this aircraft flies between %.0f and %.0f kt", int(i + 1), knots(model_.minSpeed),
+                                knots(model_.maxSpeed))};
+    }
+    if (loop && route.size() < 2) return {false, "a route that repeats needs at least two waypoints"};
+    const std::size_t count = route.size();
+    if (route[0].hasAltitude) altitude_ = route[0].position.alt;
+    if (route[0].speed) speed_ = *route[0].speed;
+    Route r;
+    r.points = std::move(route);
+    r.loop = loop;
+    become(std::move(r));
+    return {true, text("flying a route of %d waypoint%s", int(count), count == 1 ? "" : "s")};
+}
+
+Reply Pilot::orbit(const GeoPoint& centre, double radius, bool clockwise)
+{
+    if (std::abs(centre.lat) > 89 || std::abs(centre.lon) > 180) return {false, "that is not a position on the map"};
+    // Leave some bank to correct with, and to cope with the wind.
+    const double least = 1.25 * turnRadius(tasFor(last_, speed_), std::min(1.0, model_.bank * 1.2));
+    if (radius < least)
+        return {false, text("at %.0f kt this aircraft needs a circle of at least %.1f km radius", knots(speed_), least / 1000)};
+    become(Orbit{centre, radius, clockwise});
+    return {true, text("circling %s, radius %.1f km", clockwise ? "clockwise" : "anticlockwise", radius / 1000)};
+}
+
+Reply Pilot::joinFormation(const std::string& leader, double right, double behind, double above)
+{
+    const double apart = std::sqrt(right * right + behind * behind + above * above);
+    if (apart < 25) return {false, text("%.0f m is too close to fly", apart)};
+    if (apart > 20000) return {false, "a place in formation has to be within 20 km of the leader"};
+    become(Formation{leader, right, behind, above});
+    return {true, "joining " + leader};
+}
+
+Reply Pilot::hardTurn(double heading, Side side, double load)
+{
+    if (load < 1.1 || load > model_.maxLoad)
+        return {false, text("this aircraft can turn at 1.1 to %.1f g", model_.maxLoad)};
+    if (side == Side::shortest) side = wrapPi(heading - last_.heading) >= 0 ? Side::right : Side::left;
+    become(HardTurn{wrap2Pi(heading), side, load});
+    return {true, text("turning %s to %03d at %.1f g", side == Side::left ? "left" : "right", degrees(heading), load)};
+}
+
+Reply Pilot::flyFigure(Figure figure, bool toTheRight)
+{
+    if (!model_.aerobatic) return {false, "this aircraft is not built for aerobatics"};
+    if (last_.fuel < 0.05 * last_.fuelCapacity) return {false, "not enough fuel for aerobatics"};
+    // Height that the figure loses, from the radius of the pull.
+    const double v = tasFor(last_, model_.aerobaticSpeed);
+    const double radius = v * v / (kGravity * (model_.aerobaticLoad - 1));
+    double drop = 0;
+    if (figure == Figure::splitS) drop = 2.2 * radius;
+    else if (figure == Figure::barrelRoll || figure == Figure::aileronRoll || figure == Figure::wingover) drop = 0.3 * radius;
+    const double needed = floor_ + kAerobaticMargin + drop;
+    if (last_.heightAboveGround < needed)
+        return {false, text("a %s needs %.0f ft above the ground, this aircraft has %.0f ft", toString(figure), feet(needed),
+                            feet(last_.heightAboveGround))};
+    Aerobatics a;
+    a.figure = figure;
+    a.sign = toTheRight ? 1 : -1;
+    a.entryAltitude = last_.position.alt;
+    become(a);
+    return {true, text("flying %s %s", figure == Figure::immelmann || figure == Figure::aileronRoll ? "an" : "a", toString(figure))};
+}
+
+Reply Pilot::levelOff()
+{
+    altitude_ = clamp(last_.position.alt, last_.position.alt - last_.heightAboveGround + 2 * floor_, model_.ceiling);
+    become(Cruise{wrap2Pi(course(last_.airVelocity)), Side::shortest});
+    return {true, text("level at %.0f ft, heading %03d", feet(altitude_), degrees(course(last_.airVelocity)))};
+}
+
+// ---------------------------------------------------------------------------------------------------- what is shown
+
+std::string Pilot::task() const
+{
+    struct Names {
+        std::string operator()(const Cruise& c) const { return text("heading %03d", degrees(c.heading)); }
+        std::string operator()(const Route& r) const { return text("route, waypoint %d of %d", int(r.next + 1), int(r.points.size())); }
+        std::string operator()(const Orbit& o) const { return text("orbit, radius %.1f km", o.radius / 1000); }
+        std::string operator()(const Formation& f) const { return "formation on " + f.leader; }
+        std::string operator()(const HardTurn& t) const { return text("hard turn to %03d at %.1f g", degrees(t.heading), t.load); }
+        std::string operator()(const Aerobatics& a) const { return toString(a.figure); }
+    };
+    return std::visit(Names{}, task_);
+}
+
+std::string Pilot::leader() const
+{
+    const auto* f = std::get_if<Formation>(&task_);
+    return f ? f->leader : "";
+}
+
+std::optional<double> Pilot::targetHeading() const
+{
+    if (const auto* c = std::get_if<Cruise>(&task_)) return c->heading;
+    if (const auto* t = std::get_if<HardTurn>(&task_)) return t->heading;
+    return {};
+}
+
+std::vector<Waypoint> Pilot::route() const
+{
+    const auto* r = std::get_if<Route>(&task_);
+    return r ? r->points : std::vector<Waypoint>{};
+}
+
+std::size_t Pilot::nextWaypoint() const
+{
+    const auto* r = std::get_if<Route>(&task_);
+    return r ? r->next : 0;
+}
+
+std::vector<std::string> Pilot::takeNews() { return std::exchange(news_, {}); }
+
+// ---------------------------------------------------------------------------------------------------- flying
+
+double Pilot::tasFor(const State& s, double calibrated) const
+{
+    // Near the current speed the ratio of true to calibrated airspeed hardly changes.
+    const double ratio = s.airspeed / s.calibrated;
+    const double sound = s.airspeed / std::max(0.02, s.mach);
+    return std::min(calibrated * ratio, model_.maxMach * sound);
+}
+
+double Pilot::limitedSpeed(const State& s, double calibrated) const
+{
+    // Leave a margin over the stall when the wings carry more than the weight.
+    const double least = model_.minSpeed * std::sqrt(clamp(s.load, 1.0, 4.0));
+    return tasFor(s, clamp(calibrated, std::min(least, model_.maxSpeed), model_.maxSpeed));
+}
+
+Demand Pilot::fly(const State& s, const std::vector<Traffic>& traffic, const std::string& ownId, const Autopilot& ap, double dt)
+{
+    last_ = s;
+    if (!lowFuel_ && s.fuel < 0.12 * s.fuelCapacity) {
+        lowFuel_ = true;
+        say("low on fuel");
+    }
+    lookOut(s, traffic, ownId, dt);
+
+    if (tooLow(s)) {
+        if (!pullingUp_) {
+            say("pulling up, too low");
+            altitude_ = std::max(altitude_, s.position.alt - s.heightAboveGround + 2.5 * floor_);
+            if (std::holds_alternative<Aerobatics>(task_)) become(Cruise{wrap2Pi(course(s.airVelocity)), Side::shortest});
+        }
+        pullingUp_ = true;
+    } else if (pullingUp_ && s.velocity.z < -2) {
+        pullingUp_ = false;
+    }
+    if (pullingUp_) return pullUp(s);
+
+    if (auto* a = std::get_if<Aerobatics>(&task_)) return flyAerobatics(s, *a, ap, dt);
+    if (auto* t = std::get_if<HardTurn>(&task_)) {
+        const HardTurn turn = *t; // the task may change underneath
+        return flyHardTurn(s, turn, ap, dt);
+    }
+    if (auto* f = std::get_if<Formation>(&task_)) {
+        if (const auto d = flyFormation(s, *f, traffic, ap, dt)) return *d;
+    }
+    if (auto* r = std::get_if<Route>(&task_)) {
+        const Sideways turn = flyRoute(s, *r);
+        return cruise(s, ap, turn, dt);
+    }
+    if (const auto* o = std::get_if<Orbit>(&task_)) return cruise(s, ap, flyOrbit(s, *o), dt);
+
+    auto* c = std::get_if<Cruise>(&task_);
+    const double heading = course(s.airVelocity);
+    double bank = model_.bank;
+    const double left = std::abs(wrapPi(c->heading - heading));
+    if (left < 10 * kDeg) c->side = Side::shortest;
+    return cruise(s, ap, towards(s, c->heading, heading, c->side, bank), dt);
+}
+
+// Acceleration to the right that turns from the current direction to the wanted one.
+Pilot::Sideways Pilot::towards(const State& s, double wanted, double current, Side side, double bank) const
+{
+    double error = wrapPi(wanted - current);
+    if (side == Side::right && error < 0) error += 2 * kPi;
+    if (side == Side::left && error > 0) error -= 2 * kPi;
+    return {s.airspeed * model_.courseGain * error, bank};
+}
+
+// Ordinary flight: turn sideways as asked, and look after altitude and speed.
+Demand Pilot::cruise(const State& s, const Autopilot& ap, Sideways turn, double dt)
+{
+    const Vec3 path = normalized(s.airVelocity, s.forward);
+    const double v = s.airspeed;
+    const double gamma = std::asin(clamp(-path.z, -1, 1));
+    const double wantedSpeed = limitedSpeed(s, speed_);
+
+    // Altitude: a climb rate that fades out so that the level-off is as gentle as the start of the climb.
+    const double target = avoiding_.empty() ? altitude_ : avoidAltitude_;
+    const double error = target - s.position.alt;
+    const double gentle = model_.comfortLoad * kGravity;
+    const double fade = std::sqrt(0.7 * gentle * std::abs(error));
+    double rate = std::min(0.25 * std::abs(error), fade);
+    rate = error > 0 ? std::min(rate, model_.climbRate) : -std::min(rate, model_.sinkRate);
+    double wantedGamma = std::asin(clamp(rate / v, -0.5, 0.5));
+
+    // Energy: never climb so steeply that the speed cannot be kept, nor dive into overspeed.
+    speedChange_ += (s.thrustAccel + kGravity * path.z - speedChange_) * std::min(1.0, dt / 0.8);
+    const double missing = wantedSpeed - v;
+    if (ap.throttleSaturated() && missing > 1) climbLimited_ = true;
+    if (climbLimited_) {
+        // Climb at full power and hold the speed with the nose, until the altitude or the speed no longer needs it.
+        const double steepest = std::max(gamma + (speedChange_ - clamp(0.12 * missing, -0.5, 0.8)) / kGravity, -0.03);
+        if (wantedGamma < steepest - 0.004 && missing < 1) climbLimited_ = false;
+        wantedGamma = std::min(wantedGamma, steepest);
+    }
+    const double fastest = tasFor(s, model_.maxSpeed);
+    if (v > 0.98 * fastest) wantedGamma = std::max(wantedGamma, gamma + (speedChange_ + 0.3 * (v - 0.98 * fastest)) / kGravity);
+
+    const double pull = clamp(0.9 * v * (wantedGamma - gamma), -gentle, gentle);
+    climb_ = approach(climb_, pull, 1.5 * gentle * dt);
+
+    // Bank: not more than asked, nor more than the wings can carry.
+    const double carry = kGravity * std::cos(gamma) + climb_;
+    const double load = std::max(1.02, 0.85 * std::min(ap.availableLoad(s), 0.9 * model_.maxLoad));
+    const double carried = std::acos(clamp(carry / kGravity / load, 0.0, 1.0));
+    const double most = carry * std::tan(std::min(turn.bank, carried));
+    const double side = clamp(turn.acceleration, -most, most);
+
+    Demand d;
+    d.lift = rightOf(path) * side + upOf(path) * carry;
+    d.maxRollRate = std::max(0.12, 0.45 * model_.rollRate);
+    d.loadOnset = std::max(0.3, 2 * model_.comfortLoad);
+    d.airspeed = wantedSpeed;
+    d.afterburner = missing > 25 && model_.afterburner;
+    return d;
+}
+
+Pilot::Sideways Pilot::flyRoute(const State& s, Route& r)
+{
+    const double v = std::max(20.0, norm({s.velocity.x, s.velocity.y, 0}));
+    const double track = course(s.velocity);
+    if (!r.from) r.from = s.position;
+
+    const auto after = [&](std::size_t i) -> std::optional<std::size_t> {
+        if (i + 1 < r.points.size()) return i + 1;
+        if (r.loop) return std::size_t(0);
+        return {};
+    };
+
+    const GeoPoint& to = r.points[r.next].position;
+    const double left = distance(s.position, to);
+    const double leg = distance(*r.from, to) > 50 ? wrapPi(bearing(to, *r.from) + kPi) : bearing(s.position, to);
+
+    // Start the turn onto the next leg before the waypoint, so as to come out on that leg.
+    const auto next = after(r.next);
+    double lead = 1.5 * v;
+    if (next) {
+        const double corner = std::abs(wrapPi(bearing(to, r.points[*next].position) - leg));
+        lead = turnRadius(v, 0.85 * model_.bank) * std::tan(std::min(0.5 * corner, 1.1)) + v * (model_.bank / (0.45 * model_.rollRate) + 0.5);
+    }
+    const Vec3 off = offsetNed(to, s.position); // from the waypoint to the aircraft
+    const double beyond = off.x * std::cos(leg) + off.y * std::sin(leg);
+    if (left < lead || (beyond > 0 && left < 4 * turnRadius(v, model_.bank))) {
+        say(text("passed waypoint %d", int(r.next + 1)));
+        if (!next) {
+            say("route finished, holding here");
+            const double radius = std::max(3000.0, 1.5 * turnRadius(v, std::min(1.0, model_.bank)));
+            const Orbit hold{to, radius, true};
+            const Sideways turn = flyOrbit(s, hold);
+            become(hold);
+            return turn;
+        }
+        r.from = to;
+        r.next = *next;
+        const Waypoint& w = r.points[r.next];
+        if (w.hasAltitude) altitude_ = w.position.alt;
+        if (w.speed) speed_ = *w.speed;
+        return towards(s, bearing(s.position, w.position), track, Side::shortest, model_.bank);
+    }
+
+    // Follow the line of the leg, not just the direction to the waypoint.
+    double wanted = bearing(s.position, to);
+    if (left > 2 * lead) {
+        const double aside = -off.x * std::sin(leg) + off.y * std::cos(leg);
+        const double reach = std::max(12 * v, 1.5 * turnRadius(v, model_.bank));
+        wanted = leg - std::atan2(aside, reach);
+        if (std::abs(aside) > 3 * reach) wanted = bearing(s.position, to);
+    }
+    return towards(s, wanted, track, Side::shortest, model_.bank);
+}
+
+Pilot::Sideways Pilot::flyOrbit(const State& s, const Orbit& o) const
+{
+    const double sign = o.clockwise ? 1 : -1;
+    const double track = course(s.velocity);
+    const double v = norm({s.velocity.x, s.velocity.y, 0});
+    const double away = distance(o.centre, s.position);
+    const double outwards = bearing(o.centre, s.position);
+    // On the circle fly along it; off the circle blend towards the centre or away from it.
+    const double aim = std::atan((away - o.radius) / (0.35 * o.radius + 4 * v));
+    const double wanted = outwards + sign * (kPi / 2 + aim);
+    Sideways turn = towards(s, wanted, track, Side::shortest, std::min(1.1, 1.25 * model_.bank));
+    const double curve = v * v / std::max(o.radius, away);
+    if (std::abs(away - o.radius) < 0.5 * o.radius) turn.acceleration += sign * curve * std::cos(aim);
+    return turn;
+}
+
+Demand Pilot::flyHardTurn(const State& s, const HardTurn& t, const Autopilot& ap, double dt)
+{
+    const double heading = course(s.airVelocity);
+    const double left = std::abs(wrapPi(t.heading - heading));
+    const double usable = std::max(1.05, std::min(t.load, 0.95 * ap.availableLoad(s)));
+    // Roll out early: the turn goes on while the wings come back to level.
+    const double bank = std::acos(1 / usable);
+    const double rate = kGravity * std::tan(bank) / s.airspeed;
+    const bool rightWay = (t.side == Side::right) == (wrapPi(t.heading - heading) > 0);
+    if (rightWay && left < rate * (0.6 * bank / (0.7 * model_.rollRate) + 0.4)) {
+        say(text("turn finished, heading %03d", degrees(t.heading)));
+        become(Cruise{t.heading, Side::shortest});
+    }
+    phase_ = text("pulling %.1f g", s.load);
+
+    Demand d = cruise(s, ap, {0, 0}, dt);
+    const Vec3 path = normalized(s.airVelocity, s.forward);
+    const double carry = dot(d.lift, upOf(path));
+    const double side = kGravity * std::sqrt(std::max(0.0, usable * usable - std::pow(carry / kGravity, 2)));
+    d.lift = rightOf(path) * (t.side == Side::right ? side : -side) + upOf(path) * carry;
+    d.maxRollRate = 0.8 * model_.rollRate;
+    d.loadOnset = 0.6 * model_.maxLoad;
+    d.afterburner = model_.afterburner;
+    return d;
+}
+
+std::optional<Demand> Pilot::flyFormation(const State& s, Formation& f, const std::vector<Traffic>& traffic, const Autopilot& ap,
+                                          double dt)
+{
+    const Traffic* leader = nullptr;
+    for (const Traffic& t : traffic)
+        if (t.id == f.leader) leader = &t;
+    if (!leader) {
+        say(f.leader + " is gone, holding course");
+        altitude_ = clamp(s.position.alt, s.position.alt - s.heightAboveGround + 2 * floor_, model_.ceiling);
+        become(Cruise{wrap2Pi(course(s.airVelocity)), Side::shortest});
+        return {};
+    }
+
+    // The place, and how it moves: it turns with the leader.
+    const Vec3 ahead = normalized({leader->velocity.x, leader->velocity.y, 0});
+    const Vec3 right{-ahead.y, ahead.x, 0};
+    const Vec3 arm = right * f.right - ahead * f.behind + Vec3{0, 0, -f.above};
+    const double leaderSpeed = std::max(30.0, norm({leader->velocity.x, leader->velocity.y, 0}));
+    const double turning = dot(leader->acceleration, right) / leaderSpeed; // rad/s
+    const Vec3 spin{0, 0, turning};
+    const Vec3 slotVelocity = leader->velocity + cross(spin, arm);
+    const Vec3 slotAcceleration = leader->acceleration + cross(spin, cross(spin, arm));
+    const Vec3 gap = offsetNed(s.position, leader->position) + arm;
+    const double away = norm(gap);
+
+    const Vec3 path = normalized(s.airVelocity, s.forward);
+    const double lined = dot(normalized(s.velocity), normalized(slotVelocity));
+    const bool agile = model_.maxLoad > 4;
+    const double near = agile ? 1200 : 2500;
+    if (!f.close && away < near && lined > 0.8) f.close = true;
+    if (f.close && (away > 1.6 * near || lined < 0.4)) f.close = false;
+
+    // Closing speed that can still be taken off in time.
+    const double brake = agile ? 1.2 : 0.35;
+    const double along = dot(gap, normalized(slotVelocity));
+    const double closing = std::copysign(std::min(0.18 * std::abs(along), std::sqrt(brake * std::abs(along))), along);
+    const double groundAlong = dot(s.velocity, normalized(slotVelocity));
+    double airspeed = s.airspeed + (dot(slotVelocity, normalized(slotVelocity)) + closing - groundAlong);
+    airspeed += (agile ? 2.0 : 5.0) * dot(slotAcceleration, normalized(slotVelocity));
+    const double slowest = tasFor(s, 1.05 * model_.minSpeed), fastest = tasFor(s, model_.maxSpeed);
+
+    if (!f.close) {
+        phase_ = text("joining, %.1f km to go", away / 1000);
+        // Fly to where the place will be, not to where it is.
+        const double own = std::max(norm(s.velocity), 1.0);
+        double time = away / own;
+        for (int i = 0; i < 3; ++i) time = std::min(300.0, norm(gap + slotVelocity * time) / (1.1 * own));
+        const Vec3 aim = gap + slotVelocity * time;
+        altitude_ = clamp(s.position.alt - gap.z, s.position.alt - s.heightAboveGround + floor_, model_.ceiling);
+        const double wanted = std::atan2(aim.y, aim.x);
+        const double keep = speed_;
+        speed_ = clamp(std::max(model_.cruiseSpeed, 1.15 * leaderSpeed * s.calibrated / s.airspeed), 1.1 * model_.minSpeed, 0.95 * model_.maxSpeed);
+        if (away < 3 * near && lined > 0.7) speed_ = clamp(airspeed * s.calibrated / s.airspeed, 1.05 * model_.minSpeed, model_.maxSpeed);
+        Demand d = cruise(s, ap, towards(s, wanted, course(s.velocity), Side::shortest, model_.bank), dt);
+        speed_ = keep;
+        return d;
+    }
+
+    phase_ = away < 30 ? "in position" : text("%.0f m from position", away);
+    altitude_ = s.position.alt - gap.z;
+    speed_ = clamp(leaderSpeed * s.calibrated / s.airspeed, model_.minSpeed, model_.maxSpeed);
+    // Steer the position like a spring with a damper, on top of the leader's own acceleration.
+    const double stiff = agile ? 0.45 : 0.22;
+    Vec3 pull = gap * (stiff * stiff);
+    const double soft = agile ? 6.0 : 1.2;
+    if (norm(pull) > soft) pull = pull * (soft / norm(pull));
+    Vec3 wanted = slotAcceleration + pull + (slotVelocity - s.velocity) * (1.8 * stiff);
+    wanted = across(wanted, path);
+    Vec3 lift = wanted - across({0, 0, kGravity}, path);
+
+    // The same limits as in ordinary flight, with some more bank to follow the leader's turns.
+    const Vec3 up = upOf(path), side = rightOf(path);
+    const double carry = clamp(dot(lift, up), 0.4 * kGravity, 0.8 * model_.maxLoad * kGravity);
+    const double bank = std::min(agile ? 1.3 : 0.75, std::acos(clamp(1.1 / std::max(1.11, ap.availableLoad(s)), 0.0, 1.0)));
+    const double most = carry * std::tan(bank);
+    Demand d;
+    d.lift = side * clamp(dot(lift, side), -most, most) + up * carry;
+    d.maxRollRate = 0.6 * model_.rollRate;
+    d.loadOnset = std::max(0.4, 0.3 * model_.maxLoad);
+    d.airspeed = clamp(airspeed, slowest, fastest);
+    d.afterburner = model_.afterburner && airspeed - s.airspeed > 20;
+    climb_ = 0;
+    return d;
+}
+
+// ---------------------------------------------------------------------------------------------------- aerobatics
+
+Demand Pilot::flyAerobatics(const State& s, Aerobatics& a, const Autopilot& ap, double dt)
+{
+    const Vec3 path = normalized(s.airVelocity, s.forward);
+    const double v = s.airspeed;
+    a.stageTime += dt;
+
+    const auto next = [&](int stage) {
+        a.stage = stage;
+        a.stageTime = 0;
+        a.turned = 0;
+        a.lastPath = path;
+        a.lastRoll = s.roll;
+    };
+    const auto finish = [&](double heading) {
+        say(text("%s finished", toString(a.figure)));
+        const double altitude = s.position.alt;
+        const bool back = a.figure == Figure::loop || a.figure == Figure::barrelRoll || a.figure == Figure::aileronRoll ||
+                          a.figure == Figure::wingover;
+        altitude_ = clamp(back ? a.entryAltitude : altitude, altitude - s.heightAboveGround + 2 * floor_, model_.ceiling);
+        become(Cruise{wrap2Pi(heading), Side::shortest});
+        return cruise(s, ap, towards(s, heading, course(s.airVelocity), Side::shortest, model_.bank), dt);
+    };
+
+    if (a.stage == 0) {
+        // Level and fast enough first.
+        const double keepSpeed = speed_;
+        const double keepAltitude = altitude_;
+        const bool slowEntry = a.figure == Figure::splitS || a.figure == Figure::aileronRoll;
+        const double entry = slowEntry ? std::max(1.35 * model_.minSpeed, 0.7 * model_.aerobaticSpeed) : model_.aerobaticSpeed;
+        if (a.stageTime <= dt) a.lastPath = path;
+        speed_ = entry * 1.03;
+        altitude_ = a.entryAltitude;
+        Demand d = cruise(s, ap, towards(s, course(a.lastPath), course(s.airVelocity), Side::shortest, model_.bank), dt);
+        speed_ = keepSpeed;
+        altitude_ = keepAltitude;
+        d.afterburner = model_.afterburner;
+        const bool fast = s.calibrated > 0.98 * entry || s.mach > 0.98 * model_.maxMach;
+        const bool slow = !slowEntry || s.calibrated < 1.25 * entry;
+        phase_ = fast ? "slowing down for the entry" : "speeding up for the entry";
+        if (fast && slow && std::abs(s.roll) < 0.1 && std::abs(s.velocity.z) < 6) {
+            a.ahead = normalized({s.airVelocity.x, s.airVelocity.y, 0});
+            a.across = rightOf(a.ahead);
+            a.entrySpeed = v;
+            a.entryRate = (std::min(model_.aerobaticLoad, 0.9 * ap.availableLoad(s)) - 1) * kGravity / v;
+            next(1);
+        } else if (a.stageTime > 120) {
+            say(text("cannot reach the entry speed for a %s", toString(a.figure)));
+            return finish(course(s.airVelocity));
+        }
+        return d;
+    }
+
+    // How far the flight path has turned in this stage.
+    a.turned += std::acos(clamp(dot(path, a.lastPath), -1, 1));
+    a.lastPath = path;
+
+    Demand d;
+    d.holdVertical = false;
+    d.maxRollRate = 0.8 * model_.rollRate;
+    d.loadOnset = 0.5 * model_.maxLoad;
+    // Full power going up; coming down gravity does the work.
+    const bool down = path.z > 0.1;
+    d.afterburner = model_.afterburner && !down;
+    d.airspeed = down ? a.entrySpeed : 2 * a.entrySpeed;
+    const Vec3 weightless = -across({0, 0, kGravity}, path);
+
+    // Pull in the vertical plane of the entry. `side` is the direction that is to the pilot's right with the lift up.
+    const auto pull = [&](const Vec3& side) {
+        const Vec3 towardsCentre = normalized(cross(side, path));
+        // The pitch rate of the entry, eased off as the speed drops so that the top of a loop is round and not a stall.
+        const double rate = a.entryRate * std::sqrt(clamp(a.entrySpeed / v, 0.7, 2.0));
+        const double drift = dot(path, a.across);
+        d.lift = weightless + towardsCentre * (v * rate) - a.across * (0.8 * v * drift);
+    };
+    // Roll upright, aiming the flight path along `aim` meanwhile.
+    const auto rollOut = [&](const Vec3& aim) {
+        d.lift = weightless + across(aim - path, path) * (1.0 * v);
+        const Vec3 up = upOf(path);
+        // While inverted, unload and roll instead of pulling the wrong way.
+        if (dot(-s.down, up) < 0.3) {
+            d.rollByRate = true;
+            d.rollRate = a.sign * 0.6 * model_.rollRate;
+            d.load = clamp(dot(d.lift, normalized(across(-s.down, path))) / kGravity, -0.5, 1);
+        }
+        d.holdVertical = true;
+        return dot(-s.down, up) > 0.97;
+    };
+
+    const double heading = std::atan2(a.ahead.y, a.ahead.x);
+    switch (a.figure) {
+    case Figure::loop:
+        phase_ = a.turned < kPi ? "pulling up" : "coming down";
+        pull(a.across);
+        if (a.turned > 2 * kPi - 0.12) return finish(heading);
+        break;
+
+    case Figure::immelmann:
+        if (a.stage == 1) {
+            phase_ = "pulling up";
+            pull(a.across);
+            if (a.turned > kPi - 0.06) next(2);
+        } else {
+            phase_ = "rolling upright";
+            if (rollOut(-a.ahead) || a.stageTime > 12) return finish(heading + kPi);
+        }
+        break;
+
+    case Figure::splitS:
+        d.airspeed = a.entrySpeed;
+        d.afterburner = false;
+        if (a.stage == 1) {
+            phase_ = "rolling inverted";
+            const double angle = std::acos(clamp(dot(-s.down, upOf(path)), -1, 1));
+            d.rollByRate = true;
+            d.load = 0.7 * std::cos(angle);
+            // Slow the roll so that it stops upside down.
+            d.rollRate = a.sign * std::min(0.6 * model_.rollRate, std::sqrt(1.2 * model_.rollAccel * std::max(0.0, kPi - angle)) + 0.05);
+            if (angle > kPi - 0.12) next(2);
+        } else {
+            phase_ = "pulling through";
+            pull(-a.across);
+            if (a.turned > kPi - 0.10) return finish(heading + kPi);
+        }
+        break;
+
+    case Figure::halfCubanEight:
+        if (a.stage == 1) {
+            phase_ = "pulling up";
+            pull(a.across);
+            if (a.turned > 1.25 * kPi - 0.05) next(2);
+        } else {
+            phase_ = "diving out";
+            const double slope = 40 * kDeg;
+            const bool upright = rollOut(-a.ahead * std::cos(slope) + Vec3{0, 0, std::sin(slope)});
+            // Start the pull-out so that it ends at the entry altitude.
+            const double radius = v / std::max(0.05, a.entryRate);
+            const double angle = std::asin(clamp(path.z, 0, 1));
+            if (upright && s.position.alt - a.entryAltitude < 1.15 * radius * (1 - std::cos(angle)) + 0.5 * s.velocity.z) next(3);
+        }
+        if (a.stage == 3) {
+            phase_ = "pulling out";
+            d.holdVertical = true;
+            pull(-a.across);
+            if (path.z < 0.05) return finish(heading + kPi);
+        }
+        break;
+
+    case Figure::barrelRoll: {
+        // The flight path runs around a cone whose axis lies to the side of the entry direction.
+        phase_ = "rolling round";
+        const double cone = 18 * kDeg;
+        const double load = std::min(0.75 * model_.aerobaticLoad, 3.8);
+        const double rate = (load - 1) * kGravity / (v * std::sin(cone));
+        a.lastRoll += rate * dt; // used here as the angle around the cone
+        if (a.stageTime <= dt) a.lastRoll = 0;
+        const double angle = a.lastRoll;
+        const Vec3 axis = rotated(a.ahead, kUp, -a.sign * cone);
+        const Vec3 out = -rightOf(axis) * a.sign, up = upOf(axis);
+        const auto around = [&](double at) { return axis * std::cos(cone) + (out * std::cos(at) + up * std::sin(at)) * std::sin(cone); };
+        const Vec3 aim = around(angle);
+        const Vec3 along = normalized(up * std::cos(angle) - out * std::sin(angle));
+        d.lift = weightless + across(along * (v * std::sin(cone) * rate) + (aim - path) * (0.9 * v), path);
+        if (angle > 2 * kPi) return finish(heading);
+        break;
+    }
+
+    case Figure::aileronRoll:
+        if (a.stage == 1) {
+            phase_ = "raising the nose";
+            const double climb = std::asin(clamp(-path.z, -1, 1));
+            d.lift = weightless + upOf(path) * (0.5 * a.entryRate * v);
+            if (climb > 10 * kDeg) next(2);
+        } else {
+            phase_ = "rolling";
+            const double rate = s.rates.x * std::cos(s.alpha) + s.rates.z * std::sin(s.alpha);
+            a.lastRoll = a.stageTime <= dt ? 0 : a.lastRoll + a.sign * rate * dt;
+            const double left = 2 * kPi - a.lastRoll;
+            d.rollByRate = true;
+            d.load = 0.35 + 0.3 * std::cos(a.lastRoll);
+            d.rollRate = a.sign * clamp(std::sqrt(1.2 * model_.rollAccel * std::max(0.0, left)), 0.1, 0.7 * model_.rollRate);
+            if (left < 0.15) return finish(heading);
+        }
+        break;
+
+    case Figure::wingover: {
+        // Up, over the side and back down the other way, on a smooth curve.
+        phase_ = "over the top";
+        const double duration = 1.1 * kPi * a.entrySpeed / (kGravity * std::tan(55 * kDeg)) * 0.75;
+        const auto along = [&](double t) {
+            const double x = clamp(t / duration, 0, 1);
+            const double turn = kPi * x * x * (3 - 2 * x);
+            const double climb = 32 * kDeg * std::sin(2 * kPi * x);
+            const Vec3 level = rotated(a.ahead, kUp, -a.sign * turn);
+            return level * std::cos(climb) + kUp * std::sin(climb);
+        };
+        const Vec3 now = along(a.stageTime), soon = along(a.stageTime + 0.1);
+        d.airspeed = a.entrySpeed;
+        d.lift = weightless + across((soon - now) * (v / 0.1) + (now - path) * (0.7 * v), path);
+        if (a.stageTime > duration) return finish(heading + kPi);
+        break;
+    }
+    }
+    if (a.stageTime > 90) {
+        say(text("%s abandoned", toString(a.figure)));
+        become(Cruise{wrap2Pi(course(s.airVelocity)), Side::shortest});
+    }
+    return d;
+}
+
+// ---------------------------------------------------------------------------------------------------- safety
+
+bool Pilot::tooLow(const State& s) const
+{
+    if (s.velocity.z <= 0) return s.heightAboveGround < 0.5 * floor_;
+    // Height lost by rolling upright and pulling out of this descent.
+    const double v = std::max(1.0, norm(s.velocity));
+    const double steep = std::asin(clamp(s.velocity.z / v, 0, 1));
+    const double extra = std::max(0.3, 0.5 * (model_.maxLoad - 1)) * kGravity;
+    const double react = 1.0 + std::abs(s.roll) / model_.rollRate;
+    const double loss = s.velocity.z * react + v * v * (1 - std::cos(steep)) / extra;
+    return s.heightAboveGround - loss < 0.6 * floor_;
+}
+
+Demand Pilot::pullUp(const State& s) const
+{
+    const Vec3 path = normalized(s.airVelocity, s.forward);
+    Demand d;
+    d.lift = upOf(path) * (kGravity * std::max(1.25, 0.7 * model_.maxLoad));
+    d.maxRollRate = model_.rollRate;
+    d.loadOnset = model_.maxLoad;
+    d.airspeed = tasFor(s, model_.cruiseSpeed);
+    d.afterburner = model_.afterburner;
+    d.holdVertical = false;
+    return d;
+}
+
+void Pilot::lookOut(const State& s, const std::vector<Traffic>& traffic, const std::string& ownId, double dt)
+{
+    constexpr double kAhead = 40, kAside = 600, kAbove = 150; // s, m, m
+    const bool busy = std::holds_alternative<Aerobatics>(task_) || std::holds_alternative<HardTurn>(task_);
+    const std::string flown = leader();
+    const Traffic* danger = nullptr;
+    double soonest = kAhead;
+    for (const Traffic& t : traffic) {
+        if (t.id == ownId) continue;
+        // Aircraft in the same formation look after each other by keeping their places.
+        if (t.id == flown || t.leader == ownId || (!flown.empty() && t.leader == flown)) continue;
+        const Vec3 gap = offsetNed(s.position, t.position);
+        const Vec3 closing = t.velocity - s.velocity;
+        const Vec3 flat{closing.x, closing.y, 0};
+        const double speed2 = std::max(1.0, dot(flat, flat));
+        const double when = clamp(-(gap.x * flat.x + gap.y * flat.y) / speed2, 0, kAhead);
+        const Vec3 then = gap + closing * when;
+        const bool sideClear = std::hypot(then.x, then.y) > kAside;
+        // Count on the other one keeping its climb only for a moment: it may level off.
+        const bool above = std::min(std::abs(gap.z), std::abs(then.z)) > kAbove && gap.z * then.z > 0;
+        if (!sideClear && !above && when < soonest) {
+            soonest = when;
+            danger = &t;
+        }
+    }
+    if (busy) danger = nullptr;
+    if (danger) {
+        const double other = danger->position.alt;
+        if (avoiding_.empty()) {
+            // The higher one goes up. At the same height the names decide, the same way on both sides.
+            const double difference = s.position.alt - other;
+            const bool climb = std::abs(difference) > 15 ? difference > 0 : ownId > danger->id;
+            const double ground = s.position.alt - s.heightAboveGround;
+            avoidAltitude_ = std::max(ground + floor_, s.position.alt + (climb ? 1 : -1) * 1.5 * kAbove);
+            avoidAltitude_ = std::min(avoidAltitude_, model_.ceiling);
+            say("avoiding " + danger->id);
+        }
+        avoiding_ = danger->id;
+        avoidClear_ = 0;
+    } else if (!avoiding_.empty()) {
+        avoidClear_ += dt;
+        if (avoidClear_ > 4) {
+            say("clear of " + avoiding_);
+            avoiding_.clear();
+        }
+    }
+}
+
+} // namespace flight

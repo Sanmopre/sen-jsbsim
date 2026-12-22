@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<model name="C-130H Hercules" category="transport" jsbsim="C130" dis="1.2.225.4.1.0.0">
+  <limits max-load-g="2.5" min-load-g="0.2" max-alpha-deg="11" min-speed-kt="120" max-speed-kt="280"
+          max-mach="0.55" ceiling-ft="30000" roll-rate-deg-s="18" roll-accel-deg-s2="18"/>
+  <cruise speed-kt="220" altitude-ft="18000" bank-deg="25" load-change-g="0.2" climb-fpm="1500" descent-fpm="1800"
+          course-gain="0.16"/>
+  <!-- Written by tools/tune. -->
+  <gains qbar-pa="7313" lift-slope-g-rad="18.5" roll-scaling="0.7" pitch-scaling="0.329"
+         roll-p="9.785" roll-i="48.03" roll-ff="0.07687"
+         pitch-p="4.369" pitch-i="3.101" pitch-ff="0.004798" pitch-load="1.891"
+         yaw-slip="2274" yaw-rate="145.8"/>
+  <!-- Surfaces: radians, positive with the trailing edge down (rudder: to the left). Positions: 0 in, 1 out. -->
+  <parts>
+    <part type="Rudder" metric="Azimuth" property="fcs/rudder-pos-rad"/>
+    <part type="LeftAileron" metric="Elevation" property="fcs/left-aileron-pos-rad"/>
+    <part type="RightAileron" metric="Elevation" property="fcs/right-aileron-pos-rad"/>
+    <part type="LeftStabilator_StabilatorNumber1_" metric="Elevation" property="fcs/elevator-pos-rad"/>
+    <part type="RightStabilator_StabilatorNumber2_" metric="Elevation" property="fcs/elevator-pos-rad"/>
+    <part type="LeftFlap" metric="Elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
+    <part type="RightFlap" metric="Elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
+    <part type="SpeedBrake" metric="Position" property="fcs/speedbrake-pos-norm"/>
+    <part type="LandingGear" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="LandingGear-Nose" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="LandingGear-LeftMain" metric="Position" property="gear/gear-pos-norm"/>
+    <part type="LandingGear-RightMain" metric="Position" property="gear/gear-pos-norm"/>
+  </parts>
+</model>
