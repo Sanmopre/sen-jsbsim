@@ -1,2 +1,72 @@
 # sen-jsbsim
-sen JSBSim implementation
+
+A fleet of remote-controlled aircraft that fly like aircraft. Each one has a full
+[JSBSim](https://github.com/JSBSim-Team/jsbsim) flight model and a pilot of its own who moves nothing but stick, rudder,
+throttle and gear. You say what to do, from a web page or in plain language, and every aircraft is published on
+[sen](https://github.com/airbus/sen) as an `rpr.Aircraft` with all its moving parts.
+
+- **Ten models:** F-16C, F-15C, A-4F, T-38A, P-51D, C-130H, Boeing 737, Airbus A320, Cessna 172 and 310.
+- **Commands:** heading, altitude, speed, routes, orbits, hard turns, formations, seven aerobatic figures, chasing,
+  shaking off and mock fights. It is all about flying: there are no weapons.
+- **Web page:** the whole fleet in 3D over real relief, or as a map, with instruments, trails and orders for one or many.
+- **Commander:** a program that turns orders in plain language into commands, with the help of Claude.
+- **A scenario over Huelva, Spain:** fourteen aircraft against five in a mock fight, with formations and aerobatics.
+
+What is where, and how it is tested, is in [planning.md](planning.md).
+
+## Build and run (Linux)
+
+You need CMake 3.22 or later, Ninja, a C++17 compiler, and Node 22 for the commander and the tests.
+
+```sh
+git submodule update --init            # JSBSim 1.3.1
+tools/get-sen.sh                       # sen 0.7.2 into .sen/
+cmake -S . -B build -G Ninja -Dsen_DIR="$(ls -d "$PWD"/.sen/sen-*)/cmake/sen"
+cmake --build build
+./run.sh
+```
+
+Then open <http://localhost:8080/fleet/>. **Scenario > Play** starts the mock fight over Huelva, and **Tour** lets the camera
+follow the action by itself. Without a browser: `node tools/play.js`.
+
+On **Windows**, take the zip of sen 0.7.2 from its [releases](https://github.com/airbus/sen/releases/tag/0.7.2), pass its
+`cmake/sen` folder as `sen_DIR`, put its `bin` and `build/bin` on the `PATH` and start `sen run config/fleet.yaml` from this
+folder. Only the flight library is tested there so far.
+
+The page is served on this computer only. To reach it from others set `address: 0.0.0.0` in
+[config/fleet.yaml](config/fleet.yaml), and mind that there is no password.
+
+## Commander
+
+```sh
+cd commander
+npm install
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+node main.js
+```
+
+Then write in the page something like "blue team, climb to 25,000 ft and circle over Huelva". It uses Claude Opus 5.6, which
+needs an account with 30-day data retention; `--model` chooses another one. Orders are billed to your account. With each order
+the positions and names of the aircraft are sent to the Claude API. If the commander is off or slow, the aircraft go on with
+their last command.
+
+## On the bus
+
+| Bus | What |
+|---|---|
+| `ig.result` | One `rpr.Aircraft` for each aircraft: position with dead reckoning, moving parts, engines, lights, team. For image generators such as Iris |
+| `fleet.aircraft` | One [`fleet.SmartAircraft`](fleet/stl/fleet/fleet.stl) for each aircraft: instruments, task, and the commands |
+| `fleet.control` | The fleet manager (add and remove aircraft, weather) and the command post (orders in plain language) |
+
+## Another aircraft model
+
+Copy the file in [models/](models/) that is closest, name the JSBSim aircraft in it, set the limits, the cruise and the DIS
+code, and list the moving parts with the JSBSim property that drives each. `build/tune submodules/jsbsim models/<id>.xml` then works out the gains of the
+autopilot, and `build/tests/flight_tests` flies the model through everything that the others can do.
+
+## Know before you fly
+
+- Aircraft start in the air. There is no take-off or landing.
+- The pilots know the sea level as ground. They do not see mountains, so keep them high over the Alps.
+- The relief of the web page comes from the [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/). Without
+  internet it shows land, sea and borders from [Natural Earth](https://www.naturalearthdata.com/).

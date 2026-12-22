@@ -49,7 +49,8 @@ export async function play(fleet, say, pause, { fightSeconds = 200, flyPastSecon
     for (const name of [...fleet.aircraft.keys()]) await fleet.remove(name);
     await fleet.until(() => fleet.aircraft.size === 0, 10);
 
-    say('Two teams take off for a contest of flying over Huelva');
+    await fleet.setWeather({ windFromDeg: 230, windKt: 12, turbulence: 0.5 });
+    say('Two teams get ready for a contest of flying over Huelva');
     const cruise = id => fleet.models.find(m => m.id === id).cruiseSpeedKt;
     for (const f of FLIGHTS) {
         const lead = pointFrom(MEETING, f.from, f.km * 1000), headingDeg = bearingTo(lead, MEETING);

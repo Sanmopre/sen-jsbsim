@@ -1,0 +1,42 @@
+name: Test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - run: tools/get-sen.sh
+      - run: cmake -S . -B build -G Ninja -Dsen_DIR="$(ls -d "$PWD"/.sen/sen-*)/cmake/sen"
+      - run: cmake --build build
+      - run: |
+          npm ci --prefix commander
+          npm ci --prefix tests
+          npx --prefix tests playwright install --with-deps chromium
+      - run: ctest --test-dir build --output-on-failure -j 4
+        env: { SHOTS: "${{ runner.temp }}" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: page, path: "${{ runner.temp }}/*.png" }
+  windows:
+    # The flight library with its tests. The sen package is not built here.
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: cmake -S . -B build -DBUILD_FLEET=OFF
+      - run: cmake --build build --config Release --parallel
+      - run: npm ci --prefix commander
+      - run: ctest --test-dir build -C Release --output-on-failure -j 4
