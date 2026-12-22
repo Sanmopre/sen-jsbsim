@@ -117,8 +117,8 @@ export class Fleet extends EventTarget {
         if (a.samples.length > KEEP) a.samples.shift();
         const last = a.trail.at(-1);
         if (!last || time - last.time > 400) {
-            const { latitudeDeg: lat, longitudeDeg: lon, altitudeFt } = values.instruments;
-            a.trail.push({ time, lat, lon, alt: altitudeFt * 0.3048 });
+            const { latitudeDeg: lat, longitudeDeg: lon, altitudeFt, headingDeg: heading, pitchDeg: pitch, rollDeg: roll } = values.instruments;
+            a.trail.push({ time, lat, lon, alt: altitudeFt * 0.3048, heading, pitch, roll });
             if (a.trail.length > 300) a.trail.shift();
         }
     }

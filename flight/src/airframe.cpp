@@ -17,6 +17,7 @@
 #include <models/propulsion/FGTurbine.h>
 #include <simgear/misc/sg_path.hxx>
 
+#include <set>
 #include <stdexcept>
 
 namespace flight {
@@ -34,6 +35,7 @@ struct Airframe::Impl {
     Model model;
     std::unique_ptr<JSBSim::FGFDMExec> fdm;
     std::uint32_t seed;
+    std::set<unsigned> tanksUsed;
     std::vector<SGPropertyNode_ptr> parts;
     std::vector<std::pair<SGPropertyNode_ptr, SGPropertyNode_ptr>> links;
     SGPropertyNode_ptr aileron, elevator, rudder, speedbrake, flaps, gear;
@@ -203,7 +205,10 @@ void Airframe::read()
     s.fuelCapacity = 0;
     for (unsigned i = 0; i < propulsion->GetNumTanks(); ++i) {
         s.fuel += propulsion->GetTank(i)->GetContents() * kPound;
-        s.fuelCapacity += propulsion->GetTank(i)->GetCapacity() * kPound;
+        if (propulsion->GetTank(i)->GetContents() > 0 || impl_->tanksUsed.count(i)) {
+            impl_->tanksUsed.insert(i); // the drop tanks stay at home, so they do not count
+            s.fuelCapacity += propulsion->GetTank(i)->GetCapacity() * kPound;
+        }
     }
     s.engines.resize(propulsion->GetNumEngines());
     for (unsigned i = 0; i < s.engines.size(); ++i) {

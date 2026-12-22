@@ -1,0 +1,344 @@
+// The view: aircraft, their trails and the ground in 3D, with a camera that also makes it a map.
+import {
+    BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, DynamicDrawUsage, Euler, Fog, HemisphereLight,
+    Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3, WebGLRenderer,
+} from '../vendor/three.js';
+import { Ground, Plane } from './ground.js';
+import { buildPlane } from './planes.js';
+import { poseOf } from './fleet.js';
+
+const RAD = Math.PI / 180;
+const TEAMS = { blue: new Color(0x4fa3ff), red: new Color(0xff5a47), neutral: new Color(0xf0dca0) };
+const LONGEST = 300; // points of a trail
+const HAZE = 0x9db4c2;
+
+export class World {
+    selected = new Set();
+    onPick = () => {};    // (name or null, whether to add it to the selection)
+    onPlace = null;       // set while the user marks points on the ground: ({ lat, lon })
+    #planes = new Map();
+    #points = [];
+    #view = 'around';
+    #follow = null;       // name of the aircraft that the camera follows
+    #camera = new PerspectiveCamera(45, 1, 1, 6e6);
+    #look = { centre: new Vector3(), turn: 30 * RAD, tilt: 25 * RAD, away: 30000 };
+    #scene = new Scene();
+    #last = 0;
+
+    constructor(canvas, labels, fleet) {
+        this.canvas = canvas;
+        this.labels = labels;
+        this.fleet = fleet;
+        this.renderer = new WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
+        this.renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+        this.#scene.background = new Color(HAZE);
+        this.#scene.fog = new Fog(HAZE, 60000, 300000);
+        this.#scene.add(new HemisphereLight(0xe6f0f8, 0x5d6656, 2.2));
+        const sun = new DirectionalLight(0xfff2dc, 2.2);
+        sun.position.set(-1, 1.4, -1);
+        this.#scene.add(sun);
+        this.route = new Line(new BufferGeometry(), new LineBasicMaterial({ color: 0xf2b84b }));
+        this.route.frustumCulled = false;
+        this.#scene.add(this.route);
+        this.#listen();
+    }
+
+    // Puts the origin of the scene here. Called once, before anything is drawn.
+    begin(lat, lon) {
+        this.plane = new Plane(lat, lon);
+        this.ground = new Ground(this.plane);
+        this.#scene.add(this.ground.group);
+    }
+
+    async places(url) {
+        for (const [text, lat, lon] of await (await fetch(url)).json()) {
+            this.#points.push({ element: this.#label(text, 'place'), lat, lon, place: true });
+        }
+    }
+
+    get view() { return this.#view; }
+
+    look(view, name = this.#follow) {
+        this.#view = view;
+        if (view === 'map') {
+            Object.assign(this.#look, { turn: 0, tilt: 89.9 * RAD, away: Math.max(this.#look.away, 60000) });
+        } else {
+            if (name && this.#planes.has(name)) this.#follow = name;
+            const plane = this.#planes.get(this.#follow);
+            const near = (plane?.shape.length ?? 15) * 5;
+            if (view === 'behind') Object.assign(this.#look, { turn: 0, tilt: 12 * RAD, away: near });
+            else if (this.#look.tilt > 80 * RAD || this.#look.away > 20000) Object.assign(this.#look, { turn: 30 * RAD, tilt: 22 * RAD, away: near * 2.5 });
+        }
+    }
+
+    follow(name) {
+        this.#follow = name;
+    }
+
+    // Shows all of these aircraft at once.
+    frame(names, tilt = 40) {
+        const poses = names.map(n => this.#planes.get(n)?.group.position).filter(Boolean);
+        if (!poses.length) return;
+        const centre = poses.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(poses.length);
+        const reach = Math.max(...poses.map(p => p.distanceTo(centre)));
+        this.#follow = null;
+        this.#view = tilt > 80 ? 'map' : 'around';
+        Object.assign(this.#look, { centre, tilt: Math.min(tilt, 89.9) * RAD, turn: tilt > 80 ? 0 : 30 * RAD, away: Math.max(400, reach * 3.2) });
+    }
+
+    // For the tests and for a view that a link asks for.
+    set camera({ turn, tilt, away }) {
+        Object.assign(this.#look, { turn: turn * RAD, tilt: tilt * RAD, away });
+    }
+
+    get centre() {
+        return { lat: this.plane.lat(this.#look.centre.z), lon: this.plane.lon(this.#look.centre.x) };
+    }
+
+    get away() { return this.#look.away; }
+
+    // The points of a route or the centre of a circle, as the user marks them.
+    mark(points) {
+        for (const p of this.#points.filter(p => !p.place)) p.element.remove();
+        this.#points = this.#points.filter(p => p.place);
+        points.forEach(({ lat, lon }, i) => this.#points.push({ element: this.#label(String(i + 1), 'point'), lat, lon }));
+    }
+
+    add(name) {
+        const aircraft = this.fleet.aircraft.get(name);
+        const { group, ...shape } = buildPlane(aircraft.model.id, aircraft.team);
+        group.rotation.order = 'YXZ';
+        const colour = TEAMS[aircraft.team];
+        const trail = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ vertexColors: true, transparent: true, side: DoubleSide, depthWrite: false }));
+        trail.geometry.setAttribute('position', new BufferAttribute(new Float32Array(LONGEST * 6), 3).setUsage(DynamicDrawUsage));
+        trail.geometry.setAttribute('color', new BufferAttribute(new Float32Array(LONGEST * 8), 4).setUsage(DynamicDrawUsage));
+        trail.geometry.setIndex(Array.from({ length: LONGEST - 1 }, (_, i) => [2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3]).flat());
+        trail.frustumCulled = false;
+        const mast = new LineSegments(new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(6), 3)), new LineBasicMaterial({ color: colour, transparent: true, opacity: 0.55 }));
+        mast.frustumCulled = false;
+        this.#scene.add(group, trail, mast);
+        const label = this.#label('', 'plane');
+        label.dataset.team = aircraft.team;
+        this.#planes.set(name, { group, shape, trail, mast, label, colour, ribbon: [] });
+    }
+
+    remove(name) {
+        const plane = this.#planes.get(name);
+        if (!plane) return;
+        for (const o of [plane.group, plane.trail, plane.mast]) this.#scene.remove(o);
+        plane.shape.dispose();
+        plane.trail.geometry.dispose();
+        plane.mast.geometry.dispose();
+        plane.label.remove();
+        this.#planes.delete(name);
+        if (this.#follow === name) this.#follow = null;
+    }
+
+    draw(now) {
+        if (!this.plane) return;
+        const seconds = Math.min(0.2, (now - this.#last) / 1000);
+        this.#last = now;
+        const { clientWidth: w, clientHeight: h } = this.canvas;
+        const size = this.renderer.getSize(this._size ??= new Vector3());
+        if (size.x !== w || size.y !== h) {
+            this.renderer.setSize(w, h, false);
+            this.#camera.aspect = w / h;
+            this.#camera.updateProjectionMatrix();
+        }
+        for (const [name, plane] of this.#planes) this.#pose(name, plane);
+        this.#aim();
+        const eye = this.#camera.position;
+        this.ground.update(eye, this.#look.centre);
+        this.#scene.fog.near = Math.max(60000, eye.y * 3);
+        this.#scene.fog.far = Math.max(300000, eye.y * 9);
+        for (const [name, plane] of this.#planes) {
+            const aircraft = this.fleet.aircraft.get(name);
+            const away = eye.distanceTo(plane.group.position);
+            // Far away the shape is drawn larger than life, so that its attitude can still be seen.
+            plane.zoom = Math.max(1, (away * 0.026) / plane.shape.length);
+            plane.group.scale.setScalar(plane.zoom);
+            plane.shape.update(aircraft.parts ?? [], aircraft.instruments.afterburner, seconds);
+            this.#ribbon(aircraft, plane, eye);
+            this.#mast(plane);
+        }
+        this.#route();
+        this.renderer.render(this.#scene, this.#camera);
+        this.#write(w, h);
+    }
+
+    #pose(name, plane) {
+        const pose = poseOf(this.fleet.aircraft.get(name), this.fleet.clock);
+        if (!pose) return;
+        plane.group.position.set(this.plane.x(pose.lon), pose.alt, this.plane.z(pose.lat));
+        plane.group.rotation.set(pose.pitch * RAD, -pose.heading * RAD, -pose.roll * RAD);
+        plane.heading = pose.heading * RAD;
+    }
+
+    #aim() {
+        const look = this.#look, followed = this.#planes.get(this.#follow);
+        if (followed) look.centre.copy(followed.group.position);
+        else if (this.#view === 'map') look.centre.y = 0;
+        let turn = look.turn;
+        if (this.#view === 'behind' && followed) {
+            // The camera swings round softly, and not at all while the nose points straight up or down.
+            const to = followed.heading;
+            this._swing = (this._swing ?? to) + Math.atan2(Math.sin(to - (this._swing ?? to)), Math.cos(to - (this._swing ?? to))) * 0.06;
+            turn += this._swing;
+        }
+        const flat = Math.cos(look.tilt) * look.away;
+        this.#camera.position.set(look.centre.x - Math.sin(turn) * flat, look.centre.y + Math.sin(look.tilt) * look.away, look.centre.z + Math.cos(turn) * flat);
+        const floor = this.ground.height(this.#camera.position.x, this.#camera.position.z) + 15;
+        if (this.#camera.position.y < floor) this.#camera.position.y = floor;
+        this.#camera.near = Math.max(1, look.away * 0.002);
+        this.#camera.updateProjectionMatrix();
+        this.#camera.lookAt(look.centre);
+        this.#camera.updateMatrixWorld();
+    }
+
+    // A band as wide as the wings that shows where the aircraft has been and how it was banked.
+    #ribbon(aircraft, plane, eye) {
+        const { trail, ribbon, colour, group } = plane;
+        const from = ribbon.at(-1)?.time ?? -1;
+        for (const s of aircraft.trail) {
+            if (s.time <= from) continue;
+            const e = new Euler(s.pitch * RAD, -s.heading * RAD, -s.roll * RAD, 'YXZ');
+            ribbon.push({ time: s.time, at: new Vector3(this.plane.x(s.lon), s.alt, this.plane.z(s.lat)), wing: new Vector3(1, 0, 0).applyEuler(e) });
+        }
+        if (ribbon.length > LONGEST - 1) ribbon.splice(0, ribbon.length - LONGEST + 1);
+        // The aircraft is drawn a moment in the past: leave out what it has not reached yet.
+        const shown = Date.now() - this.fleet.clock - 130;
+        const p = trail.geometry.attributes.position.array, c = trail.geometry.attributes.color.array;
+        let n = 0;
+        const put = (at, wing, age) => {
+            const half = Math.max(plane.shape.span * 0.1, eye.distanceTo(at) * 0.0022);
+            for (const side of [-half, half]) {
+                p.set([at.x + wing.x * side, at.y + wing.y * side, at.z + wing.z * side], 3 * n);
+                c.set([colour.r, colour.g, colour.b, 0.75 * (1 - age) ** 1.5], 4 * n);
+                ++n;
+            }
+        };
+        for (const s of ribbon) if (s.time < shown) put(s.at, s.wing, Math.min(1, (shown - s.time) / (LONGEST * 420)));
+        put(group.position, new Vector3(1, 0, 0).applyEuler(group.rotation), 0);
+        trail.geometry.attributes.position.needsUpdate = trail.geometry.attributes.color.needsUpdate = true;
+        trail.geometry.setDrawRange(0, Math.max(0, (n / 2 - 1) * 6));
+    }
+
+    // A thin line down to the ground, to judge height and place.
+    #mast({ mast, group }) {
+        const { x, y, z } = group.position;
+        const a = mast.geometry.attributes.position;
+        a.array.set([x, y, z, x, this.ground.height(x, z), z]);
+        a.needsUpdate = true;
+        mast.visible = this.#look.away > 600;
+    }
+
+    // The route that the first of the selected aircraft flies, or the one being marked.
+    #route() {
+        const marked = this.#points.filter(p => !p.place);
+        const first = this.fleet.aircraft.get([...this.selected][0]);
+        const points = marked.length ? marked.map(p => ({ ...p, alt: 0 })) : (first?.mission?.route ?? []).map(p => ({ lat: p.latitudeDeg, lon: p.longitudeDeg, alt: p.altitudeFt * 0.3048 }));
+        const key = JSON.stringify(points.map(p => [p.lat, p.lon, p.alt]));
+        this.route.visible = points.length > 1;
+        if (key === this._route) return;
+        this._route = key;
+        const flat = points.flatMap(p => { const x = this.plane.x(p.lon), z = this.plane.z(p.lat); return [x, Math.max(p.alt, this.ground.height(x, z) + 60), z]; });
+        this.route.geometry.dispose();
+        this.route.geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(flat), 3));
+    }
+
+    #label(text, kind) {
+        const element = document.createElement('div');
+        element.className = kind;
+        element.textContent = text;
+        this.labels.append(element);
+        return element;
+    }
+
+    #write(w, h) {
+        const place = (element, at, dx, dy, show) => {
+            const p = (this._p ??= new Vector3()).copy(at).project(this.#camera);
+            const seen = show && p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
+            element.hidden = !seen;
+            if (seen) element.style.transform = `translate(${((p.x + 1) / 2) * w + dx}px, ${((1 - p.y) / 2) * h + dy}px)`;
+            return seen && { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h };
+        };
+        const close = this.#planes.size > 12 && this.#look.away > 4000;
+        for (const [name, plane] of this.#planes) {
+            const i = this.fleet.aircraft.get(name).instruments, on = this.selected.has(name);
+            const text = close && !on ? name : `${name}  ${Math.round(i.speedKt)} kt  ${Math.round(i.altitudeFt / 100) * 100} ft`;
+            if (plane.label.textContent !== text) plane.label.textContent = text;
+            plane.label.classList.toggle('on', on);
+            plane.screen = place(plane.label, plane.group.position, 14, -24, true);
+        }
+        for (const p of this.#points) {
+            const x = this.plane.x(p.lon), z = this.plane.z(p.lat);
+            const at = new Vector3(x, this.ground.height(x, z), z);
+            const away = at.distanceTo(this.#camera.position);
+            place(p.element, at, 0, 0, !p.place || (away < 260000 && this.#look.away > 1500) || (this.#view === 'map' && away < 1.5e6));
+        }
+    }
+
+    // Where a point of the window meets the ground.
+    groundAt(x, y) {
+        const { clientWidth: w, clientHeight: h } = this.canvas;
+        const eye = this.#camera.position, ray = new Vector3((x / w) * 2 - 1, 1 - (y / h) * 2, 0.5).unproject(this.#camera).sub(eye).normalize();
+        if (ray.y > -0.005) return null;
+        let height = 0, at;
+        for (let i = 0; i < 6; ++i) {
+            at = eye.clone().addScaledVector(ray, (height - eye.y) / ray.y);
+            height = this.ground.height(at.x, at.z);
+        }
+        return { lat: this.plane.lat(at.z), lon: this.plane.lon(at.x) };
+    }
+
+    #listen() {
+        const canvas = this.canvas, look = this.#look, touching = new Map();
+        let moved = 0;
+        const zoom = factor => { look.away = Math.min(4e6, Math.max(18, look.away * factor)); };
+        canvas.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(e.deltaY * (e.deltaMode ? 0.04 : 0.0012))); }, { passive: false });
+        canvas.addEventListener('contextmenu', e => e.preventDefault());
+        canvas.addEventListener('pointerdown', e => {
+            canvas.setPointerCapture(e.pointerId);
+            touching.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (touching.size === 1) moved = 0;
+        });
+        canvas.addEventListener('pointermove', e => {
+            const was = touching.get(e.pointerId);
+            if (!was) return;
+            const dx = e.clientX - was.x, dy = e.clientY - was.y;
+            if (touching.size === 2) {
+                const other = [...touching].find(([id]) => id !== e.pointerId)[1];
+                zoom(Math.hypot(was.x - other.x, was.y - other.y) / Math.max(1, Math.hypot(e.clientX - other.x, e.clientY - other.y)));
+            }
+            Object.assign(was, { x: e.clientX, y: e.clientY });
+            moved += Math.abs(dx) + Math.abs(dy);
+            if (moved < 5) return;
+            // On the map a drag moves the map; elsewhere it turns the camera, and with Shift or the right button moves it.
+            if (this.#view === 'map' || e.shiftKey || e.buttons === 2) {
+                this.#follow = null;
+                const metres = (look.away * 0.83) / canvas.clientHeight, c = Math.cos(look.turn), s = Math.sin(look.turn);
+                look.centre.x -= (dx * c - dy * s) * metres;
+                look.centre.z -= (dx * s + dy * c) * metres;
+            } else {
+                look.turn += dx * 0.006;
+                look.tilt = Math.min(89.9 * RAD, Math.max(-60 * RAD, look.tilt + dy * 0.005));
+            }
+        });
+        const up = e => {
+            if (!touching.delete(e.pointerId) || e.type !== 'pointerup' || moved >= 5) return;
+            if (this.onPlace) {
+                const at = this.groundAt(e.clientX, e.clientY);
+                if (at) this.onPlace(at);
+                return;
+            }
+            let best = null, least = 26;
+            for (const [name, { screen }] of this.#planes) {
+                const d = screen ? Math.hypot(screen.x - e.clientX, screen.y - e.clientY) : Infinity;
+                if (d < least) [best, least] = [name, d];
+            }
+            this.onPick(best, e.ctrlKey || e.metaKey || e.shiftKey);
+        };
+        canvas.addEventListener('pointerup', up);
+        canvas.addEventListener('pointercancel', up);
+    }
+}

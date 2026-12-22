@@ -111,6 +111,7 @@ private:
         double distance = 300; // m, how far behind the other one to stay
         std::string target, threat;
         double onTail = 0;     // s spent behind the target
+        double tired = 0;      // 0 fresh .. 1 cannot pull hard any more
         double defending = 0;  // s since the threat came up
         double chosen = 0;     // s since the target was chosen
         std::optional<GeoPoint> arena; // where it began, so that it does not drift away

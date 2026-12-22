@@ -120,8 +120,8 @@ void Autopilot::throttle(const State& s, const Demand& d, double dt)
     saturated_ = free >= top;
 
     const double fast = -error;
-    if (free <= 0 && fast > 12) controls_.speedbrake = 1;
-    if (fast < 4 || free > 0.1) controls_.speedbrake = 0;
+    if (free <= 0 && fast > 12 && s.load < 2) controls_.speedbrake = 1;
+    if (fast < 4 || free > 0.1 || s.load > 3) controls_.speedbrake = 0;
 }
 
 } // namespace flight

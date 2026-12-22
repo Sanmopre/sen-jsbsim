@@ -423,7 +423,7 @@ void figure(const std::string& model, Figure f)
 {
     for (const bool right : {true, false}) {
         Sky sky;
-        const double altitude = f == Figure::splitS ? (model == "t38" ? 7500 : 5500) : std::max(3500.0, 0.6 * sky.fleet.findModel(model)->cruiseAltitude);
+        const double altitude = f == Figure::splitS ? (model == "t38" || model == "f15" ? 7500 : 5500) : std::max(3500.0, 0.6 * sky.fleet.findModel(model)->cruiseAltitude);
         Aircraft& a = sky.add("one", model, {}, 0, 0, altitude);
         accept(a.pilot().flyFigure(f, right));
         bool inverted = false;

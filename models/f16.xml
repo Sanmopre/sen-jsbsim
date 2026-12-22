@@ -5,6 +5,10 @@
   <cruise speed-kt="350" altitude-ft="20000" bank-deg="55" load-change-g="0.5" climb-fpm="8000" descent-fpm="6000"
           course-gain="0.5"/>
   <engine dry-throttle="0.5"/>
+  <setup>
+    <set property="propulsion/tank[0]/contents-lbs" value="2200"/>
+    <set property="propulsion/tank[1]/contents-lbs" value="2200"/>
+  </setup>
   <aerobatics entry-speed-kt="420" entry-load-g="5"/>
   <!-- Written by tools/tune. -->
   <gains qbar-pa="18912" lift-slope-g-rad="23.2" roll-scaling="0.013" pitch-scaling="0.00461"

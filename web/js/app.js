@@ -1,0 +1,341 @@
+// The page: lists, instruments, orders and the conversation with the commander.
+import { Fleet } from './fleet.js';
+import { World } from './world.js';
+import { panels } from './orders.js';
+import { drawHorizon } from './horizon.js';
+
+const $ = id => document.getElementById(id);
+const fleet = new Fleet(new URLSearchParams(location.search).get('sen') ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
+const world = new World($('view'), $('labels'), fleet);
+const selected = world.selected;
+const rows = new Map();
+
+const app = {
+    fleet, world, selected,
+    names: () => [...selected],
+    // Gives an order to every selected aircraft. `args` may be a function of the name and its place in the selection.
+    async order(method, args = [], names = [...selected]) {
+        const replies = await Promise.all(names.map(async (name, i) => {
+            try {
+                const reply = await fleet.order(name, method, ...(typeof args === 'function' ? args(name, i) : args));
+                tell(name, reply.accepted ? reply.message : `cannot: ${reply.message}`);
+                return reply;
+            } catch (error) {
+                tell(name, error.message);
+                return { accepted: false, message: error.message };
+            }
+        }));
+        return replies;
+    },
+    hint(text) {
+        $('hint').textContent = text ?? '';
+        $('hint').hidden = !text;
+    },
+    // Lets the user mark points on the ground. `change` gets all points after each one.
+    place(text, change) {
+        const points = [];
+        app.hint(text);
+        $('view').classList.add('placing');
+        world.onPlace = at => {
+            points.push(at);
+            world.mark(points);
+            change(points);
+        };
+    },
+    stopPlacing() {
+        world.onPlace = null;
+        world.mark([]);
+        app.hint();
+        $('view').classList.remove('placing');
+    },
+};
+
+// ---- selection ----
+
+function select(names, add = false) {
+    if (!add) selected.clear();
+    for (const name of names) if (add && names.length === 1 && selected.has(name)) selected.delete(name); else selected.add(name);
+    app.stopPlacing();
+    showSelection();
+}
+
+function showSelection() {
+    for (const [name, row] of rows) row.setAttribute('aria-pressed', selected.has(name));
+    const names = [...selected];
+    $('nobody').hidden = names.length > 0;
+    $('picked').hidden = names.length === 0;
+    if (!names.length) return;
+    const first = fleet.aircraft.get(names[0]);
+    $('who').textContent = names.length === 1 ? `${first.name}, ${first.model.name}` : `${names.length} aircraft`;
+    $('who').title = names.join(', ');
+    showTab();
+    showInstruments();
+}
+
+world.onPick = (name, add) => {
+    if (name) select([name], add);
+    if (name && !add && world.view !== 'map') world.follow(name);
+};
+
+const PICKS = { All: () => true, Blue: a => a.team === 'blue', Red: a => a.team === 'red' };
+for (const [text, test] of Object.entries(PICKS)) {
+    const button = document.createElement('button');
+    button.textContent = text;
+    button.onclick = () => select([...fleet.aircraft.values()].filter(test).map(a => a.name));
+    $('picks').append(button);
+}
+
+function addRow(name) {
+    const { team, model } = fleet.aircraft.get(name);
+    const item = document.createElement('li'), row = document.createElement('button');
+    row.dataset.team = team;
+    row.innerHTML = '<b></b><span class="num"></span><small></small>';
+    row.firstChild.textContent = name;
+    row.title = model.name;
+    row.onclick = e => select([name], e.ctrlKey || e.metaKey || e.shiftKey);
+    row.ondblclick = () => setView('around', name);
+    item.append(row);
+    item.dataset.key = `${{ blue: 0, red: 1 }[team] ?? 2}${name}`;
+    const after = [...$('list').children].find(li => li.dataset.key > item.dataset.key);
+    $('list').insertBefore(item, after ?? null);
+    rows.set(name, row);
+}
+
+// ---- instruments ----
+
+const mission = a => {
+    const m = a.mission;
+    if (!m) return '';
+    const parts = [m.phase ? `${m.task}: ${m.phase}` : m.task];
+    if (m.chasing) parts.push(`behind ${m.chasing}`);
+    if (m.leader) parts.push(`with ${m.leader}`);
+    if (m.avoiding) parts.push(`avoiding ${m.avoiding}`);
+    return parts.join(', ');
+};
+
+const NUMBERS = {
+    Speed: i => `${i.speedKt.toFixed(0)} kt`,
+    Mach: i => i.mach.toFixed(2),
+    Altitude: i => `${i.altitudeFt.toFixed(0)} ft`,
+    Climb: i => `${(Math.round(i.verticalFpm / 50) * 50).toFixed(0)} ft/min`,
+    Heading: i => `${i.headingDeg.toFixed(0).padStart(3, '0')}°`,
+    Load: i => `${i.loadG.toFixed(1)} g`,
+    Alpha: i => `${i.angleOfAttackDeg.toFixed(1)}°`,
+    Fuel: i => `${i.fuelPercent.toFixed(0)} %`,
+};
+for (const text of Object.keys(NUMBERS)) {
+    const dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = text;
+    $('numbers').append(dt, dd);
+}
+
+function showInstruments() {
+    for (const [name, row] of rows) {
+        const a = fleet.aircraft.get(name);
+        write(row.children[1], `${a.instruments.speedKt.toFixed(0)} kt  ${(a.instruments.altitudeFt / 1000).toFixed(1)}k ft`);
+        write(row.children[2], mission(a));
+    }
+    const a = fleet.aircraft.get([...selected][0]);
+    if (!a) return;
+    const values = Object.values(NUMBERS);
+    [...$('numbers').querySelectorAll('dd')].forEach((dd, i) => write(dd, values[i](a.instruments)));
+    write($('task'), selected.size === 1 ? mission(a) : `Orders go to all of them. Instruments: ${a.name}.`);
+    drawHorizon($('horizon'), a.instruments);
+    current?.refresh?.(a);
+}
+
+function write(element, text) {
+    if (element.textContent !== text) element.textContent = text;
+}
+
+// ---- orders ----
+
+let tab = Object.keys(panels)[0], current;
+for (const name of Object.keys(panels)) {
+    const button = document.createElement('button');
+    button.textContent = name;
+    button.role = 'tab';
+    button.onclick = () => { tab = name; app.stopPlacing(); showTab(); };
+    $('tabs').append(button);
+}
+
+function showTab() {
+    for (const button of $('tabs').children) button.setAttribute('aria-selected', button.textContent === tab);
+    $('orders').replaceChildren();
+    current = panels[tab](app, $('orders'));
+}
+
+$('remove').onclick = async () => {
+    const names = [...selected];
+    if (names.length > 1 && $('remove').dataset.sure !== String(names.length)) {
+        $('remove').dataset.sure = names.length;
+        $('remove').textContent = `Remove all ${names.length}?`;
+        setTimeout(() => { $('remove').textContent = 'Remove'; delete $('remove').dataset.sure; }, 4000);
+        return;
+    }
+    for (const name of names) await fleet.remove(name);
+};
+
+// ---- view ----
+
+function setView(view, name = [...selected][0]) {
+    world.look(view, name);
+    for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.view === world.view);
+}
+for (const b of $('views').children) b.onclick = () => setView(b.dataset.view);
+
+// ---- dialogs ----
+
+for (const button of document.querySelectorAll('[data-open]')) {
+    button.onclick = () => {
+        const dialog = $(button.dataset.open);
+        if (dialog.id === 'weather') for (const [key, value] of Object.entries(fleet.weather)) dialog.querySelector(`[name=${key}]`).value = value;
+        else aboutModel();
+        dialog.returnValue = '';
+        dialog.showModal();
+    };
+}
+
+const spawnForm = $('spawn').querySelector('form').elements;
+
+function aboutModel() {
+    const model = fleet.models.find(m => m.id === spawnForm.model.value) ?? fleet.models[0];
+    if (!model) return;
+    $('about').textContent = `${model.category}, ${Math.round(model.minSpeedKt)} to ${Math.round(model.maxSpeedKt)} kt, up to ${Math.round(model.ceilingFt).toLocaleString('en')} ft and ${model.maxLoadG} g${model.aerobatic ? ', aerobatic' : ''}`;
+    spawnForm.altitude.value = model.cruiseAltitudeFt;
+    let n = 1;
+    while (fleet.aircraft.has(`${model.id}_${n}`)) ++n;
+    spawnForm.name.value = `${model.id}_${n}`;
+}
+spawnForm.model.onchange = aboutModel;
+
+$('spawn').onclose = async () => {
+    if ($('spawn').returnValue !== 'ok') return;
+    const count = Number(spawnForm.count.value), heading = Number(spawnForm.heading.value), at = world.centre, names = [];
+    for (let i = 0; i < count; ++i) {
+        // Several of them start side by side.
+        let name = spawnForm.name.value;
+        if (count > 1) name = `${name.replace(/_\d+$/, '')}_${Number(name.match(/_(\d+)$/)?.[1] ?? 1) + i}`;
+        const metres = i * 250, angle = ((heading + 90) * Math.PI) / 180;
+        const reply = await fleet.spawn({
+            name, model: spawnForm.model.value, team: spawnForm.team.value, headingDeg: heading, altitudeFt: Number(spawnForm.altitude.value),
+            latitudeDeg: at.lat + (Math.cos(angle) * metres) / 111320,
+            longitudeDeg: at.lon + (Math.sin(angle) * metres) / (111320 * Math.cos((at.lat * Math.PI) / 180)),
+        });
+        if (reply.accepted) names.push(name);
+        else tell('Fleet', reply.message);
+    }
+    await fleet.until(() => names.every(n => fleet.aircraft.has(n)), 5).catch(() => {});
+    select(names.filter(n => fleet.aircraft.has(n)));
+};
+
+$('weather').onclose = async () => {
+    if ($('weather').returnValue !== 'ok') return;
+    const f = $('weather').querySelector('form').elements;
+    const reply = await fleet.setWeather({ windFromDeg: Number(f.windFromDeg.value), windKt: Number(f.windKt.value), turbulence: Number(f.turbulence.value) });
+    tell('Weather', reply.message);
+};
+
+// ---- news and commander ----
+
+function tell(name, text) {
+    const item = document.createElement('li'), time = document.createElement('time'), who = document.createElement('b');
+    time.textContent = new Date().toLocaleTimeString([], { hour12: false });
+    who.textContent = `${name} `;
+    item.dataset.team = fleet.aircraft.get(name)?.team ?? 'neutral';
+    item.append(time, who, text);
+    append($('news'), item, 200);
+}
+
+function append(list, item, most) {
+    const end = list.scrollHeight - list.scrollTop - list.clientHeight < 30;
+    list.append(item);
+    while (list.children.length > most) list.firstChild.remove();
+    if (end) list.scrollTop = list.scrollHeight;
+}
+
+function showTalk() {
+    write($('commander'), fleet.online ? fleet.commander : 'not connected');
+    const lines = fleet.conversation, key = JSON.stringify(lines);
+    if (key === showTalk.last) return;
+    showTalk.last = key;
+    const open = new Set(lines.map(l => l.order));
+    for (const l of lines) if (l.finished) open.delete(l.order);
+    $('talk').replaceChildren(...lines.map((line, i) => {
+        const item = document.createElement('li');
+        item.className = line.from;
+        item.textContent = line.text;
+        if (open.has(line.order) && !lines.slice(i + 1).some(l => l.order === line.order)) item.classList.add('busy');
+        return item;
+    }));
+    $('talk').scrollTop = $('talk').scrollHeight;
+}
+
+$('speak').onsubmit = async e => {
+    e.preventDefault();
+    const input = $('speak').elements.text, text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    try {
+        await fleet.giveOrder(text);
+    } catch (error) {
+        input.value = text;
+        tell('Commander', error.message);
+    }
+};
+
+// ---- the life of the page ----
+
+fleet.addEventListener('added', ({ detail: name }) => {
+    if (!world.plane) {
+        const { latitudeDeg, longitudeDeg } = fleet.aircraft.get(name).instruments;
+        world.begin(latitudeDeg, longitudeDeg);
+        $('credit').textContent = world.ground.credit;
+        // The others follow at once; wait for them before pointing the camera.
+        setTimeout(() => { world.frame([...fleet.aircraft.keys()]); setView(world.view, null); }, 300);
+    }
+    world.add(name);
+    addRow(name);
+    showSelection();
+});
+fleet.addEventListener('removed', ({ detail: name }) => {
+    world.remove(name);
+    rows.get(name)?.parentElement.remove();
+    rows.delete(name);
+    selected.delete(name);
+    showSelection();
+});
+fleet.addEventListener('news', ({ detail: { name, text } }) => tell(name, text));
+fleet.addEventListener('control', () => {
+    if (spawnForm.model.options.length !== fleet.models.length) {
+        spawnForm.model.replaceChildren(...fleet.models.map(m => new Option(m.name, m.id)));
+    }
+    showTalk();
+});
+fleet.addEventListener('disconnected', () => {
+    $('link').className = 'lost';
+    $('link').textContent = 'No connection. Trying again';
+    // A fresh page is the simplest way to a clean state.
+    const again = () => fetch(location.href, { cache: 'no-store' }).then(r => (r.ok ? location.reload() : setTimeout(again, 2000)), () => setTimeout(again, 2000));
+    setTimeout(again, 1500);
+});
+
+setInterval(() => {
+    if (!fleet.connected) return;
+    showInstruments();
+    const { windKt, windFromDeg } = fleet.weather;
+    write($('link'), `${fleet.aircraft.size} aircraft, wind ${windKt ? `${Math.round(windFromDeg)}° ${Math.round(windKt)} kt` : 'calm'}`);
+}, 100);
+
+world.places(new URL('../data/places.json', import.meta.url));
+(function frame(now) {
+    if (!app.paused) world.draw(now);
+    requestAnimationFrame(frame);
+})(0);
+
+globalThis.fleetPage = { ...app, app, select, setView };
+fleet.connect().catch(error => {
+    $('link').className = 'lost';
+    $('link').textContent = error.message;
+    setTimeout(() => location.reload(), 3000);
+});

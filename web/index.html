@@ -1,1 +1,89 @@
-<!DOCTYPE html><title>Fleet</title>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fleet</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23f2b84b' d='M12 1l2 8 8 5v2l-8-2-1 6 3 2v1l-4-1-4 1v-1l3-2-1-6-8 2v-2l8-5z'/></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<canvas id="view" aria-label="View of the aircraft"></canvas>
+<div id="labels" aria-hidden="true"></div>
+
+<header>
+  <h1>Fleet</h1>
+  <span id="link" role="status">Connecting</span>
+  <div class="group" id="views" role="group" aria-label="View">
+    <button data-view="map">Map</button>
+    <button data-view="around">Around</button>
+    <button data-view="behind">Behind</button>
+  </div>
+  <div class="group">
+    <button data-open="spawn">Add aircraft</button>
+    <button data-open="weather">Weather</button>
+  </div>
+</header>
+
+<aside id="roster" aria-label="Aircraft">
+  <div class="head"><h2>Aircraft</h2><div class="group" id="picks"></div></div>
+  <ul id="list"></ul>
+</aside>
+
+<aside id="panel" aria-label="Selected aircraft">
+  <div id="nobody">Pick an aircraft from the list or the view. Hold Ctrl or Shift to pick several, and command them together.</div>
+  <div id="picked" hidden>
+    <div class="head"><h2 id="who"></h2><button id="remove" class="quiet">Remove</button></div>
+    <p id="task"></p>
+    <div id="cockpit">
+      <canvas id="horizon" width="300" height="300" aria-label="Attitude"></canvas>
+      <dl id="numbers"></dl>
+    </div>
+    <nav id="tabs" role="tablist"></nav>
+    <div id="orders"></div>
+  </div>
+</aside>
+
+<section id="radio" aria-label="Radio and commander">
+  <div class="head"><h2>Commander</h2><span id="commander"></span></div>
+  <ol id="talk" aria-live="polite"></ol>
+  <form id="speak">
+    <input name="text" autocomplete="off" aria-label="Order in plain language" placeholder="Order in plain language, such as: blue team, climb to 25,000 ft">
+    <button>Send</button>
+  </form>
+  <div class="head"><h2>News</h2></div>
+  <ol id="news"></ol>
+</section>
+
+<div id="hint" role="status" hidden></div>
+
+<dialog id="spawn">
+  <form method="dialog">
+    <h2>Add aircraft</h2>
+    <label>Model <select name="model"></select></label>
+    <p id="about"></p>
+    <label>Name <input name="name" required pattern="[A-Za-z][A-Za-z0-9_]*" title="Letters, digits and _, starting with a letter"></label>
+    <label>How many <input name="count" type="number" min="1" max="12" value="1"></label>
+    <label>Team <select name="team"><option>neutral</option><option>blue</option><option>red</option></select></label>
+    <label>Altitude, ft <input name="altitude" type="number" step="500"></label>
+    <label>Heading, ° <input name="heading" type="number" min="0" max="360" value="90"></label>
+    <p class="note">It appears in the middle of the view, already flying.</p>
+    <div class="row"><button value="cancel" formnovalidate class="quiet">Cancel</button><button value="ok">Add</button></div>
+  </form>
+</dialog>
+
+<dialog id="weather">
+  <form method="dialog">
+    <h2>Weather</h2>
+    <label>Wind from, ° <input name="windFromDeg" type="number" min="0" max="360"></label>
+    <label>Wind, kt <input name="windKt" type="number" min="0" max="150"></label>
+    <label>Turbulence <select name="turbulence">
+      <option value="0">Calm</option><option value="1">Light</option><option value="3">Moderate</option>
+      <option value="5">Severe</option><option value="7">Extreme</option></select></label>
+    <div class="row"><button value="cancel" formnovalidate class="quiet">Cancel</button><button value="ok">Set</button></div>
+  </form>
+</dialog>
+<footer id="credit"></footer>
+</body>
+</html>
