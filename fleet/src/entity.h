@@ -24,6 +24,9 @@ public:
     // Copies the state of the aircraft, which it had at `time`.
     void show(const flight::Aircraft& aircraft, sen::TimeStamp time);
 
+    // Tells the entity bus that the aircraft fired a missile or a burst of bullets, of which this is the first.
+    void tellFire(const flight::Shot& first);
+
     // The moving parts as they were published last.
     PartList parts() const;
 

@@ -1,6 +1,7 @@
 #include "entity.h"
 
 #include "convert.h"
+#include "effects.h"
 
 #include <cmath>
 #include <stdexcept>
@@ -78,6 +79,15 @@ void Entity::show(const flight::Aircraft& aircraft, sen::TimeStamp time)
     showParts(aircraft);
     showEngines(s);
     setNextLandingLightsOn(aircraft.controls().gearDown);
+}
+
+void Entity::tellFire(const flight::Shot& first)
+{
+    const bool missile = first.kind == flight::Shot::Kind::missile;
+    weaponFire(eventOf(first), {}, 0, locationOf(first.position), getName(), rpr::FuseTypeEnum16::other,
+               velocityOf(first.velocity, first.position), missile ? nameOf(first) : std::string(), typeOf(first.kind),
+               static_cast<u16>(first.rounds), first.rounds > 1 ? flight::Aircraft::kBulletsPerMinute : 0, first.target,
+               rpr::WarheadTypeEnum16::other);
 }
 
 void Entity::showParts(const flight::Aircraft& aircraft)

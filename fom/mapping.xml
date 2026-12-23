@@ -2,7 +2,8 @@
 <!--
   Sen mapping for the RPR FOM 2.0 modules in rpr/ and the event sources in base/.
   The events below are part of the types of these classes. They are declared exactly as Iris declares them, so that both
-  programs agree on the types. The fleet emits munitionDetonation and none of the others.
+  programs agree on the types. The fleet emits munitionDetonation from its MunitionEventSource and WeaponFire from its
+  aircraft, and none of the others.
 -->
 <senMapping>
     <class name="MunitionEventSource">

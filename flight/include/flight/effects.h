@@ -35,6 +35,8 @@ struct Shot {
     std::uint32_t id = 0;
     std::string from;
     std::string target; // of a missile
+    std::uint16_t salvo = 0; // the number that its aircraft gave to the missile or to the whole burst
+    int rounds = 0;          // how many are in the salvo, on the first one; 0 on the ones after it
     GeoPoint position;
     Vec3 velocity;      // NED, m/s
     double age = 0;     // s

@@ -65,6 +65,8 @@ public:
         contacts_->update(api, now, instruments);
         fleet_->setVisitors(contacts_->visitors());
         fleet_->advance(std::clamp(passed, 0.0, kLongestStep));
+        for (const flight::Shot& first : fleet_->takeLaunches())
+            if (const auto it = aircraft_.find(first.from); it != aircraft_.end()) it->second->entity()->tellFire(first);
         for (const flight::Crash& crash : fleet_->takeCrashes()) showCrash(crash);
         for (const flight::Impact& impact : fleet_->takeImpacts()) showImpact(impact);
 

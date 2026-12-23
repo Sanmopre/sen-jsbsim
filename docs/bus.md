@@ -46,6 +46,19 @@ Visual effects as in a video game. The numbers are made up, nothing about them i
 Their `munitionDetonation` has `heHitMedium` for a missile and `heHitSmall` for a bullet, the shot in `munitionObjectIdentifier`,
 who fired in `firingObjectIdentifier`, and who was reached, if anyone, in `targetObjectIdentifier`.
 
+## Shots: `weaponFire`
+
+An event of the `rpr.Aircraft` that fires: one for each missile, and one for each whole burst of bullets.
+
+| Field | Missile | Burst of bullets |
+|---|---|---|
+| `eventIdentifier` | The aircraft, and a number that counts its salvos. The `munitionDetonation` has the same | The same number for all its bullets |
+| `firingLocation`, `initialVelocityVector` | of the missile | of the first bullet |
+| `firingObjectIdentifier` | the aircraft | the aircraft |
+| `munitionObjectIdentifier` | `missile_<n>` | empty, since there are many |
+| `quantityFired`, `rateOfFire` | 1, 0 | the number of bullets, 600 a minute |
+| `targetObjectIdentifier` | the target | empty |
+
 ## Explosions: `munitionDetonation`
 
 An event of `detonations`, with the fields of the RPR FOM. The class comes from Iris.

@@ -1,5 +1,7 @@
 #include "convert.h"
 
+#include "sen/util/dr/settable_dead_reckoner.h"
+
 #include <cmath>
 
 namespace fleet {
@@ -148,6 +150,28 @@ sen::util::GeodeticSituation situationOf(const flight::State& s, sen::TimeStamp 
     g.accelerationVector = {static_cast<f32>(s.acceleration.x), static_cast<f32>(s.acceleration.y),
                             static_cast<f32>(s.acceleration.z)};
     return g;
+}
+
+rpr::WorldLocationStruct locationOf(const flight::GeoPoint& position)
+{
+    const auto at = sen::util::impl::toEcef(sen::util::GeodeticWorldLocation {position.lat, position.lon, position.alt});
+    rpr::WorldLocationStruct location;
+    location.x = at.x.get();
+    location.y = at.y.get();
+    location.z = at.z.get();
+    return location;
+}
+
+rpr::VelocityVectorStruct velocityOf(const flight::Vec3& velocity, const flight::GeoPoint& position)
+{
+    const auto speed = sen::util::impl::nedToEcef(
+        sen::util::Velocity {static_cast<f32>(velocity.x), static_cast<f32>(velocity.y), static_cast<f32>(velocity.z)},
+        sen::util::GeodeticWorldLocation {position.lat, position.lon, position.alt});
+    rpr::VelocityVectorStruct v;
+    v.xVelocity = speed.x.get();
+    v.yVelocity = speed.y.get();
+    v.zVelocity = speed.z.get();
+    return v;
 }
 
 rpr::EntityIdentifierStruct identifier(std::uint16_t number)
