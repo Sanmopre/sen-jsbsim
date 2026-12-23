@@ -233,7 +233,7 @@ test('tactics for one and for a team, a display and smoke', async () => {
     await fleet.until(() => fleet.aircraft.get('viper2').instruments.smoke === 'red', 5);
     await go.click();
     await fleet.until(() => /crossover break/.test(mission('viper1').task), 5);
-    await page.getByRole('button', { name: 'Behind' }).click();
+    await page.locator('[data-view=behind]').click();
     await sleep(3);
     await shot('smoke');
 });
@@ -249,7 +249,7 @@ test('a light aircraft tows a glider', async () => {
     await sleep(8);
     assert.equal(mission('tug').towing, 'tug_glider', 'the rope holds');
     assert.ok(await page.evaluate(() => fleetPage.world.ropes.visible));
-    await page.getByRole('button', { name: 'Behind' }).click();
+    await page.locator('[data-view=behind]').click();
     await sleep(3);
     await shot('tow');
     assert.equal((await fleet.order('viper1', 'towGlider')).accepted, false, 'a fighter is too fast');

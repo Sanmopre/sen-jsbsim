@@ -234,7 +234,7 @@ test('a picture becomes a formation', () => {
 
 test('the catalogue has the same names as the bus', async () => {
     const { readFile } = await import('node:fs/promises');
-    const stl = await readFile(new URL('../../fleet/stl/fleet/types.stl', import.meta.url), 'utf8');
+    const stl = (await readFile(new URL('../../fleet/stl/fleet/types.stl', import.meta.url), 'utf8')).replaceAll('\r', '');
     const names = type => stl.match(new RegExp(`enum ${type} : u8\\n\\{([^}]*)\\}`))[1].split(',').map(n => n.trim()).sort();
     const catalog = await import('../../web/js/catalog.js');
     assert.deepEqual(names('Figure'), Object.keys(catalog.FIGURES).sort());

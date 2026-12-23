@@ -35,7 +35,6 @@ export async function play(fleet, say, pause) {
             await order(name, 'setSmoke', colour(place(i)));
         });
     };
-    const inPlace = names => names.every(name => /in position/.test(fleet.aircraft.get(name)?.mission?.phase));
     // The leader brings the formation over the stage.
     const toStage = async (metres = 3500, altitudeFt = HEIGHT) => {
         await order(LEADER, 'flyRoute', [{ latitudeDeg: STAGE.lat, longitudeDeg: STAGE.lon, altitudeFt, speedKt: 0 }], false);
@@ -69,8 +68,7 @@ export async function play(fleet, say, pause) {
     say('From the arrow to a diamond');
     await form('Diamond');
     await pause(5);
-    await wait(() => inPlace(TEAM.slice(1)), 60);
-    await toStage();
+    await wait(() => TEAM.slice(1).every(name => /in position/.test(fleet.aircraft.get(name)?.mission?.phase)), 25);
     say('A barrel roll in the diamond');
     await figure('barrelRoll');
 
@@ -92,28 +90,22 @@ export async function play(fleet, say, pause) {
     await each(SOLOISTS, name => order(name, 'setAltitude', HEIGHT));
     await act('heart', 240);
 
-    say('Seven again');
-    await order(LEADER, 'setAltitude', HEIGHT);
-    await form('Vic');
-    await pause(10);
-    await wait(() => inPlace(TEAM.slice(1)), 150);
-    await toStage(5000);
-    say('The bomb burst: straight up together, and out in seven directions');
-    await together('bombBurst', TEAM);
-    await pause(10);
-    await wait(() => TEAM.every(name => /^heading/.test(task(name))), 90);
+    await each(SOLOISTS, name => order(name, 'setSmoke', 'off'));
+    await each(SOLOISTS, name => order(name, 'orbit', STAGE.lat - 0.25, STAGE.lon, 7, true));
 
-    say('Everybody back for the last fly-past');
-    await order(LEADER, 'orbit', STAGE.lat, STAGE.lon, 6, true);
+    say('The five come back over the stage');
     await order(LEADER, 'setAltitude', HEIGHT);
-    await pause(5);
-    await form('Big V of nine');
-    await pause(10);
-    await wait(() => inPlace(TEAM.slice(1)), 180);
-    await toStage(2500);
-    await each(TEAM, name => order(name, 'dropFlares', 8));
-    await pause(15);
-    await each(TEAM, name => order(name, 'setSmoke', 'off'));
+    await form('Vic', OTHERS);
+    await toStage(5000);
+    say('The bomb burst: straight up together, and out in five directions, with flares');
+    const five = [LEADER, ...OTHERS];
+    await together('bombBurst', five);
+    await wait(() => five.some(name => /burst/.test(fleet.aircraft.get(name)?.mission?.phase)), 60);
+    await each(five, name => order(name, 'dropFlares', 12));
+    await wait(() => five.every(name => /^heading/.test(task(name))), 90);
+    await each(five, name => order(name, 'setSmoke', 'off'));
+    await order(LEADER, 'orbit', STAGE.lat, STAGE.lon, 7, true);
+    await each(OTHERS, (name, i) => order(name, 'joinFormation', LEADER, ...FORMATIONS.Vic(i, SPACE)));
     say('That was the display team');
     return refused;
 }
