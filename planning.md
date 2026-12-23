@@ -157,7 +157,6 @@ request GitHub runs the first part of them on a build (`test.yml`), and every en
   - `recordings`: records and plays from the page, and compares what is shown with what was flown. Also plays a recording that
     another program made, and damaged ones.
   - `play`: starts a release the way a person does, also when the port is taken. Only runs on releases (`APP=<folder>`).
-    The other end-to-end tests, except `contacts` and `cameras`, run on the releases too, on Windows and Linux.
   - `interface`: calls every method in the interface files with values that make no sense. Nothing changes and nobody falls.
   - `camera_settings`: cameras and sensors with random settings, all read back from the bus that Iris listens to.
   - `recording_faults`: a recording gives other programs the same objects and events at the same pace; odd paths, damaged files and buttons
