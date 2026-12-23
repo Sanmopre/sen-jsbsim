@@ -1,14 +1,34 @@
-# Builds the release for Windows and Linux and tests it unpacked. A tag such as 0.0.1 publishes it.
+# Builds the release for Windows and Linux and tests it unpacked. When main has a version in CMakeLists.txt that
+# is not released yet, it is published, with a tag of that name.
 name: Release
 on:
   push:
-    tags: ["*"]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency: release-${{ github.ref }} # one at a time, so that a version is published once
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        run: |
+          version=$(sed -n 's/^project(sen-jsbsim VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)
+          test -n "$version"
+          publish=false
+          if [ "$GITHUB_REF" = refs/heads/main ] && [ -z "$(git ls-remote --tags origin "refs/tags/$version")" ]; then publish=true; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "version $version, publish: $publish"
   build:
+    needs: version
+    if: github.event_name != 'push' || needs.version.outputs.publish == 'true'
     name: ${{ matrix.platform }}
     strategy:
       fail-fast: false
@@ -25,9 +45,6 @@ jobs:
         with: { submodules: true }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - name: The tag is the version
-        if: github.ref_type == 'tag'
-        run: grep -F "VERSION $GITHUB_REF_NAME " CMakeLists.txt
       - run: tools/get-sen.sh
       - name: Build
         run: |
@@ -59,8 +76,8 @@ jobs:
         if: always()
         with: { name: "page-${{ matrix.platform }}", path: "${{ runner.temp }}/*.png" }
   publish:
-    if: github.ref_type == 'tag'
-    needs: build
+    if: needs.version.outputs.publish == 'true'
+    needs: [version, build]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -70,5 +87,5 @@ jobs:
         with: { pattern: fleet-*, path: dist, merge-multiple: true }
       - run: |
           (cd dist && sha256sum fleet-* > SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" dist/* --title "Fleet $GITHUB_REF_NAME" --notes-file release/notes.md --verify-tag
-        env: { GH_TOKEN: "${{ github.token }}" }
+          gh release create "$VERSION" dist/* --target "$GITHUB_SHA" --title "Fleet $VERSION" --notes-file release/notes.md
+        env: { GH_TOKEN: "${{ github.token }}", VERSION: "${{ needs.version.outputs.version }}" }
