@@ -19,7 +19,7 @@ throttle and gear. You say what to do, from a web page or in plain language, and
   ground, or wherever you ask for one. They are there to be seen and fool or harm nobody.
 - **Missiles and bullets**, as in a video game and only for the picture: a missile goes straight at its target at one made-up
   speed, a bullet flies straight on, and whoever they reach flies on unharmed.
-- **Mountains:** with Iris running, the pilots know its terrain and stay above it.
+- **Mountains:** with Iris running, the pilots know its terrain and [stay above it](docs/web-page.md#mountains).
 - **Web page:** the whole fleet in 3D over real relief, or as a map, with instruments, trails and orders for one or many.
 - **Cameras for Iris:** free ones, attached ones and ones on a gimbal, with daylight and infrared sensors, made on the web page.
 - **Recordings:** record what happens with one button, and play any recording of sen, also those of other programs.

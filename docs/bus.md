@@ -176,7 +176,7 @@ Questions cost Iris time, so there are as few as possible:
 
 `terrain` of `fleetManager` tells whether Iris is there, how many places are known, and how many questions there were in the last second.
 
-What the pilots do with it:
+What the pilots do with it, with [pictures](web-page.md#mountains):
 
 - They climb in time for what is ahead and stay about 300 m above it, then go back to the altitude that they were given. When the way
   is too short for that, they circle up in front of the mountains first.
