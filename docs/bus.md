@@ -17,6 +17,7 @@ ones of [config/fleet.yaml](../config/fleet.yaml), where [each can be changed](#
 | `fleet.control` | `cameraManager` | `fleet.CameraManager` | Making, changing and removing cameras for Iris |
 | `ig.env` | one for each camera, with its name | `iris.FreeView`, `iris.AttachView`, `iris.GimbalView` | The cameras that Iris shows |
 | `ig.env` | one for each sensor, with its name | `iris.ElectroOpticSensor`, `iris.InfraredSensor` | What the cameras see through |
+| `fleet.control` | `recordingManager` | `fleet.RecordingManager` | [Recording and playing](#recordings) |
 
 ## Choosing the buses
 
@@ -32,6 +33,8 @@ Every bus is a setting of an object in [config/fleet.yaml](../config/fleet.yaml)
 | | `detonationBus` | out | `detonationManager` | `ig.result` |
 | | `contactBus` | out | `fleet.Contact` | `local.contacts` |
 | | `platformBus` | in | The platforms of other programs | `ig.result` |
+| | `recordingBus` | out | `recordingManager` | `fleet.control` |
+| | `recordedBuses` | in | What a recording holds: everything on these buses | `[ig.result, fleet.aircraft]` |
 | `commandManager` | `bus` | out | `commandManager` itself | `fleet.control` |
 | `cameraManager` | `bus` | out | `cameraManager` itself | `fleet.control` |
 | | `viewBus` | out | The cameras and sensors for Iris | `ig.env` |
@@ -59,6 +62,20 @@ Every bus is a setting of an object in [config/fleet.yaml](../config/fleet.yaml)
 | `articulatedParametersArray` | Every moving part: rudder, ailerons, flaps, gear, propellers... |
 | `propulsionSystemsData`, `powerPlantOn`, `afterburnerOn` | The engines |
 | `navigationLightsOn`, `antiCollisionLightsOn`, `formationLightsOn`, `landingLightsOn` | The lights. The landing lights go on with the gear |
+
+## Recordings
+
+`recordingManager` has the methods `record()`, `play(path)` and `stop()`, and says in `state`, `path`, `seconds` and `length` what
+it is doing. The setting `recordingFolder` of `fleetManager` is where recordings go.
+
+- They are ordinary sen archives, made by sen's own recorder. `sen archive info <folder>` tells what is in one, and
+  `sen replay <folder>` plays it without the fleet.
+- Playing puts the objects of a recording on the buses that they were recorded from, so Iris sees them like live ones. Their times
+  are moved to now, so that receivers extrapolate correctly.
+- While a recording plays, the aircraft, flares, shots and `detonationManager` of the live fleet are off the buses, because the
+  recording may have the same names. What other programs publish stays.
+- Objects that run a program, such as `fleetManager` or those of sen itself, are left out when playing.
+- Aircraft of a fleet with another version of `fleet.SmartAircraft` are shown as platforms of another program.
 
 ## Flares: `rpr.Expendables`
 

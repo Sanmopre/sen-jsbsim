@@ -80,6 +80,10 @@ keep flying their last task. The web page and the LLM use the same commands.
   page asks the fleet for them. The settings are Iris' own types, so there is nothing to translate.
 - **The buses are settings.** Each is a property in `config/fleet.yaml`, read by sen itself. Page, commander and tests find them
   through `buses.json` and the fleet manager, so a name is not written down in the code of any of them.
+- **Recordings are made by sen's recorder, and played by the fleet.** The replayer of sen cannot share a program with live
+  objects: it changes how sen shows every object of the classes that it plays, and the live ones then crash. `fleet/src/playback.cpp`
+  plays instead, with the replayed objects of sen (`fleet/sen_replayer/`) and the types of each recording kept apart.
+- **The fleet steps aside for a recording.** Both may have the same names. It waits, and goes on from where it was.
 - **The page works without internet.** Relief comes from open elevation tiles if there is a connection.
 - **Pilots differ a little.** In a mock fight some pull harder than others, always the same for the same name, and nobody can
   pull hard for long. Otherwise equal aircraft would circle for ever.
@@ -108,6 +112,7 @@ keep flying their last task. The web page and the LLM use the same commands.
 - [x] 11. Flares, collisions and explosions
 - [x] 12. Orders about the platforms of other programs
 - [x] 13. Missiles and bullets, only to be seen
+- [x] 14. Recording, and playing any recording of sen
 
 Not done: take-off and landing, mountains (the pilots take the sea level as ground), failures.
 
@@ -132,6 +137,8 @@ Not done: take-off and landing, mountains (the pilots take the sea level as grou
   - `commander`: an order goes through sen, the commander program and its client library, and comes back. Only the
     Claude API is played by a local server.
   - `web`: a real browser drives the page: orders to one and to several, a route on the map, adding, removing, weather.
+  - `recordings`: records and plays from the page, and compares what is shown with what was flown. Also plays a recording that
+    another program made, and damaged ones.
   - `play`: starts a release the way a person does, also when the port is taken. Only runs on releases (`APP=<folder>`).
     The other end-to-end tests, except `contacts` and `cameras`, run on the releases too, on Windows and Linux.
   - `huelva`: plays the scenario in about four minutes and watches all 23 aircraft: nobody gets closer than 15 m or

@@ -19,7 +19,9 @@ export class Fleet extends EventTarget {
     feedback = new Map(); // what Iris makes of each camera (iris.ViewFeedback), by the name of the camera
     iris = null;          // the iris.IrisControl of the Iris that is there, or null
     connected = false;
-    buses = null;      // of the fleet manager: { aircraftBus, contactBus, entityBus, effectBus, detonationBus, platformBus }
+    // What recordingManager does. state: idle, recording or playing; path: the recording; recordings: the ones in the folder
+    recorder = { state: 'idle', path: '', seconds: 0, length: 0, recordings: [] };
+    buses = null;      // of the fleet manager: { aircraftBus, contactBus, entityBus, effectBus, detonationBus, platformBus, recordingBus }
     clock = Infinity;  // our clock minus the one of the simulation, ms
 
     #cameraBus;
@@ -54,7 +56,12 @@ export class Fleet extends EventTarget {
             this.close();
             throw new Error(`there is no fleetManager on ${fleetBus}`);
         }
-        const { aircraftBus, contactBus, effectBus } = this.buses;
+        const { aircraftBus, contactBus, effectBus, detonationBus, recordingBus } = this.buses;
+        await this.sen.watch('recordings', `SELECT fleet.RecordingManager FROM ${recordingBus}`, {
+            added: (name, values) => this.#recorder(values),
+            changed: (name, values) => this.#recorder(values),
+            event: (name, event, [text]) => this.#tell('news', { name: 'Recording', text }),
+        });
         await this.sen.watch('aircraft', `SELECT fleet.SmartAircraft FROM ${aircraftBus}`, {
             rateHz: this.rateHz,
             added: (name, values) => {
@@ -98,6 +105,16 @@ export class Fleet extends EventTarget {
             added: (name, { spatial, entityType }) => { if (spatial) this.shots.set(name, { ...flareFrom(spatial.value), time: this.#shownAt(this.#latest), missile: entityType?.category === 1 }); },
             removed: name => this.shots.delete(name),
             changed: (name, { spatial }, time) => { if (spatial && this.shots.has(name)) Object.assign(this.shots.get(name), flareFrom(spatial.value), { time: this.#shownAt(time) }); },
+        });
+        // fleetManager tells about the explosions of the live fleet. Those of a recording are only here.
+        await this.sen.watch('detonations', `SELECT base.MunitionEventSource FROM ${detonationBus}`, {
+            properties: false,
+            event: (name, event, [, location, result]) => {
+                if (event !== 'munitionDetonation' || this.recorder.state !== 'playing') return;
+                const { lat, lon, alt } = placeOf(location);
+                const size = /small/i.test(result) ? 'small' : /medium/i.test(result) ? 'medium' : 'large';
+                this.#tell('detonated', [lat, lon, alt / 0.3048, size, '']);
+            },
         });
         this.connected = true;
         this.#tell('connected');
@@ -193,6 +210,21 @@ export class Fleet extends EventTarget {
         return this.sen.invoke('cameras', 'cameraManager', 'steer', name, x, y);
     }
 
+    // Records everything on the bus, until stopRecorder().
+    record() {
+        return this.sen.invoke('recordings', 'recordingManager', 'record');
+    }
+
+    // path: the folder of any sen recording, on the computer of the fleet
+    play(path) {
+        return this.sen.invoke('recordings', 'recordingManager', 'play', path);
+    }
+
+    // Ends recording or playing.
+    stopRecorder() {
+        return this.sen.invoke('recordings', 'recordingManager', 'stop');
+    }
+
     giveOrder(text) {
         return this.sen.invoke('command', 'commandManager', 'giveOrder', text);
     }
@@ -232,8 +264,8 @@ export class Fleet extends EventTarget {
     #control(name, values) {
         if (name === 'fleetManager') {
             if (values.aircraftBus) {
-                const { aircraftBus, contactBus, entityBus, effectBus, detonationBus, platformBus } = values;
-                this.buses = { aircraftBus, contactBus, entityBus, effectBus, detonationBus, platformBus };
+                const { aircraftBus, contactBus, entityBus, effectBus, detonationBus, platformBus, recordingBus } = values;
+                this.buses = { aircraftBus, contactBus, entityBus, effectBus, detonationBus, platformBus, recordingBus };
             }
             if (values.models) this.models = values.models;
             if (values.weather) this.weather = values.weather;
@@ -242,6 +274,12 @@ export class Fleet extends EventTarget {
             for (const key of ['conversation', 'online', 'commander']) if (key in values) this[key] = values[key];
         }
         this.#tell('control');
+    }
+
+    #recorder(values) {
+        const before = this.recorder.state;
+        Object.assign(this.recorder, values);
+        if (this.recorder.state !== before) this.#tell('recorder', this.recorder.state);
     }
 
     #moved(name, values, time) {

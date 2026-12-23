@@ -28,6 +28,10 @@
     <button data-open="weather">Weather</button>
     <button id="blast">Explosion</button>
   </div>
+  <div class="group" role="group" aria-label="Recording">
+    <button id="record">Record</button>
+    <button id="replay">Play recording</button>
+  </div>
 </header>
 
 <aside id="roster" aria-label="Aircraft">
@@ -93,6 +97,17 @@
     <p id="play_about"></p>
     <p class="note">It takes away the aircraft that are here now. Keep this page open while it plays.</p>
     <div class="row"><button value="cancel" class="quiet">Close</button><button value="stop" id="play_stop">Stop</button><button value="ok">Play</button></div>
+  </form>
+</dialog>
+
+<dialog id="recording">
+  <form method="dialog">
+    <h2>Play recording</h2>
+    <label class="wide">Folder of the recording <input name="path" required list="recordings" spellcheck="false" autocomplete="off"></label>
+    <datalist id="recordings"></datalist>
+    <p class="note">Any sen recording, on the computer where the fleet runs. The aircraft that are here now wait, and come back when it is over.</p>
+    <p id="replay_problem" role="alert"></p>
+    <div class="row"><button type="button" id="replay_cancel" class="quiet">Cancel</button><button value="ok">Play</button></div>
   </form>
 </dialog>
 
