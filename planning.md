@@ -48,6 +48,7 @@ keep flying their last task. The web page and the LLM use the same commands.
 | `flight/` | C++ library: JSBSim aircraft, autopilot, pilot. Knows nothing about sen, so it is tested alone |
 | `models/` | One file per aircraft model: limits, cruise, gains, DIS code, moving parts. `models/jsbsim/` has two corrected JSBSim aircraft |
 | `fom/` | The RPR FOM 2.0 as a sen package, and the event sources of Iris |
+| `iris/` | The cameras, sensors and answers of Iris as a sen package: Iris' own STL files, unmodified |
 | `fleet/` | sen package: the STL interface and the objects that publish the library |
 | `web/` | The web page, plain JavaScript without a build step. `js/sen.js` and `js/fleet.js` also serve the commander and the tests |
 | `web/scenarios/` | The mock fight over Huelva |
@@ -82,8 +83,14 @@ keep flying their last task. The web page and the LLM use the same commands.
 - **Contacts are only seen, never touched.** The pilots get them as traffic, extrapolated to each of their steps, so every
   manoeuvre works with them unchanged. Who is too slow to fly with gets circled over, or low passes in a mock fight. The page
   and the commander read them as `fleet.Contact`, so that the dead reckoning is in one place.
+- **Cameras go through `cameraManager`.** Iris takes its cameras as objects of a host, whose settings only that host can change, so the
+  page asks the fleet for them. The settings are Iris' own types, so there is nothing to translate.
 - **The buses are settings.** Each is a property in `config/fleet.yaml`, read by sen itself. Page, commander and tests find them
   through `buses.json` and the fleet manager, so a name is not written down in the code of any of them.
+- **Recordings are made by sen's recorder, and played by the fleet.** The replayer of sen cannot share a program with live
+  objects: it changes how sen shows every object of the classes that it plays, and the live ones then crash. `fleet/src/playback.cpp`
+  plays instead, with the replayed objects of sen (`fleet/sen_replayer/`) and the types of each recording kept apart.
+- **The fleet steps aside for a recording.** Both may have the same names. It waits, and goes on from where it was.
 - **The page works without internet.** Relief comes from open elevation tiles if there is a connection.
 - **Pilots differ a little.** In a mock fight some pull harder than others, always the same for the same name, and nobody can
   pull hard for long. Otherwise equal aircraft would circle for ever.
@@ -112,7 +119,8 @@ keep flying their last task. The web page and the LLM use the same commands.
 - [x] 11. Flares, collisions and explosions
 - [x] 12. Orders about the platforms of other programs
 - [x] 13. Missiles and bullets, only to be seen
-- [x] 14. The manoeuvres, tactics, formations and displays of the list of ideas, a glider on a rope, and a display team over Huelva
+- [x] 14. Recording, and playing any recording of sen
+- [x] 15. The manoeuvres, tactics, formations and displays of the list of ideas, a glider on a rope, and a display team over Huelva
 
 Not done: take-off and landing, mountains (the pilots take the sea level as ground), failures. Of the manoeuvres and tactics:
 
@@ -123,7 +131,9 @@ Not done: take-off and landing, mountains (the pilots take the sea level as grou
 
 ## Tests
 
-`ctest --test-dir build -j 4 --output-on-failure` runs everything in about ten minutes. GitHub runs it for each pull request.
+`ctest --test-dir build -j 4 --output-on-failure` runs everything in about half an hour; `-LE e2e` leaves the end-to-end tests out. For each pull
+request GitHub runs the first part of them on a build (`test.yml`), and every end-to-end test on the unpacked releases for Windows and Linux
+(`release.yml`). Both find new test files by themselves.
 
 - **Flight tests** (`flight/...`, about 350 flights) run the real JSBSim models without graphics, faster than real
   time. In every step of every flight they check that nothing jumps: position against speed, speed against acceleration,
@@ -131,16 +141,29 @@ Not done: take-off and landing, mountains (the pilots take the sea level as grou
   On top of that each kind of flight has its own aims: does it hold heading, altitude and speed, also in rough air; does a
   loop come out where it began; does a formation keep its places in a turn; does nobody touch in a mock fight.
   Losing an aircraft in a crash fails any test but the one for crashes.
+- **Survival tests** (`survival/...`) fly the same dangers from other starts and in other weather each time: the fight over Huelva, fights with
+  little height, and orders of every kind to every model, low over the ground. Nobody may be lost. A failure names the number that repeats it.
 - **Commander tests** (`commander`) play both the fleet and Claude with stand-ins, so they are repeatable and free.
 - **End-to-end tests** (`e2e/...`) start the real program with the real configuration and connect from outside:
   - `fleet`: every aircraft has a complete `rpr.Aircraft`, its parts move, and the published movement is smooth for a receiver
     that extrapolates it (less than half a metre off). Flares come and go, and explosions and collisions arrive as events.
+  - `cameras`: every kind of camera and sensor made on the page, as a second program (`tests/guests/iris.yaml`) receives them over the
+    network. It answers like Iris but draws nothing, so what the picture looks like is only known once the real Iris is tried.
   - `contacts`: a second program (`tests/guests`) publishes an aircraft, a drone, vehicles, a ship and a submarine over the
     network. The fleet finds them, flies with, over and against them, from the page too, and notices when they are gone.
   - `commander`: an order goes through sen, the commander program and its client library, and comes back. Only the
     Claude API is played by a local server.
   - `web`: a real browser drives the page: orders to one and to several, a route on the map, adding, removing, weather.
+  - `recordings`: records and plays from the page, and compares what is shown with what was flown. Also plays a recording that
+    another program made, and damaged ones.
   - `play`: starts a release the way a person does, also when the port is taken. Only runs on releases (`APP=<folder>`).
+    The other end-to-end tests, except `contacts` and `cameras`, run on the releases too, on Windows and Linux.
+  - `interface`: calls every method in the interface files with values that make no sense. Nothing changes and nobody falls.
+  - `camera_settings`: cameras and sensors with random settings, all read back from the bus that Iris listens to.
+  - `recording_faults`: a recording gives other programs the same objects and events at the same pace; odd paths, damaged files and buttons
+    pressed at the wrong time are refused or end well.
+  - `together`: a fight against the guests, watched by cameras and recorded, then played while guests and Iris stay.
+  - `monkey`: 900 presses of anything on the page. `MONKEY=<number>` gives another order.
     The other end-to-end tests, except `contacts`, run on the releases too, on Windows and Linux.
   - `display`: plays the show of the display team and watches that all seven stay close, fly on their back together, and never touch.
   - `huelva`: plays the scenario in about four minutes and watches all 23 aircraft: nobody gets closer than 15 m or

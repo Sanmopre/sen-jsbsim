@@ -1,6 +1,7 @@
 #include "contacts.h"
 #include "convert.h"
 #include "effects.h"
+#include "recordings.h"
 #include "smart_aircraft.h"
 
 #include "stl/fleet/fleet.stl.h"
@@ -22,6 +23,8 @@ namespace {
 constexpr double kLongestStep = 0.5; // s
 
 constexpr double kInstrumentPeriod = 0.05; // s
+
+constexpr const char* kAway = "a recording is playing, and the fleet waits until it is over";
 
 } // namespace
 
@@ -49,6 +52,11 @@ public:
 
         contacts_.emplace(api, getPlatformBus(), getContactBus());
 
+        const auto recordingBus = api.getSource(getRecordingBus());
+        recordings_ = std::make_shared<Recordings>("recordingManager", api, recordingBus, getRecordedBuses(), getRecordingFolder(), getControlBus(),
+                                                   [this](bool show) { showFleet(show); });
+        recordingBus->add(recordings_);
+
         ModelList models;
         for (const flight::Model& m : fleet_->models()) models.push_back(describe(m));
         setNextModels(models);
@@ -68,6 +76,8 @@ public:
         if (instruments) sinceInstruments_ = 0;
 
         contacts_->update(api, now, instruments);
+        recordings_->advance(now);
+        if (away_) return;
         fleet_->setVisitors(contacts_->visitors());
         fleet_->advance(std::clamp(passed, 0.0, kLongestStep));
         for (const flight::Shot& first : fleet_->takeLaunches())
@@ -89,6 +99,7 @@ public:
 protected:
     Reply spawnImpl(const Start& start) override
     {
+        if (away_) return {false, kAway};
         if (aircraft_.count(start.name)) return {false, "there already is an aircraft called " + start.name};
         if (contacts_->has(start.name)) return {false, "another program already has something called " + start.name};
         const flight::Model* model = fleet_->findModel(start.model);
@@ -100,6 +111,7 @@ protected:
 
     Reply removeImpl(const std::string& name) override
     {
+        if (away_) return {false, kAway};
         const auto it = aircraft_.find(name);
         if (it == aircraft_.end()) return {false, "there is no aircraft called " + name};
         withdraw(it);
@@ -119,6 +131,7 @@ protected:
 
     Reply detonateImpl(f64 latitudeDeg, f64 longitudeDeg, f64 altitudeFt, const BlastSize& size) override
     {
+        if (away_) return {false, kAway};
         if (!(std::abs(latitudeDeg) <= 90 && std::abs(longitudeDeg) <= 180)) return {false, "that is not a position on the map"};
         if (!(altitudeFt >= -2000 && altitudeFt <= 100000)) return {false, "an explosion can be between -2000 and 100000 ft"};
         detonations_->tell({latitudeDeg, longitudeDeg, altitudeFt * flight::kFoot}, size);
@@ -128,6 +141,31 @@ protected:
 
 private:
     using Flying = std::map<std::string, std::shared_ptr<SmartAircraftImpl>>;
+
+    // Takes everything that flies off the buses, where it waits, or puts it back.
+    void showFleet(bool show)
+    {
+        away_ = !show;
+        for (const auto& [name, aircraft] : aircraft_) {
+            if (show) {
+                entityBus_->add(aircraft->entity());
+                aircraftBus_->add(aircraft);
+            } else {
+                entityBus_->remove(aircraft->entity());
+                aircraftBus_->remove(aircraft);
+            }
+        }
+        if (show) {
+            detonationBus_->add(detonations_);
+            return;
+        }
+        detonationBus_->remove(detonations_);
+        // These come back by themselves with the next step.
+        for (const auto& [id, flare] : flares_) effectBus_->remove(flare);
+        for (const auto& [id, shot] : shots_) effectBus_->remove(shot);
+        flares_.clear();
+        shots_.clear();
+    }
 
     Reply put(const std::string& name, const flight::Model& model, const flight::Start& start, Team team)
     {
@@ -247,6 +285,8 @@ private:
     std::optional<Contacts> contacts_;
     std::shared_ptr<sen::ObjectSource> aircraftBus_, entityBus_, effectBus_, detonationBus_;
     std::shared_ptr<Detonations> detonations_;
+    std::shared_ptr<Recordings> recordings_;
+    bool away_ = false; // off the buses, because a recording plays
     Flying aircraft_;
     Shown<FlareEntity> flares_;
     Shown<ShotEntity> shots_;

@@ -29,6 +29,7 @@ option(BUILD_FLEET "Build the sen package" ON)
 if(BUILD_FLEET)
   find_package(sen REQUIRED CONFIG) # -Dsen_DIR=<sen release>/cmake/sen
   add_subdirectory(fom)
+  add_subdirectory(iris)
   add_subdirectory(fleet)
   add_subdirectory(release)
 endif()

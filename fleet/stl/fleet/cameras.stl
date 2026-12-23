@@ -1,0 +1,123 @@
+import "stl/fleet/types.stl"
+import "iris/view.stl"
+import "iris/gimbal.stl"
+import "iris/sensors/eo.stl"
+import "iris/sensors/ir.stl"
+
+package fleet;
+
+// The cameras of the image generator Iris. The settings are the ones of Iris' own classes and mean the same: see iris/stl.
+
+// A camera that stands still somewhere on the earth. Becomes an iris.FreeView.
+struct FreeCamera
+{
+  position    : iris.GeodeticPosition,
+  orientation : iris.Orientation
+}
+
+// A camera fixed to an entity. Becomes an iris.AttachView.
+struct AttachedCamera
+{
+  entity    : string,         // any entity that Iris shows: an aircraft, a platform of another program, a missile
+  situation : iris.Situation
+}
+
+// A camera on a gimbal that an entity carries. Becomes an iris.GimbalView.
+struct GimbalCamera
+{
+  entity        : string,
+  position      : iris.CartesianPosition,
+  profile       : string,                         // empty for the one that Iris uses by itself
+  configuration : iris.MaybeGimbalConfiguration,
+  function      : iris.GimbalFunction
+}
+
+variant CameraKind
+{
+  FreeCamera,
+  AttachedCamera,
+  GimbalCamera
+}
+
+struct Camera
+{
+  name         : string,           // unique, without spaces
+  fov          : iris.MaybeFoV,
+  clip         : iris.MaybeClip,
+  mirror       : iris.MirrorMode,
+  sensorObject : string,           // name of the sensor that it sees through, or empty
+  kind         : CameraKind
+}
+sequence<Camera> CameraList;
+
+// Becomes an iris.ElectroOpticSensor.
+struct ElectroOptic
+{
+  focalLengthMm          : iris.Millimeters,
+  horizontalFovDeg       : iris.FieldOfViewDeg,
+  focusDistanceM         : iris.DistanceM,
+  gainMode               : iris.EoGainMode,
+  manualGainDb           : iris.EoGainDb,
+  exposureTimeS          : iris.Seconds,
+  exposureCompensationEv : iris.ExposureValue,
+  visibilityKm           : iris.Kilometers,
+  turbulence             : iris.Turbulence,
+  stages                 : iris.MaybeEoStages
+}
+
+// Becomes an iris.InfraredSensor.
+struct Infrared
+{
+  gainMode        : iris.IrGainMode,
+  manualGain      : iris.IrGain,
+  manualLevel     : iris.Fraction,
+  palette         : iris.IrPalette,
+  blackHot        : bool,
+  display         : iris.IrDisplay,
+  temperatureMinC : iris.Celsius,
+  temperatureMaxC : iris.Celsius,
+  visibilityKm    : iris.Kilometers,
+  stages          : iris.MaybeIrStages
+}
+
+variant SensorKind
+{
+  ElectroOptic,
+  Infrared
+}
+
+struct Sensor
+{
+  name : string,     // unique, also among the cameras
+  kind : SensorKind
+}
+sequence<Sensor> SensorList;
+
+// Makes, changes and removes the cameras that Iris shows, and the sensors that they see through.
+class CameraManager
+{
+  // Publishes the cameras and sensors here. Iris takes them from ig.env, unless its own configuration says otherwise.
+  var viewBus      : string     [static];
+  // Where Iris publishes its own objects, with what it makes of each camera: the publishBus of its configuration.
+  var irisBus      : string     [static];
+  // The cameras and sensors to begin with.
+  var startCameras : CameraList [static];
+  var startSensors : SensorList [static];
+
+  var cameras : CameraList [confirmed];
+  var sensors : SensorList [confirmed];
+
+  // Add a camera, or change the one with this name.
+  fn setCamera(camera : Camera) -> Reply;
+  fn removeCamera(name : string) -> Reply;
+
+  // Add a sensor, or change the one with this name. All cameras that see through it change with it.
+  fn setSensor(sensor : Sensor) -> Reply;
+  // Remove a sensor. The cameras that saw through it go back to the plain image.
+  fn removeSensor(name : string) -> Reply;
+
+  // Turn the camera of a gimbal by hand. To be repeated while the stick is held: it centres itself after a second.
+  // @param x -1 full left .. 1 full right
+  // @param y -1 full down .. 1 full up
+  fn steer(name : string, x : f64, y : f64) -> Reply;
+}

@@ -1,3 +1,4 @@
+# Builds everything as a developer does and runs the flight, survival and commander tests. release.yml runs the end-to-end tests.
 name: Test
 on:
   push:
@@ -18,17 +19,10 @@ jobs:
       - run: tools/get-sen.sh
       - run: cmake -S . -B build -G Ninja -Dsen_DIR="$(ls -d "$PWD"/.sen/sen-*)/cmake/sen"
       - run: cmake --build build
-      - run: |
-          npm ci --prefix commander
-          npm ci --prefix tests
-          npx --prefix tests playwright install --with-deps chromium
-      - run: ctest --test-dir build --output-on-failure -j 4
-        env: { SHOTS: "${{ runner.temp }}" }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: page, path: "${{ runner.temp }}/*.png" }
+      - run: npm ci --prefix commander
+      - run: ctest --test-dir build -LE e2e --output-on-failure -j 4
   windows:
-    # The flight library with its tests. release.yml builds the sen package and tests all of it.
+    # The flight library with its tests. release.yml builds the sen package.
     runs-on: windows-latest
     timeout-minutes: 45
     steps:

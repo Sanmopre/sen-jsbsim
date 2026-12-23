@@ -159,6 +159,14 @@ class FleetManager
   var detonationBus : string [static];
   // Receives the platforms of other programs from here.
   var platformBus   : string [static];
+  // Publishes recordingManager here.
+  var recordingBus  : string [static];
+  // What a recording holds: everything on these buses.
+  var recordedBuses : NameList [static];
+  // Where recordings go.
+  var recordingFolder : string [static];
+  // Where sen's web server listens. It has to see the fleet leave before a recording plays.
+  var controlBus    : string [static];
   // The aircraft to begin with.
   var scenario      : StartList [static];
 
@@ -176,6 +184,34 @@ class FleetManager
   // detonation bus has the same as a munitionDetonation of detonationManager. The text is empty for bullets, since
   // there can be many.
   event detonated(latitudeDeg : f64, longitudeDeg : f64, altitudeFt : f64, size : BlastSize, text : string) [confirmed];
+}
+
+// Records what happens, and plays recordings of sen, also those of other programs. While one plays, the fleet is off its buses and
+// waits; afterwards it goes on from where it was.
+class RecordingManager
+{
+  var state      : RecordingState [confirmed];
+  // The recording that is being made or played, or else the last one. A folder, as with every recording of sen.
+  var path       : string [confirmed];
+  // How far it is.
+  var seconds    : f64;
+  // How long the one that plays is.
+  var length     : f64 [confirmed];
+  // The ones in the folder for recordings, the newest first.
+  var recordings : NameList [confirmed];
+
+  // Start a recording. It gets the date and time as its name.
+  fn record() -> Reply;
+
+  // Play a recording.
+  // @param path its folder, on the computer where this program runs
+  fn play(path : string) -> Reply;
+
+  // Stop recording or playing.
+  fn stop() -> Reply;
+
+  // A recording was made, or one came to its end.
+  event news(text : string) [confirmed];
 }
 
 // Where orders in plain language go in and answers come out. The program that understands them, the commander, connects
@@ -211,4 +247,6 @@ class WebFolder
   var fleetBus   : string [static];
   // Where the page finds the fleet.CommandPost.
   var commandBus : string [static];
+  // Where the page finds the fleet.CameraManager.
+  var cameraBus  : string [static];
 }

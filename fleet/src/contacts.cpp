@@ -13,19 +13,50 @@ namespace fleet {
 
 namespace {
 
-using Reckoner = sen::util::DeadReckoner<rpr::BaseEntityInterface>;
+// Reads an rpr.Platform by the names of its properties. One that comes from a recording has no C++ class.
+class Platform {
+public:
+    explicit Platform(std::shared_ptr<sen::Object> object) : object_(std::move(object)) {}
+
+    const sen::Object& asObject() const { return *object_; }
+    rpr::SpatialVariantStruct getSpatial() const { return read<rpr::SpatialVariantStruct>(spatial_); }
+    rpr::ForceIdentifierEnum8 getForceIdentifier() const { return read<rpr::ForceIdentifierEnum8>(force_); }
+    rpr::EntityTypeStruct getEntityType() const { return read<rpr::EntityTypeStruct>(type_); }
+    rpr::MarkingStruct getMarking() const { return read<rpr::MarkingStruct>(marking_); }
+
+private:
+    const sen::Property* find(const char* name) const { return object_->getClass()->searchPropertyByName(name); }
+
+    template <typename T>
+    T read(const sen::Property* property) const
+    {
+        return property ? sen::toValue<T>(object_->getPropertyUntyped(property)) : T {};
+    }
+
+    std::shared_ptr<sen::Object> object_;
+    const sen::Property* spatial_ = find("spatial");
+    const sen::Property* force_ = find("forceIdentifier");
+    const sen::Property* type_ = find("entityType");
+    const sen::Property* marking_ = find("marking");
+};
+
+using Reckoner = sen::util::DeadReckoner<Platform>;
 
 constexpr double kClockError = 1; // s that the clock of another computer may be off before we stop trusting it
 
-ContactKind kindOf(const rpr::PlatformInterface& platform)
+ContactKind kindOf(const sen::Object& platform)
 {
-    if (dynamic_cast<const rpr::AircraftInterface*>(&platform)) return ContactKind::aircraft;
-    if (dynamic_cast<const rpr::GroundVehicleInterface*>(&platform)) return ContactKind::groundVehicle;
-    if (dynamic_cast<const rpr::AmphibiousVehicleInterface*>(&platform)) return ContactKind::amphibiousVehicle;
-    if (dynamic_cast<const rpr::SurfaceVesselInterface*>(&platform)) return ContactKind::surfaceVessel;
-    if (dynamic_cast<const rpr::SubmersibleVesselInterface*>(&platform)) return ContactKind::submersibleVessel;
-    if (dynamic_cast<const rpr::SpacecraftInterface*>(&platform)) return ContactKind::spacecraft;
-    if (dynamic_cast<const rpr::MultiDomainPlatformInterface*>(&platform)) return ContactKind::multiDomainPlatform;
+    static const std::pair<const char*, ContactKind> kinds[] = {
+        {"rpr.Aircraft", ContactKind::aircraft},
+        {"rpr.GroundVehicle", ContactKind::groundVehicle},
+        {"rpr.AmphibiousVehicle", ContactKind::amphibiousVehicle},
+        {"rpr.SurfaceVessel", ContactKind::surfaceVessel},
+        {"rpr.SubmersibleVessel", ContactKind::submersibleVessel},
+        {"rpr.Spacecraft", ContactKind::spacecraft},
+        {"rpr.MultiDomainPlatform", ContactKind::multiDomainPlatform},
+    };
+    for (const auto& [name, kind] : kinds)
+        if (platform.getClass()->isSameOrInheritsFrom(std::string(name))) return kind;
     return ContactKind::other;
 }
 
@@ -69,8 +100,8 @@ class ContactImpl final : public ContactBase {
     SEN_NOCOPY_NOMOVE(ContactImpl)
 
 public:
-    ContactImpl(const std::string& source, std::shared_ptr<sen::Object> object, const rpr::PlatformInterface& platform)
-        : ContactBase(object->getName()), object_(std::move(object)), platform_(platform), reckoner_(platform), kind_(kindOf(platform))
+    ContactImpl(const std::string& source, const std::shared_ptr<sen::Object>& object)
+        : ContactBase(object->getName()), platform_(object), reckoner_(platform_), kind_(kindOf(*object))
     {
         setNextKind(kind_);
         setNextSource(source);
@@ -82,7 +113,7 @@ public:
     {
         // The time of a position is only worth something if both clocks agree. If not, take the time when it got here.
         auto config = reckoner_.getConfig();
-        config.useCommitTimeAsOrigin = std::abs((time - object_->getLastCommitTime()).toSeconds()) < kClockError;
+        config.useCommitTimeAsOrigin = std::abs((time - platform_.asObject().getLastCommitTime()).toSeconds()) < kClockError;
         reckoner_.setConfig(config);
         now_ = reckoner_.geodeticSituation(time);
 
@@ -133,8 +164,7 @@ public:
     bool shown = false;
 
 private:
-    std::shared_ptr<sen::Object> object_; // keeps the platform alive
-    const rpr::PlatformInterface& platform_;
+    Platform platform_;
     Reckoner reckoner_;
     ContactKind kind_;
     sen::util::GeodeticSituation now_;
@@ -142,7 +172,7 @@ private:
 
 Contacts::Contacts(sen::kernel::KernelApi& api, const std::string& platformBus, const std::string& contactBus)
     : bus_(api.getSource(contactBus)),
-      platforms_(api.selectAllFrom<rpr::PlatformInterface>(platformBus))
+      platforms_(api.selectFrom<sen::Object>(platformBus, "SELECT rpr.Platform FROM " + platformBus))
 {
 }
 
@@ -156,14 +186,12 @@ bool Contacts::has(const std::string& name) const
 void Contacts::update(sen::kernel::KernelApi& api, sen::TimeStamp time, bool show)
 {
     std::set<const sen::Object*> here;
-    auto platform = platforms_->list.getObjects().begin();
     for (const auto& object : platforms_->list.getUntypedObjects()) {
-        const rpr::PlatformInterface& p = **platform++;
-        if (dynamic_cast<const Entity*>(&p)) continue; // one of our own
+        if (dynamic_cast<const Entity*>(object.get())) continue; // one of our own
         here.insert(object.get());
         if (contacts_.count(object.get())) continue;
         const auto* owner = api.fetchOwnerInfo(object.get());
-        contacts_[object.get()] = std::make_shared<ContactImpl>(owner ? owner->appName : api.getAppName(), object, p);
+        contacts_[object.get()] = std::make_shared<ContactImpl>(owner ? owner->appName : api.getAppName(), object);
     }
     for (auto it = contacts_.begin(); it != contacts_.end();) {
         if (here.count(it->first)) {

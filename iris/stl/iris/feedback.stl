@@ -1,0 +1,25 @@
+import "iris/gimbal.stl"
+import "iris/sensors/eo.stl"
+import "iris/sensors/ir.stl"
+
+package iris;
+
+// Optional for ElectroOpticFeedback
+optional<ElectroOpticFeedback> MaybeElectroOpticFeedback;
+
+// Optional for InfraredFeedback
+optional<InfraredFeedback> MaybeInfraredFeedback;
+
+// Optional for GimbalFeedback
+optional<GimbalFeedback> MaybeGimbalFeedback;
+
+// What Iris makes of one of the host's views. Published by Iris on its publish bus as "<view>_feedback" for every view
+// it renders, and removed with the view.
+class ViewFeedback
+{
+  var view         : string                     [static];     // Sen name of the view it is about
+  var status       : string                     [confirmed];  // Why the view does not render, empty when it does (waiting for its entity, no sensor object of that name...)
+  var electroOptic : MaybeElectroOpticFeedback;               // The EO camera's lens and state, twice a second; set while the view sees through an ElectroOpticSensor
+  var infrared     : MaybeInfraredFeedback;                   // The IR camera's state, twice a second; set while the view sees through an InfraredSensor
+  var gimbal       : MaybeGimbalFeedback        [confirmed];  // The gimbal's profile, configuration and state, ten times a second; set for a GimbalView
+}

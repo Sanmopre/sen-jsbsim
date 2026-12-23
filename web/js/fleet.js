@@ -14,10 +14,17 @@ export class Fleet extends EventTarget {
     conversation = [];
     online = false;    // whether a commander is there
     commander = '';
+    cameras = new Map();  // for Iris, by name, and the sensors that they see through. Only after watchCameras()
+    sensors = new Map();
+    feedback = new Map(); // what Iris makes of each camera (iris.ViewFeedback), by the name of the camera
+    iris = null;          // the iris.IrisControl of the Iris that is there, or null
     connected = false;
-    buses = null;      // of the fleet manager: { aircraftBus, contactBus, entityBus, effectBus, detonationBus, platformBus }
+    // What recordingManager does. state: idle, recording or playing; path: the recording; recordings: the ones in the folder
+    recorder = { state: 'idle', path: '', seconds: 0, length: 0, recordings: [] };
+    buses = null;      // of the fleet manager: { aircraftBus, contactBus, entityBus, effectBus, detonationBus, platformBus, recordingBus }
     clock = Infinity;  // our clock minus the one of the simulation, ms
 
+    #cameraBus;
     #latest = NaN;     // time of the simulation in the last message about an aircraft, ms
 
     // page: where the fleet serves its web page, if not at /fleet/ next to `url`. The names of the buses come from there.
@@ -33,7 +40,8 @@ export class Fleet extends EventTarget {
             this.connected = false;
             this.#tell('disconnected');
         };
-        const { fleetBus, commandBus } = await this.#findBuses();
+        const { fleetBus, commandBus, cameraBus } = await this.#findBuses();
+        this.#cameraBus = cameraBus;
         await this.sen.open();
         const control = {
             added: (name, values) => this.#control(name, values),
@@ -48,7 +56,12 @@ export class Fleet extends EventTarget {
             this.close();
             throw new Error(`there is no fleetManager on ${fleetBus}`);
         }
-        const { aircraftBus, contactBus, effectBus } = this.buses;
+        const { aircraftBus, contactBus, effectBus, detonationBus, recordingBus } = this.buses;
+        await this.sen.watch('recordings', `SELECT fleet.RecordingManager FROM ${recordingBus}`, {
+            added: (name, values) => this.#recorder(values),
+            changed: (name, values) => this.#recorder(values),
+            event: (name, event, [text]) => this.#tell('news', { name: 'Recording', text }),
+        });
         await this.sen.watch('aircraft', `SELECT fleet.SmartAircraft FROM ${aircraftBus}`, {
             rateHz: this.rateHz,
             added: (name, values) => {
@@ -93,6 +106,16 @@ export class Fleet extends EventTarget {
             removed: name => this.shots.delete(name),
             changed: (name, { spatial }, time) => { if (spatial && this.shots.has(name)) Object.assign(this.shots.get(name), flareFrom(spatial.value), { time: this.#shownAt(time) }); },
         });
+        // fleetManager tells about the explosions of the live fleet. Those of a recording are only here.
+        await this.sen.watch('detonations', `SELECT base.MunitionEventSource FROM ${detonationBus}`, {
+            properties: false,
+            event: (name, event, [, location, result]) => {
+                if (event !== 'munitionDetonation' || this.recorder.state !== 'playing') return;
+                const { lat, lon, alt } = placeOf(location);
+                const size = /small/i.test(result) ? 'small' : /medium/i.test(result) ? 'medium' : 'large';
+                this.#tell('detonated', [lat, lon, alt / 0.3048, size, '']);
+            },
+        });
         this.connected = true;
         this.#tell('connected');
         return this;
@@ -135,6 +158,73 @@ export class Fleet extends EventTarget {
         return this.sen.invoke('fleet', 'fleetManager', 'setWeather', weather);
     }
 
+    // Follows the cameras for Iris, and what Iris says about them. Tells `cameras`, `iris` and `feedback` (name).
+    async watchCameras() {
+        let irisBus;
+        const manager = (_, values) => {
+            irisBus ??= values.irisBus;
+            for (const key of ['cameras', 'sensors']) if (values[key]) this[key] = new Map(values[key].map(item => [item.name, item]));
+            this.#tell('cameras');
+        };
+        await this.sen.watch('cameras', `SELECT fleet.CameraManager FROM ${this.#cameraBus}`, { added: manager, changed: manager, events: false });
+        await this.until(() => irisBus, 10);
+        await this.sen.watch('iris', `SELECT iris.IrisControl FROM ${irisBus}`, {
+            properties: ['interfaceVersion', 'availableCameras', 'availableEntities'], events: false,
+            added: (_, values) => { this.iris = values; this.#tell('iris'); },
+            changed: (_, values) => { Object.assign(this.iris ?? {}, values); this.#tell('iris'); },
+            removed: () => { this.iris = null; this.#tell('iris'); },
+        });
+        const views = new Map(); // name of the feedback to the one of its camera
+        await this.sen.watch('feedback', `SELECT iris.ViewFeedback FROM ${irisBus}`, {
+            events: false, rateHz: 5,
+            added: (name, values) => { views.set(name, values.view); this.feedback.set(values.view, values); this.#tell('feedback', values.view); },
+            changed: (name, values) => {
+                const view = views.get(name);
+                if (view === undefined) return;
+                Object.assign(this.feedback.get(view), values);
+                this.#tell('feedback', view);
+            },
+            removed: name => { const view = views.get(name); views.delete(name); this.feedback.delete(view); this.#tell('feedback', view); },
+        });
+    }
+
+    // camera and sensor: fleet.Camera and fleet.Sensor, with all their fields. See fleet/stl/fleet/cameras.stl.
+    setCamera(camera) {
+        return this.sen.invoke('cameras', 'cameraManager', 'setCamera', camera);
+    }
+
+    removeCamera(name) {
+        return this.sen.invoke('cameras', 'cameraManager', 'removeCamera', name);
+    }
+
+    setSensor(sensor) {
+        return this.sen.invoke('cameras', 'cameraManager', 'setSensor', sensor);
+    }
+
+    removeSensor(name) {
+        return this.sen.invoke('cameras', 'cameraManager', 'removeSensor', name);
+    }
+
+    // Holds the stick of a gimbal, x to the right and y up, from -1 to 1. Centres itself after a second.
+    steer(name, x, y) {
+        return this.sen.invoke('cameras', 'cameraManager', 'steer', name, x, y);
+    }
+
+    // Records everything on the bus, until stopRecorder().
+    record() {
+        return this.sen.invoke('recordings', 'recordingManager', 'record');
+    }
+
+    // path: the folder of any sen recording, on the computer of the fleet
+    play(path) {
+        return this.sen.invoke('recordings', 'recordingManager', 'play', path);
+    }
+
+    // Ends recording or playing.
+    stopRecorder() {
+        return this.sen.invoke('recordings', 'recordingManager', 'stop');
+    }
+
     giveOrder(text) {
         return this.sen.invoke('command', 'commandManager', 'giveOrder', text);
     }
@@ -160,22 +250,22 @@ export class Fleet extends EventTarget {
         });
     }
 
-    // The buses of the two objects that everything starts with. Without a page they are the usual ones.
+    // The buses of the objects that everything starts with. Without a page they are the usual ones.
     async #findBuses() {
         let found = {};
         try {
             const answer = await fetch(new URL('buses.json', this.page), { cache: 'no-store' });
             if (answer.ok) found = await answer.json();
         } catch { /* no page */ }
-        const { fleetBus = 'fleet.control', commandBus = fleetBus } = found;
-        return { fleetBus, commandBus };
+        const { fleetBus = 'fleet.control', commandBus = fleetBus, cameraBus = fleetBus } = found;
+        return { fleetBus, commandBus, cameraBus };
     }
 
     #control(name, values) {
         if (name === 'fleetManager') {
             if (values.aircraftBus) {
-                const { aircraftBus, contactBus, entityBus, effectBus, detonationBus, platformBus } = values;
-                this.buses = { aircraftBus, contactBus, entityBus, effectBus, detonationBus, platformBus };
+                const { aircraftBus, contactBus, entityBus, effectBus, detonationBus, platformBus, recordingBus } = values;
+                this.buses = { aircraftBus, contactBus, entityBus, effectBus, detonationBus, platformBus, recordingBus };
             }
             if (values.models) this.models = values.models;
             if (values.weather) this.weather = values.weather;
@@ -184,6 +274,12 @@ export class Fleet extends EventTarget {
             for (const key of ['conversation', 'online', 'commander']) if (key in values) this[key] = values[key];
         }
         this.#tell('control');
+    }
+
+    #recorder(values) {
+        const before = this.recorder.state;
+        Object.assign(this.recorder, values);
+        if (this.recorder.state !== before) this.#tell('recorder', this.recorder.state);
     }
 
     #moved(name, values, time) {

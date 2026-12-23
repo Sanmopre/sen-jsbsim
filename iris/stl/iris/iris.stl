@@ -1,0 +1,34 @@
+package iris;
+
+import "iris/common.stl"
+
+// Iris' control object: what Iris shows, where it takes its objects from, and its configuration. Published by Iris on
+// its publish bus as "control".
+class IrisControl
+{
+  var availableCameras           : StringList                 [confirmed];  // Sen names of the views Iris renders (what DisplayConfiguration.viewports can show)
+  var availableEntities          : EntityList                 [confirmed];  // Entities Iris shows, and whether an EntityExtension reaches Iris for each
+  var currentQueries             : StringList                 [confirmed];  // Sen queries Iris takes its objects from (entities, views, sensors, extensions)
+  var globalConfiguration        : GlobalConfiguration        [writable];   // Rendering and window settings, applied when written
+  var deadReckoningConfiguration : DeadReckoningConfiguration [writable];   // How the entities move between updates, applied when written
+  var entityMappings             : EntityMappings             [confirmed];  // DIS entity types to model names (entity_mappings.yaml)
+  var publishBus                 : string                     [static];     // Bus Iris publishes its own objects on: this one, display, status, the request manager, the views' feedback, the video streams
+  var tileset                    : string                     [static];     // Path or URL of the 3D Tiles tileset (tileset.json) Iris loads
+  var modelsPath                 : string                     [static];     // Folder of the external models (glTF files and their model.yaml descriptors) Iris loads
+  var enableStatus               : bool                       [writable];   // Publish Iris' status (memory, processor, frame timing) in its IrisStatus object
+  var debugMode                  : bool                       [writable];   // Show Iris' own UI: entity and view labels, the debug panel, the loading screen, hints, the quit dialog. Off: only the viewports and the entities
+  var interfaceVersion           : string                     [static];     // Version of the Sen interface Iris implements (the iris and ig_interface packages), "major.minor". The major changes when a host written for the previous one may break (a type, property, method or event removed, renamed or changed); the minor when something is only added. Hosts check the major. Changes per version: docs/sen/interface-changelog.md
+
+  // Adds a Sen query ("SELECT ... FROM <session>.<bus>"); the objects it delivers are routed to the entities, the
+  // views, the sensors and the extensions. Fails if the query is not valid or already there
+  fn addNewQuery(query : string) -> MaybeError;
+
+  // Removes a query added before; the objects no other query delivers go away. Fails if there is no such query
+  fn removeQuery(query : string) -> MaybeError;
+
+  // Creates and publishes an EntityExtension for an entity, as "<entity>_extension" on bus. Fails if one is there
+  fn createEntityExtension(entity : string, bus : string) -> MaybeError;
+
+  // Removes an EntityExtension made with createEntityExtension. Fails if there is none
+  fn deleteEntityExtension(entity : string, bus : string) -> MaybeError;
+}

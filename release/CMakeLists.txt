@@ -17,8 +17,8 @@ else()
 endif()
 
 # Our own packages, next to those of sen.
-set_target_properties(rpr_fom fleet PROPERTIES INSTALL_RPATH "$ORIGIN")
-install(TARGETS rpr_fom fleet RUNTIME DESTINATION bin LIBRARY DESTINATION lib ARCHIVE DESTINATION unused EXCLUDE_FROM_ALL)
+set_target_properties(rpr_fom iris fleet PROPERTIES INSTALL_RPATH "$ORIGIN")
+install(TARGETS rpr_fom iris fleet RUNTIME DESTINATION bin LIBRARY DESTINATION lib ARCHIVE DESTINATION unused EXCLUDE_FROM_ALL)
 
 # The runtime of the compiler.
 if(MSVC)

@@ -31,6 +31,10 @@ build:
         contactBus: local.contacts # the platforms of other programs, as the fleet sees them
         # What it receives: every platform of another program on this bus can be followed and chased.
         platformBus: ig.result
+        recordingBus: fleet.control # recordingManager, which records and plays
+        recordedBuses: [ig.result, fleet.aircraft] # what a recording holds
+        recordingFolder: recordings
+        controlBus: local.jsonrpc_control # controlBusName of jsonrpc, if that is set above
         # Over the Alps near Innsbruck. More can be added from the web page.
         scenario:
           - {name: viper1, model: f16, latitudeDeg: 47.10, longitudeDeg: 11.20, altitudeFt: 20000, headingDeg: 90, speedKt: 0, team: blue}
@@ -47,6 +51,14 @@ build:
       - class: fleet.CommandPostImpl
         name: commandManager
         bus: fleet.control # The page has to know it too: commandBus below.
+      - class: fleet.CameraManagerImpl
+        name: cameraManager
+        bus: fleet.control # The page has to know it too: cameraBus below.
+        viewBus: ig.env # the cameras and sensors for Iris, which listens there
+        irisBus: iris.control # what Iris answers: the publishBus of its configuration
+        # The cameras to begin with. More can be made on the web page, which can also copy them for these two lists.
+        startSensors: []
+        startCameras: []
       - class: fleet.WebFolderImpl
         name: pageManager
         bus: local.fleet_page
@@ -55,3 +67,4 @@ build:
         controlBus: local.jsonrpc_control # controlBusName of jsonrpc, if that is set above
         fleetBus: fleet.control # the bus of fleetManager
         commandBus: fleet.control # the bus of commandManager
+        cameraBus: fleet.control # the bus of cameraManager

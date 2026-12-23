@@ -1,4 +1,4 @@
-# Builds the release for Windows and Linux and tests it unpacked. When main has a version in CMakeLists.txt that
+# Builds the release for Windows and Linux, and runs every end-to-end test on it, unpacked, on computers that did not build it. When main has a version in CMakeLists.txt that
 # is not released yet, it is published, with a tag of that name.
 name: Release
 on:
@@ -8,7 +8,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency: release-${{ github.ref }} # one at a time, so that a version is published once
+concurrency: # one at a time, so that a version is published once
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   version:
     runs-on: ubuntu-24.04
@@ -28,7 +30,6 @@ jobs:
           echo "version $version, publish: $publish"
   build:
     needs: version
-    if: github.event_name != 'push' || needs.version.outputs.publish == 'true'
     name: ${{ matrix.platform }}
     strategy:
       fail-fast: false
@@ -66,18 +67,52 @@ jobs:
         run: node release/check.js "$APP"
       - uses: actions/upload-artifact@v4
         with: { name: "fleet-${{ matrix.platform }}", path: dist/* }
-      - name: Test the unpacked release
+      # The other programs that the tests need. They are not in the release.
+      - run: mkdir guests && cp $(find build -name 'libguests.so' -o -name 'guests.dll') guests/
+      - uses: actions/upload-artifact@v4
+        with: { name: "guests-${{ matrix.platform }}", path: guests }
+  test:
+    needs: build
+    name: ${{ matrix.platform }} ${{ matrix.part }}/4
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [windows-x64, linux-x64]
+        part: [1, 2, 3, 4] # node deals the test files out, so a new one is in by itself
+        include:
+          - { platform: windows-x64, os: windows-2022 }
+          - { platform: linux-x64, os: ubuntu-22.04 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: "fleet-${{ matrix.platform }}", path: dist }
+      - uses: actions/download-artifact@v4
+        with: { name: "guests-${{ matrix.platform }}", path: guests }
+      - name: Unpack
         run: |
+          mkdir "$RUNNER_TEMP/app"
+          if [ "$RUNNER_OS" = Windows ]; then "$SYSTEMROOT/System32/tar.exe" -xf dist/*.zip -C "$RUNNER_TEMP/app"; else tar xzf dist/*.tar.gz -C "$RUNNER_TEMP/app"; fi
+          app=$(ls -d "$RUNNER_TEMP"/app/fleet-*)
+          native() { (cd "$1" && (pwd -W 2>/dev/null || pwd)); }
+          echo "APP=$(native "$app")" >> "$GITHUB_ENV"
+          echo "GUESTS=$(native guests)" >> "$GITHUB_ENV"
+      - run: |
           npm ci --prefix tests
           npx --prefix tests playwright install --with-deps chromium
-          node --test --test-concurrency=1 tests/e2e/play.test.js tests/e2e/fleet.test.js tests/e2e/commander.test.js tests/e2e/web.test.js tests/e2e/huelva.test.js
+      - run: node --test --test-concurrency=1 --test-shard=${{ matrix.part }}/4 tests/e2e/*.test.js
         env: { SHOTS: "${{ runner.temp }}" }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "page-${{ matrix.platform }}", path: "${{ runner.temp }}/*.png" }
+        with: { name: "page-${{ matrix.platform }}-${{ matrix.part }}", path: "${{ runner.temp }}/*.png", if-no-files-found: ignore }
   publish:
     if: needs.version.outputs.publish == 'true'
-    needs: [version, build]
+    needs: [version, build, test]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

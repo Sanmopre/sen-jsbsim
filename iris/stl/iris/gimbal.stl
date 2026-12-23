@@ -1,0 +1,198 @@
+import "iris/common.stl"
+import "iris/view.stl"
+
+package iris;
+
+// What the gimbal is doing
+enum GimbalMode : u8
+{
+  off,               // Released: the camera points along the mount
+  stow,              // Parked at the stow angles, relative to the mount
+  angles,            // Pan / tilt held relative to the mount (body-referenced)
+  azimuthElevation,  // A direction held in space: azimuth from true north, elevation from the local horizon
+  rate,              // Slewed at pan / tilt rates (rates or joystick); stabilised gimbals hold the line of sight between commands
+  point,             // Locked on a geodetic point (geo-lock)
+  track,             // Following an entity
+  scan               // Sector scan: azimuth sweeps in bars of elevation
+}
+
+// How the tracker sees the target (mode track)
+enum GimbalTrackState : u8
+{
+  none,       // Not tracking
+  acquiring,  // Slewing to the target, not on it yet
+  tracking,   // On the target
+  coasting,   // Target lost (hidden by terrain, gone): following its predicted motion for coastS seconds
+  lost,       // Target lost for longer than coastS: holding the last direction until it is seen again
+  limits      // The target is outside the gimbal's angle limits
+}
+
+// Quantities of a gimbal
+quantity<f64, deg>       GimbalAngleDeg            [min: -180.0, max: 180.0];  // Pan or tilt relative to the mount (degrees)
+quantity<f64, f64>       DegreesPerSecondSquared   [min: 0.0];                 // Angular acceleration (degrees per second squared, >= 0)
+quantity<f64, urad>      Microradians              [min: 0.0];                 // Small angle, RMS of a jitter or a noise (microradians, >= 0)
+quantity<f64, f64>       JoystickAxis              [min: -1.0, max: 1.0];      // Deflection of a joystick axis (-1 .. 1, 0 centred)
+quantity<f64, deg>       SectorWidthDeg            [min: 0.0, max: 360.0];     // Width of a scanned sector (degrees)
+
+// The gimbal's mechanics, servo and tracker
+struct GimbalConfiguration
+{
+  panContinuous     : bool,                     // Pan turns without limits (panMinDeg and panMaxDeg are ignored)
+  panMinDeg         : GimbalAngleDeg,           // Pan limit to the left (degrees, about the mount's up axis, positive right)
+  panMaxDeg         : GimbalAngleDeg,           // Pan limit to the right (degrees)
+  tiltMinDeg        : GimbalAngleDeg,           // Lower tilt limit (degrees, positive up from the mount's forward axis)
+  tiltMaxDeg        : GimbalAngleDeg,           // Upper tilt limit (degrees)
+  panRateMaxDegS    : MaxDegreesPerSecond,      // Fastest pan slew (degrees per second)
+  tiltRateMaxDegS   : MaxDegreesPerSecond,      // Fastest tilt slew (degrees per second)
+  accelerationDegS2 : DegreesPerSecondSquared,  // Acceleration of both motors (degrees per second squared)
+  bandwidthHz       : Hertz,                    // Bandwidth of the position loop (Hz): how hard the servo closes on a demand once near it
+  stabilized        : bool,                     // Inertially stabilised: the line of sight holds in space while the mount moves (else it moves with the mount)
+  derotate          : bool,                     // Image derotation: the horizon stays level (else the image rolls with the gimbal's axes)
+  jitterUrad        : Microradians,             // Line-of-sight jitter of a stabilised gimbal (microradians RMS)
+  vibrationUrad     : Microradians,             // Line-of-sight jitter of an unstabilised gimbal, from the mount's vibration (microradians RMS)
+  trackNoiseUrad    : Microradians,             // Measurement noise of the tracker (microradians RMS)
+  trackLatencyS     : Seconds,                  // Latency of the tracker (seconds)
+  trackLead         : bool,                     // The tracker predicts the target's motion over its latency
+  coastS            : Seconds,                  // Time the tracker follows a lost target's predicted motion before it gives up (seconds)
+  onTargetDeg       : AngleErrorDeg,            // Pointing error under which the gimbal is on target (degrees)
+  stowPanDeg        : GimbalAngleDeg,           // Pan of the stow position (degrees, relative to the mount)
+  stowTiltDeg       : GimbalAngleDeg            // Tilt of the stow position (degrees, relative to the mount)
+}
+
+// If not set, the configuration of the gimbal's profile as it is
+optional<GimbalConfiguration> MaybeGimbalConfiguration;
+
+// Function lookAt: looks at a geodetic point and holds it (geo-lock)
+struct GimbalLookAt
+{
+  position : GeodeticPosition  // The point looked at (WGS84)
+}
+
+// Function track: follows an entity, waiting for it while it is not there
+struct GimbalTrack
+{
+  entity : string  // Entity to follow (its Sen object name, or its marking)
+}
+
+// Function lockPoint: holds the point of the terrain at the centre of the image when the function is given (and again
+// whenever the joystick is released)
+struct GimbalLockPoint
+{
+}
+
+// Function angles: holds pan and tilt relative to the mount
+struct GimbalAngles
+{
+  pan  : GimbalAngleDeg,  // Pan relative to the mount (degrees, positive right)
+  tilt : GimbalAngleDeg   // Tilt relative to the mount (degrees, positive up)
+}
+
+// Function azimuthElevation: holds a direction in space
+struct GimbalAzimuthElevation
+{
+  azimuth   : AzimuthDeg,   // Azimuth from true north (degrees, positive east)
+  elevation : ElevationDeg  // Elevation from the local horizon (degrees, positive up)
+}
+
+// Function rates: slews at pan and tilt rates (clamped to the configuration's); 0, 0 holds the line of sight
+struct GimbalRates
+{
+  pan  : DegreesPerSecond,  // Pan rate (degrees per second, positive right)
+  tilt : DegreesPerSecond   // Tilt rate (degrees per second, positive up)
+}
+
+// Function stow: parks at the configuration's stow angles
+struct GimbalStow
+{
+}
+
+// Function lookAtGround: looks at the terrain at a latitude and longitude (its height taken from the terrain loaded
+// there, else the ellipsoid) and holds it
+struct GimbalLookAtGround
+{
+  lat : LatitudeDeg,  // Latitude of the point (degrees, positive north)
+  lon : LongitudeDeg  // Longitude of the point (degrees, positive east)
+}
+
+// Function scan: sector scan; the azimuth sweeps `width` around `centerAzimuth` at `rate`, in `bars` bars of
+// elevation `barSpacing` apart, centred on `elevation`
+struct GimbalScan
+{
+  centerAzimuth : AzimuthDeg,           // Azimuth of the sector's centre, from true north (degrees, positive east)
+  width         : SectorWidthDeg,       // Width of the sector in azimuth (degrees)
+  elevation     : ElevationDeg,         // Elevation of the middle bar, from the local horizon (degrees, positive up)
+  bars          : u32,                  // Number of bars of elevation (>= 1)
+  barSpacing    : DegreesF64,           // Elevation between two bars (degrees)
+  rate          : MaxDegreesPerSecond   // Sweep rate (degrees per second, > 0; clamped to the configuration's panRateMaxDegS)
+}
+
+// Function release: no demand; the gimbal stops driving and the camera points along the mount
+struct GimbalRelease
+{
+}
+
+// What the gimbal is told to do. Not set by the host: angles 0, 0 (along the mount's axes)
+variant GimbalFunction
+{
+  GimbalAngles,            // Holds pan and tilt relative to the mount
+  GimbalAzimuthElevation,  // Holds a direction in space
+  GimbalLookAt,            // Looks at a geodetic point
+  GimbalTrack,             // Follows an entity
+  GimbalLockPoint,         // Holds the terrain point at the centre of the image
+  GimbalRates,             // Slews at set rates
+  GimbalStow,              // Parks at the stow angles
+  GimbalLookAtGround,      // Looks at the terrain at a latitude and longitude
+  GimbalScan,              // Sector scan
+  GimbalRelease            // No demand: points along the mount
+}
+
+// Deflection of a joystick's two axes. While it is out of the centre (beyond 0.02) the gimbal slews at the
+// deflection times the configuration's top rates, over whatever the function says; back in the centre, the function
+// applies again (lockPoint then locks the point now at the centre).
+struct GimbalJoystick
+{
+  x : JoystickAxis,  // Pan axis: -1 full left .. 1 full right
+  y : JoystickAxis   // Tilt axis: -1 full down .. 1 full up
+}
+
+// Where the gimbal looks (published by Iris in ViewFeedback, ten times a second)
+struct GimbalStatus
+{
+  mode         : GimbalMode,             // What the gimbal is doing
+  trackState   : GimbalTrackState,       // How the tracker sees the target (mode track)
+  panDeg       : GimbalAngleDeg,         // Pan relative to the mount (degrees, positive right)
+  tiltDeg      : GimbalAngleDeg,         // Tilt relative to the mount (degrees, positive up)
+  panRateDegS  : DegreesPerSecond,       // Pan rate (degrees per second, positive right)
+  tiltRateDegS : DegreesPerSecond,       // Tilt rate (degrees per second, positive up)
+  azimuthDeg   : AzimuthDeg,             // Line of sight in the world: azimuth from true north (degrees, positive east)
+  elevationDeg : ElevationDeg,           // Line of sight in the world: elevation from the local horizon (degrees, positive up)
+  errorDeg     : AngleErrorDeg,          // Angle between the line of sight and where the gimbal is told to look (degrees; 0 when released)
+  onTarget     : bool,                   // errorDeg is within the configuration's onTargetDeg
+  atLimit      : bool,                   // An axis is held at its angle limit
+  point        : MaybeGeodeticPosition,  // Where the line of sight meets the terrain, or the tracked target; not set when it meets neither
+  slantRangeM  : DistanceM               // Distance from the camera to that point (metres; 0 when there is none)
+}
+
+// What Iris makes of a GimbalView (published by Iris in ViewFeedback)
+struct GimbalFeedback
+{
+  profile           : string,               // Name of the profile the configuration starts from
+  availableProfiles : StringList,           // Names of the profiles the view's profile can name
+  configuration     : GimbalConfiguration,  // Mechanics, servo and tracker in use (the profile's, with the view's configuration over it)
+  target            : string,               // Entity tracked (function track), as the host named it; empty otherwise
+  error             : string,               // Why the function cannot be done now (no such entity, no terrain on the line of sight...); empty when it is being done
+  status            : GimbalStatus          // Where the gimbal looks
+}
+
+// View through a pan / tilt gimbal on an entity (the iris_gimbal module): the camera turns with the configured rates
+// and accelerations, within angle limits, stabilised or not. The host says what to do (function) and may steer it
+// (joystick); Iris moves the gimbal. The mount is at `position` on the entity, its axes the entity's.
+class GimbalView : extends BaseView
+{
+  var entity        : string                    [confirmed];  // Entity carrying the gimbal (its Sen object name, or its marking); the view waits while it is not there
+  var position      : CartesianPosition;                      // Position of the mount in the entity's coordinate system (x forward, y right, z up)
+  var profile       : string                    [confirmed];  // Profile of the gimbal (one of the feedback's availableProfiles); empty: Iris' default (an airborne turret)
+  var configuration : MaybeGimbalConfiguration  [confirmed];  // Mechanics, servo and tracker over the profile's; not set: the profile's as it is
+  var function      : GimbalFunction            [confirmed];  // What the gimbal does; changing it starts the new function at once
+  var joystick      : GimbalJoystick;                         // Joystick steering, over the function while out of the centre
+}

@@ -24,8 +24,13 @@
   <div class="group">
     <button data-open="scenario">Scenario</button>
     <button data-open="spawn">Add aircraft</button>
+    <button id="cameras_open" aria-pressed="false">Cameras</button>
     <button data-open="weather">Weather</button>
     <button id="blast">Explosion</button>
+  </div>
+  <div class="group" role="group" aria-label="Recording">
+    <button id="record">Record</button>
+    <button id="replay">Play recording</button>
   </div>
 </header>
 
@@ -50,6 +55,11 @@
     <nav id="tabs" role="tablist"></nav>
     <div id="orders"></div>
   </div>
+</aside>
+
+<aside id="cameras" aria-label="Cameras for Iris" hidden>
+  <div class="head"><h2>Cameras for Iris</h2><button id="cameras_close" class="quiet">Close</button></div>
+  <div id="camera_box"></div>
 </aside>
 
 <section id="radio" aria-label="Radio and commander">
@@ -90,6 +100,17 @@
   </form>
 </dialog>
 
+<dialog id="recording">
+  <form method="dialog">
+    <h2>Play recording</h2>
+    <label class="wide">Folder of the recording <input name="path" required list="recordings" spellcheck="false" autocomplete="off"></label>
+    <datalist id="recordings"></datalist>
+    <p class="note">Any sen recording, on the computer where the fleet runs. The aircraft that are here now wait, and come back when it is over.</p>
+    <p id="replay_problem" role="alert"></p>
+    <div class="row"><button type="button" id="replay_cancel" class="quiet">Cancel</button><button value="ok">Play</button></div>
+  </form>
+</dialog>
+
 <dialog id="weather">
   <form method="dialog">
     <h2>Weather</h2>
@@ -99,6 +120,15 @@
       <option value="0">Calm</option><option value="1">Light</option><option value="3">Moderate</option>
       <option value="5">Severe</option><option value="7">Extreme</option></select></label>
     <div class="row"><button value="cancel" formnovalidate class="quiet">Cancel</button><button value="ok">Set</button></div>
+  </form>
+</dialog>
+
+<dialog id="camera_export">
+  <form method="dialog">
+    <h2>Cameras for the configuration</h2>
+    <p>To have these cameras each time the fleet starts, put this in <b>config/fleet.yaml</b> in place of the two lines startSensors and startCameras.</p>
+    <textarea readonly rows="8" aria-label="Lines for the configuration" spellcheck="false"></textarea>
+    <div class="row"><button>Close</button></div>
   </form>
 </dialog>
 <footer id="credit"></footer>

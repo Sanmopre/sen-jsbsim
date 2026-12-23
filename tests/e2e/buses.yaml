@@ -22,6 +22,10 @@ build:
         detonationBus: my.detonations
         contactBus: my.contacts
         platformBus: their.platforms
+        recordingBus: my.recordings
+        recordedBuses: [my.entities, my.aircraft]
+        recordingFolder: build/recordings
+        controlBus: local.web
         scenario:
           - {name: viper1, model: f16, latitudeDeg: 47.10, longitudeDeg: 11.20, altitudeFt: 20000, headingDeg: 90, speedKt: 0, team: blue}
 
@@ -33,6 +37,13 @@ build:
       - class: fleet.CommandPostImpl
         name: commandManager
         bus: my.commands
+      - class: fleet.CameraManagerImpl
+        name: cameraManager
+        bus: my.cameras
+        viewBus: my.views
+        irisBus: their.iris
+        startSensors: []
+        startCameras: []
       - class: fleet.WebFolderImpl
         name: pageManager
         bus: local.fleet_page
@@ -41,6 +52,7 @@ build:
         controlBus: local.web
         fleetBus: my.manager
         commandBus: my.commands
+        cameraBus: my.cameras
 
   - name: traffic
     freqHz: 30
