@@ -187,7 +187,7 @@ page open while it plays, and try **Tour**.
 ![The mock fight over Huelva](images/huelva.jpg)
 
 The **display team** is seven F-16 with smoke in the colours of the Spanish flag: loops and rolls in close formation, two soloists
-who meet over the coast, a heart, and a bomb burst. It takes about ten minutes.
+who meet over the coast, a heart, and a bomb burst. It takes about 13 minutes.
 
 ![The display team](images/display.jpg)
 
