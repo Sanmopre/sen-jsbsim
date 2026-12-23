@@ -105,9 +105,14 @@ test('commands are checked and answered', async () => {
 
 test('aircraft come and go', async () => {
     const start = { name: 'extra', model: 't38', latitudeDeg: 47, longitudeDeg: 11, team: 'red' };
+    const first = [];
+    await fleet.sen.watch('newcomers', 'SELECT fleet.SmartAircraft FROM fleet.aircraft WHERE name = "extra"', {
+        properties: ['instruments', 'mission'], events: false, added: (_, values) => first.push(values),
+    });
     assert.ok((await fleet.spawn(start)).accepted);
     assert.equal((await fleet.spawn({ ...start, name: 'other', model: 'ufo' })).accepted, false);
-    await fleet.until(() => fleet.aircraft.has('extra') && twins.has('extra'));
+    await fleet.until(() => fleet.aircraft.has('extra') && twins.has('extra') && first.length > 0);
+    assert.ok(first[0].instruments.altitudeFt > 1000 && first[0].mission.task, 'it is in its place from the first moment');
     assert.equal((await fleet.spawn(start)).accepted, false, 'the name is taken');
     assert.equal((await fleet.spawn({ ...start, name: 'no good' })).accepted, false);
     assert.ok((await fleet.order('extra', 'setSpeed', 330)).accepted, 'the first one flies on');
