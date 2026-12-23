@@ -232,6 +232,13 @@ class CommandPost
   // @return the number of the order
   fn giveOrder(text : string) -> u32;
 
+  // Put an order in the conversation that somebody carries out without the commander, such as the web page.
+  // @return the number of the order
+  fn noteOrder(text : string) -> u32;
+  // Say what a pilot answers by radio.
+  // @param from name of the aircraft
+  fn radio(order : u32, from : string, text : string, finished : bool);
+
   // For the commander: an order has come in.
   event ordered(order : u32, text : string) [confirmed];
   // For the commander: say something about an order.

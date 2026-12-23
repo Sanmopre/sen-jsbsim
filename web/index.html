@@ -63,15 +63,28 @@
 </aside>
 
 <section id="radio" aria-label="Radio and commander">
-  <div class="head"><h2>Commander</h2><span id="commander"></span></div>
+  <div class="head"><h2>Radio</h2><span id="commander"></span><button id="voices" class="quiet" aria-pressed="true" title="Whether the pilots answer aloud">Voices</button><button data-open="radio_settings" class="quiet">Settings</button></div>
   <ol id="talk" aria-live="polite"></ol>
   <form id="speak">
-    <input name="text" autocomplete="off" aria-label="Order in plain language" placeholder="Order in plain language, such as: blue team, climb to 25,000 ft">
+    <input name="text" autocomplete="off" aria-label="Order in plain language" placeholder="Such as: viper1, climb to 25,000 ft">
     <button>Send</button>
+    <button type="button" id="talk_key" aria-pressed="false" title="Hold it, or the key T, while you speak">Hold to talk</button>
   </form>
   <div class="head"><h2>News</h2></div>
   <ol id="news"></ol>
 </section>
+
+<dialog id="radio_settings">
+  <form method="dialog">
+    <h2>Radio</h2>
+    <label>You speak <select name="language"></select></label>
+    <label><span>Understand speech on this computer</span> <input name="local" type="checkbox"></label>
+    <p class="note" id="local_note"></p>
+    <label><span>Crackle of the radio</span> <input name="crackle" type="checkbox"></label>
+    <p class="note" id="voice_note"></p>
+    <div class="row"><button>Close</button></div>
+  </form>
+</dialog>
 
 <div id="hint" role="status" hidden></div>
 
