@@ -1,0 +1,6 @@
+From https://github.com/airbus/sen, version 0.7.2, folder components/replayer/src. Apache License 2.0.
+One change, in replayed_object.cpp: calling a method of a replayed object is an error for the caller, and no longer ends the program.
+
+They are the objects that sen's replayer puts on the bus. The replayer itself cannot run in the same program as the fleet: it
+replaces how sen makes the local proxies of every class that it plays, also for the live objects, which then crash. So
+src/playback.cpp does the playing, with the types of each recording kept apart.

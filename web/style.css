@@ -71,7 +71,17 @@ button:disabled { opacity: .45; cursor: default; }
 #tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px; border-top: 1px solid var(--line); }
 #orders { padding: 2px 12px 12px; }
 #orders form { display: grid; gap: 7px; margin-bottom: 12px; }
-#orders .row, dialog .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
+#orders .row, dialog .wide { grid-template-columns: 1fr; gap: 4px; }
+#recording { width: 460px; }
+#replay_problem { color: var(--red); overflow-wrap: anywhere; }
+#replay_problem:empty { display: none; }
+#record, #replay { font-variant-numeric: tabular-nums; }
+#record::before { content: "● " / ""; color: var(--red); }
+#record[aria-pressed=true] { background: var(--red); border-color: var(--red); }
+#record[aria-pressed=true]::before { content: "■ " / ""; color: inherit; }
+#replay[aria-pressed=true]::before { content: "■ " / ""; }
+[inert] { opacity: .5; }
+dialog .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
 #orders label { display: grid; gap: 2px; font-size: 12px; color: var(--soft); flex: 1; min-width: 74px; }
 #orders input, #orders select { width: 100%; color: var(--ink); font-size: 14px; }
 #orders .note, .note { font-size: 12px; color: var(--soft); }

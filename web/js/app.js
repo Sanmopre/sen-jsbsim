@@ -129,10 +129,7 @@ function showContacts() {
         if (fleet.aircraft.has(name)) world.add(name); // it turned out to be one that we command
         if (app.target === name && !there.has(name)) app.target = '';
     }
-    if (!world.plane && there.size) {
-        const { latitudeDeg, longitudeDeg } = fleet.others[0].instruments;
-        world.begin(latitudeDeg, longitudeDeg);
-    }
+    if (!world.plane && there.size) begin(fleet.others[0]);
     for (const [name, contact] of there) {
         if (contactRows.has(name)) continue;
         const item = document.createElement('li'), row = document.createElement('button');
@@ -352,6 +349,73 @@ async function playScenario(scenario, options) {
     }
 }
 
+// ---- recordings ----
+
+const clockText = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+
+function showRecorder() {
+    const { state, seconds, length } = fleet.recorder, recording = state === 'recording', playing = state === 'playing';
+    write($('record'), recording ? `Stop ${clockText(seconds)}` : 'Record');
+    write($('replay'), playing ? `Stop ${clockText(Math.min(seconds, length))} / ${clockText(length)}` : 'Play recording');
+}
+
+async function useRecorder(what) {
+    try {
+        const reply = await what();
+        if (!reply.accepted) tell('Recording', reply.message);
+        return reply;
+    } catch (error) {
+        tell('Recording', error.message);
+        return { accepted: false, message: error.message };
+    }
+}
+
+$('record').onclick = () => useRecorder(() => (fleet.recorder.state === 'recording' ? fleet.stopRecorder() : fleet.record()));
+
+const pathInput = $('recording').querySelector('[name=path]');
+$('replay').onclick = () => {
+    if (fleet.recorder.state === 'playing') return useRecorder(() => fleet.stopRecorder());
+    $('recordings').replaceChildren(...fleet.recorder.recordings.map(path => new Option(path)));
+    pathInput.value ||= fleet.recorder.path || fleet.recorder.recordings[0] || '';
+    $('replay_problem').textContent = '';
+    $('recording').showModal();
+    pathInput.select();
+};
+$('replay_cancel').onclick = () => $('recording').close();
+// The dialog stays open until the recording plays, so that a wrong path can be put right.
+$('recording').querySelector('form').onsubmit = async event => {
+    event.preventDefault();
+    const reply = await useRecorder(() => fleet.play(pathInput.value));
+    $('replay_problem').textContent = reply.accepted ? '' : reply.message;
+    if (reply.accepted) $('recording').close();
+};
+
+function recorderChanged() {
+    const { state, path } = fleet.recorder, playing = state === 'playing';
+    $('record').setAttribute('aria-pressed', state === 'recording');
+    $('record').disabled = playing;
+    $('replay').setAttribute('aria-pressed', playing);
+    $('replay').disabled = state === 'recording';
+    if (state === 'recording') pathInput.value = path;
+    // Nobody in a recording can be given orders.
+    $('orders').inert = $('remove').disabled = $('blast').disabled = playing;
+    for (const button of document.querySelectorAll('[data-open]')) button.disabled = playing;
+    if (playing) {
+        stopScenario?.();
+        app.stopPlacing();
+        app.hint(`Playing ${path.split(/[\\/]/).at(-1)}`);
+        // Without aircraft of ours in it, the view goes to whoever else is.
+        fleet.until(() => fleet.aircraft.size || fleet.others.length || fleet.recorder.state !== 'playing').then(() => {
+            if (fleet.recorder.state !== 'playing' || fleet.aircraft.size) return;
+            begin(fleet.others[0]);
+            setTimeout(() => world.frame(fleet.others.map(c => c.name)), 300);
+        }, () => {});
+    } else if (recorderChanged.playing) app.hint();
+    recorderChanged.playing = playing;
+    showRecorder();
+}
+fleet.addEventListener('recorder', recorderChanged);
+
 // ---- news and commander ----
 
 function tell(name, text) {
@@ -402,12 +466,16 @@ $('speak').onsubmit = async e => {
 
 // ---- the life of the page ----
 
+// Moves the scene to where somebody is.
+function begin({ instruments: { latitudeDeg, longitudeDeg } }) {
+    world.begin(latitudeDeg, longitudeDeg);
+    $('credit').textContent = world.ground.credit;
+    for (const contact of contactRows.keys()) { world.remove(contact); world.add(contact); }
+}
+
 fleet.addEventListener('added', ({ detail: name }) => {
     if (fleet.aircraft.size === 1) {
-        const { latitudeDeg, longitudeDeg } = fleet.aircraft.get(name).instruments;
-        world.begin(latitudeDeg, longitudeDeg);
-        $('credit').textContent = world.ground.credit;
-        for (const contact of contactRows.keys()) { world.remove(contact); world.add(contact); }
+        begin(fleet.aircraft.get(name));
         // The others follow at once; wait for them before pointing the camera.
         setTimeout(() => { if (!stopScenario) { world.frame([...fleet.aircraft.keys()]); setView(world.view, null); } }, 300);
     }
@@ -446,6 +514,7 @@ fleet.addEventListener('disconnected', () => {
 setInterval(() => {
     if (!fleet.connected) return;
     showInstruments();
+    showRecorder();
     const { windKt, windFromDeg } = fleet.weather;
     write($('link'), `${fleet.aircraft.size} aircraft, wind ${windKt ? `${Math.round(windFromDeg)}° ${Math.round(windKt)} kt` : 'calm'}`);
 }, 100);
