@@ -35,6 +35,9 @@ Heading, altitude, speed and hard turns. Altitude and speed do not end what the 
 **Drop flares** lets go of up to 20 burning flares, four a second. They fall and burn out after five seconds. They are only
 there to be seen.
 
+**Best climb** goes up as fast as the model can. **Fly it by hand** gives you the stick: with a gamepad, or with the arrow keys,
+`Q` and `E` for the rudder and `W` and `S` for the throttle. `Escape` gives it back, and near the ground the pilot takes over.
+
 ![Flares falling behind an F-16](images/flares.jpg)
 
 ### Route
@@ -44,17 +47,26 @@ aircraft circle there instead.
 
 ![Marking a route on the map](images/route.jpg)
 
+Below that are a **holding pattern** over a point, the **search** of an area, being over a point **on time**, and a **line in the
+sky**: mark its way on the ground, drag its points up and down, and the aircraft follows it as well as it can.
+
+![Drawing a line in the sky](images/line.jpg)
+
 ### Formation
 
 With several aircraft chosen, pick the leader, a shape and the spacing, and press **Join up**. With one aircraft chosen, it
-joins the leader you pick.
+joins the leader you pick. **In flights of four** makes groups of four that fly the shape together.
+
+Ordered again with another shape, they change places without crossing each other. When the leader flies a loop, a barrel roll, a
+wingover, a lazy eight or a chandelle, the whole formation flies it.
 
 ![Four F-16s on their way to Huelva, with the panel for formations](images/formation.jpg)
 
 ### Aerobatics
 
-Seven figures, for the models that are made for them. The pilot first gets to the right speed, and refuses if there is not
-enough height.
+27 figures, for the models that are made for them. The pilot first gets to the right speed, and refuses if there is not
+enough height, or if this model cannot do it. **Put several in a row** flies up to twelve without a break. Below are the things that
+test pilots do, such as weightless parabolas or an emergency descent.
 
 ![A P-51 coming down from a loop](images/aerobatics.jpg)
 
@@ -62,11 +74,33 @@ enough height.
 
 **Chase** gets behind another aircraft and stays there. In a **Mock fight** every pilot tries to get behind a rival, and
 **Shake them off** only defends. It is a contest of flying.
+**Way to do it** picks one particular tactic instead, such as a high yo-yo or a rolling scissors.
 
 **Fire missile** sends a missile from each chosen aircraft after the one in the list, and **Fire bullets**, under *Fly*, fires
 up to 50 straight ahead. Both are effects as in a video game: they explode, and the target flies on.
 
 ![A missile on its way to an F-15, and bullets ahead of the F-16 that fired both](images/missile.jpg)
+
+### Team
+
+What several aircraft do together: attack from two sides, cover each other, patrol, escort. Choose the aircraft, then the tactic,
+and the panel asks for what else it needs. The first one leads. All of it is flying only.
+
+![A patrol of two, with the panel for teams](images/team.jpg)
+
+### Display
+
+A bomb burst, an opposition pass, a heart, the missing man, writing in the sky, and smoke in five colours. The writing and, for
+most models, the heart are to be seen from above, on the **Map**. **Put it in the sky** turns up to forty aircraft into the dots
+of a picture or a text that you choose.
+
+### Towing a glider
+
+For a Cessna 172, *Fly* has **Tow a glider**. It slows down, and a glider appears behind it on a rope of 50 m, which really
+pulls: they climb more slowly together, and the rope breaks when it is torn too hard. After **Let go of the rope** the glider
+glides down by itself, twelve metres forward for each metre of height.
+
+![A Cessna with a glider on the rope](images/tow.jpg)
 
 ### Parts
 
@@ -102,13 +136,18 @@ and are gone. The pilots look out for each other, so that is rare. Either way it
 
 ![An explosion below an F-16](images/explosion.jpg)
 
-## The Huelva scenario
+## The scenarios
 
-**Scenario**, then **Play**. It removes the aircraft that are there, and then plays for about six minutes: fourteen blue aircraft
+**Scenario**, then choose one and press **Play**. The mock fight over Huelva removes the aircraft that are there, and then plays for about six minutes: fourteen blue aircraft
 meet five red ones over the coast of Huelva, with formations, aerobatics, a mock fight, and a fly-past with flares. Keep the
 page open while it plays, and try **Tour**.
 
 ![The mock fight over Huelva](images/huelva.jpg)
+
+The **display team** is seven F-16 with smoke in the colours of the Spanish flag: loops and rolls in close formation, two soloists
+who meet over the coast, a heart, and a bomb burst. It takes about ten minutes.
+
+![The display team](images/display.jpg)
 
 ## Orders in plain language
 

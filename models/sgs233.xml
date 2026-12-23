@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!-- The two-seat glider that many people learnt to fly in. It has no engine: a light aircraft tows it. -->
+<model name="Schweizer SGS 2-33" category="glider" jsbsim="sgs233" dis="1.2.225.83.0.0.0">
+  <limits max-load-g="3.5" min-load-g="-1" max-alpha-deg="11" min-speed-kt="38" max-speed-kt="95"
+          max-mach="0.2" ceiling-ft="14000" roll-rate-deg-s="25" roll-accel-deg-s2="50"/>
+  <cruise speed-kt="48" altitude-ft="6000" bank-deg="30" load-change-g="0.2" climb-fpm="300" descent-fpm="600"
+          course-gain="0.4"/>
+  <gains qbar-pa="880" lift-slope-g-rad="20.5" roll-scaling="0.233" pitch-scaling="1.2"
+         roll-p="2.154" roll-i="8" roll-ff="3.016"
+         pitch-p="1.145" pitch-i="6.667" pitch-ff="0.08902" pitch-load="1"
+         yaw-slip="10" yaw-rate="5"/>
+  <!-- Surfaces: radians, positive with the trailing edge down (rudder: to the left). Positions: 0 in, 1 out. -->
+  <parts>
+    <part type="rudder" metric="azimuth" property="fcs/rudder-pos-rad"/>
+    <part type="leftAileron" metric="elevation" property="fcs/left-aileron-pos-rad"/>
+    <part type="rightAileron" metric="elevation" property="fcs/right-aileron-pos-rad"/>
+    <part type="leftStabilatorStabilatorNumber1" metric="elevation" property="fcs/elevator-pos-rad"/>
+    <part type="rightStabilatorStabilatorNumber2" metric="elevation" property="fcs/elevator-pos-rad"/>
+    <part type="speedBrake" metric="position" property="fcs/speedbrake-pos-norm"/>
+  </parts>
+</model>

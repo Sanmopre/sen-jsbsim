@@ -34,6 +34,7 @@ Reply Pilot::setHeading(double heading, Side side)
 
 Reply Pilot::setAltitude(double altitude)
 {
+    if (model_.glider) return {false, "a glider cannot choose its altitude: without an engine it only goes down"};
     if (altitude > model_.ceiling)
         return {false, text("%.0f ft is above the ceiling of this aircraft, %.0f ft", feet(altitude), feet(model_.ceiling))};
     const double ground = last_.position.alt - last_.heightAboveGround;
@@ -43,8 +44,39 @@ Reply Pilot::setAltitude(double altitude)
     return {true, text("%s to %.0f ft", altitude > last_.position.alt ? "climbing" : "descending", feet(altitude))};
 }
 
+void Pilot::hookOn(const std::string& tug)
+{
+    Formation f;
+    f.leader = tug, f.behind = 55, f.above = 4, f.close = true, f.rope = true;
+    become(f);
+}
+
+void Pilot::takeTow(double most)
+{
+    towSpeed_ = most;
+    speed_ = std::min(speed_, most);
+}
+
+void Pilot::unhook(const std::string& news)
+{
+    if (towSpeed_ > 0 || onRope()) say(news);
+    if (towSpeed_ > 0) speed_ = model_.cruiseSpeed;
+    towSpeed_ = 0;
+    if (!onRope()) return;
+    speed_ = model_.cruiseSpeed;
+    // To the right, out of the way of the one ahead.
+    become(Cruise{wrap2Pi(course(last_.airVelocity) + kPi / 2), Side::right});
+}
+
+bool Pilot::onRope() const
+{
+    const auto* f = std::get_if<Formation>(&task_);
+    return f && f->rope;
+}
+
 Reply Pilot::setSpeed(double calibrated)
 {
+    if (towSpeed_ > 0 && calibrated > towSpeed_) return {false, text("not more than %.0f kt with a glider behind", knots(towSpeed_))};
     if (calibrated < model_.minSpeed || calibrated > model_.maxSpeed)
         return {false, text("%.0f kt is outside the speed range of this aircraft, %.0f to %.0f kt", knots(calibrated),
                             knots(model_.minSpeed), knots(model_.maxSpeed))};
@@ -91,6 +123,7 @@ Reply Pilot::orbit(const GeoPoint& centre, double radius, bool clockwise)
 
 Reply Pilot::joinFormation(const std::string& leader, double right, double behind, double above)
 {
+    if (model_.glider || towSpeed_ > 0) return {false, "not with a glider, nor with one on the rope"};
     const double apart = std::sqrt(right * right + behind * behind + above * above);
     if (apart < 25) return {false, text("%.0f m is too close to fly", apart)};
     if (apart > 20000) return {false, "a place in formation has to be within 20 km of the leader"};
@@ -111,6 +144,7 @@ Reply Pilot::joinFormation(const std::string& leader, double right, double behin
 
 Reply Pilot::hardTurn(double heading, Side side, double load)
 {
+    if (model_.glider || towSpeed_ > 0) return {false, "not with a glider, nor with one on the rope"};
     if (load < 1.1 || load > model_.maxLoad)
         return {false, text("this aircraft can turn at 1.1 to %.1f g", model_.maxLoad)};
     if (side == Side::shortest) side = wrapPi(heading - last_.heading) >= 0 ? Side::right : Side::left;
@@ -120,6 +154,7 @@ Reply Pilot::hardTurn(double heading, Side side, double load)
 
 Reply Pilot::chase(const std::string& target, double distance)
 {
+    if (model_.glider || towSpeed_ > 0) return {false, "not with a glider, nor with one on the rope"};
     if (distance < 100 || distance > 5000) return {false, "stay between 100 and 5000 m behind"};
     Duel duel;
     duel.rivals = {target};
@@ -131,6 +166,7 @@ Reply Pilot::chase(const std::string& target, double distance)
 
 Reply Pilot::evade(std::vector<std::string> rivals)
 {
+    if (model_.glider || towSpeed_ > 0) return {false, "not with a glider, nor with one on the rope"};
     if (rivals.empty()) return {false, "evade whom?"};
     Duel duel;
     duel.rivals = std::move(rivals);
@@ -141,6 +177,7 @@ Reply Pilot::evade(std::vector<std::string> rivals)
 
 Reply Pilot::mockFight(std::vector<std::string> rivals)
 {
+    if (model_.glider || towSpeed_ > 0) return {false, "not with a glider, nor with one on the rope"};
     if (rivals.empty()) return {false, "a mock fight needs a rival"};
     if (!model_.aerobatic) return {false, "this aircraft is not built for that"};
     Duel duel;
@@ -280,7 +317,8 @@ Demand Pilot::fly(const State& s, const std::vector<Traffic>& traffic, const std
     push_ = settled() ? apart(s, traffic, ownId) : Vec3{};
     if (rocking_ > 0) rocking_ -= dt;
 
-    if (tooLow(s)) {
+    // A glider cannot climb away: near the ground it flies on, as slowly as it can.
+    if (tooLow(s) && !model_.glider) {
         if (!pullingUp_) {
             say("pulling up, too low");
             altitude_ = std::max(altitude_, s.position.alt - s.heightAboveGround + 2.5 * floor_);
@@ -342,6 +380,23 @@ Pilot::Sideways Pilot::towards(const State& s, double wanted, double current, Si
 // Ordinary flight: turn sideways as asked, and look after altitude and speed.
 Demand Pilot::cruise(const State& s, const Autopilot& ap, Sideways turn, double dt)
 {
+    // Without an engine the nose looks after the speed, and the height goes.
+    if (model_.glider) {
+        if (width_ == 0) phase_ = "gliding";
+        altitude_ = s.position.alt;
+        // Down there it goes straight on, wings level, to come down gently.
+        if (s.heightAboveGround < 120) {
+            if (!landing_) say("coming down");
+            landing_ = true;
+            phase_ = "coming down";
+            turn = {};
+        }
+        return onSpeed(s, ap, tasFor(s, speed_), -0.4, 0.3, turn, dt);
+    }
+    if (towSpeed_ > 0) {
+        speed_ = std::min(speed_, towSpeed_);
+        turn.bank = std::min(turn.bank, 0.35);
+    }
     if (rocking_ > 0) {
         turn.acceleration += kGravity * std::tan(0.45) * std::sin(2 * kPi * rocking_ / 3.5);
         turn.bank = std::max(turn.bank, 0.45);
@@ -618,7 +673,7 @@ std::optional<Demand> Pilot::flyFormation(const State& s, Formation& f, const st
         become(Cruise{wrap2Pi(course(s.airVelocity)), Side::shortest});
         return {};
     }
-    if (leader->figure == Traffic::Figure::none && staysOverhead(s, *leader, f.above, dt)) {
+    if (!f.rope && leader->figure == Traffic::Figure::none && staysOverhead(s, *leader, f.above, dt)) {
         f.close = false;
         return circleOver(s, *leader, traffic, ownId, ap, dt);
     }
@@ -639,7 +694,7 @@ std::optional<Demand> Pilot::flyFormation(const State& s, Formation& f, const st
     const Vec3 ahead = together ? normalized(leader->velocity) : normalized({leader->velocity.x, leader->velocity.y, 0});
     const Vec3 right = together ? normalized(cross(ahead, leader->up), rightOf(ahead)) : Vec3{-ahead.y, ahead.x, 0};
     const Vec3 above = cross(right, ahead);
-    const Vec3 change = changePlaces(f, traffic, ownId, dt);
+    const Vec3 change = f.rope ? Vec3{} : changePlaces(f, traffic, ownId, dt);
     const Vec3 at = f.shift ? f.at : Vec3{f.right, f.behind, f.above};
     const Vec3 arm = right * at.x - ahead * at.y + above * at.z;
     const double leaderSpeed = std::max(30.0, norm({leader->velocity.x, leader->velocity.y, 0}));
@@ -655,7 +710,7 @@ std::optional<Demand> Pilot::flyFormation(const State& s, Formation& f, const st
     const bool agile = model_.maxLoad > 4;
     const double near = agile ? 1200 : 2500;
     if (!f.close && away < near && lined > 0.8) f.close = true;
-    if (f.close && (away > 1.6 * near || lined < 0.4)) f.close = false;
+    if (f.close && !f.rope && (away > 1.6 * near || lined < 0.4)) f.close = false;
 
     // Closing speed that can still be taken off in time.
     const double brake = agile ? 1.2 : 0.35;
@@ -696,7 +751,7 @@ std::optional<Demand> Pilot::flyFormation(const State& s, Formation& f, const st
         climb_ = 0;
         return d;
     }
-    phase_ = f.shift ? "changing places" : away < 30 ? "in position" : text("%.0f m from position", away);
+    phase_ = f.rope ? "on the rope behind " + leader->id : f.shift ? "changing places" : away < 30 ? "in position" : text("%.0f m from position", away);
     altitude_ = s.position.alt - gap.z;
     speed_ = clamp(leaderSpeed * s.calibrated / s.airspeed, model_.minSpeed, model_.maxSpeed);
     // Steer the position like a spring with a damper, on top of the leader's own acceleration.
@@ -717,6 +772,8 @@ std::optional<Demand> Pilot::flyFormation(const State& s, Formation& f, const st
     d.lift = side * clamp(dot(lift, side), -most, most) + up * carry;
     d.maxRollRate = 0.6 * model_.rollRate;
     d.loadOnset = std::max(0.4, 0.3 * model_.maxLoad);
+    // On a rope that hangs loose: slow down before the jerk gets hard.
+    d.brakes = f.rope && along < -1.5 && groundAlong > norm(slotVelocity) - 0.3;
     // Whoever has a flight of its own does not shut the throttle in front of it.
     if (followed_) airspeed = std::max(airspeed, s.airspeed - 5);
     d.airspeed = clamp(airspeed, slowest, fastest);

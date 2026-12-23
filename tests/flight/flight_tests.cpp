@@ -1319,6 +1319,7 @@ void manyAircraft()
     std::vector<Aircraft*> all;
     for (int round = 0; round < 3; ++round)
         for (const Model& m : sky.fleet.models()) {
+            if (m.glider) continue;
             all.push_back(&sky.add(m.id + "-" + str(round), m.id, {4000.0 * (i % 6), 4000.0 * (i / 6), 0}, 0.7 * i));
             ++i;
         }
@@ -1474,6 +1475,114 @@ void crashes()
     measure("nearest, going apart, m", nearestWithin({4, 0, 0}, {1000, 0, 0}, Airframe::kStep), 3.99, 4.01);
 }
 
+// Slows down, gets a glider on the rope, and says how long that took.
+Aircraft& hook(Sky& sky, const std::string& tug)
+{
+    std::string why;
+    std::optional<Start> behind;
+    const double time = sky.fly(120, [&] { return (behind = sky.fleet.behindTug(tug, *sky.fleet.findModel("sgs233"), why)).has_value(); });
+    if (!behind) throw std::runtime_error("no glider came: " + why);
+    measure("until the glider comes, s", time, 5, 90);
+    Aircraft& glider = sky.fleet.spawn("glider", "sgs233", *behind);
+    sky.fleet.startTow(tug, "glider");
+    check(sky.fleet.towedBy(tug) == "glider", "nobody on the rope");
+    return glider;
+}
+
+void tow()
+{
+    Sky sky;
+    Aircraft& tug = sky.add("tug", "c172", {}, 0, 0, 800);
+    Aircraft& glider = hook(sky, "tug");
+    double nearest = 1e9, farthest = 0, off = 0;
+    const auto watch = [&] {
+        const double apart = norm(offsetNed(tug.state().position, glider.state().position));
+        nearest = std::min(nearest, apart), farthest = std::max(farthest, apart);
+        off = std::max(off, std::abs(glider.state().position.alt - tug.state().position.alt));
+        return false;
+    };
+    accept(tug.pilot().setAltitude(1100));
+    sky.fly(60, watch);
+    accept(tug.pilot().setHeading(kPi, Side::right));
+    sky.fly(120, watch);
+    measure("pulled up, m", glider.state().position.alt, 1000, 1110);
+    measure("turned with the tug, deg off", headingError(glider.state(), kPi), 0, 3);
+    measure("nearest, m", nearest, 45, 60);
+    measure("farthest, m", farthest, 50, 62);
+    measure("above or below the tug, m", off, 0, 15);
+    check(sky.heard("the rope") == false, "the rope came off");
+
+    accept(sky.fleet.release("glider"));
+    check(sky.fleet.towedBy("tug").empty(), "still on the rope");
+    sky.fly(30);
+    const double before = glider.state().position.alt;
+    double way = 0;
+    GeoPoint last = glider.state().position;
+    accept(glider.pilot().setHeading(0, Side::left));
+    sky.fly(120, [&] {
+        way += norm(offsetNed(last, glider.state().position));
+        last = glider.state().position;
+        return false;
+    });
+    measure("metres forward for each metre down", way / (before - last.alt), 9, 24);
+    measure("glides at, kt", glider.state().calibrated / kKnot, 44, 54);
+    measure("turned, deg off", headingError(glider.state(), 0), 0, 3);
+    measure("the tug flies at, kt", tug.state().calibrated / kKnot, 90, 110);
+    std::vector<std::string> landed;
+    sky.watches.clear();
+    sky.fly(900, [&] { return !(landed = sky.fleet.takeLandings()).empty(); });
+    check(landed == std::vector<std::string>{"glider"}, "it has not landed");
+    check(sky.heard("glider: coming down"), "it said nothing");
+}
+
+void towInRoughAir()
+{
+    Sky sky;
+    sky.fleet.setWeather({{6, 3, 0}, 2});
+    sky.add("tug", "c172", {}, 0, 0, 1200);
+    hook(sky, "tug");
+    accept(sky.fleet.find("tug")->pilot().setHeading(2, Side::shortest));
+    sky.fly(180);
+    check(sky.fleet.towedBy("tug") == "glider", "the rope came off");
+    // Whoever leaves takes the rope along.
+    sky.fleet.remove("tug");
+    sky.watches.clear();
+    sky.fly(1);
+    check(sky.fleet.towedBy("tug").empty() && !sky.fleet.find("glider")->pilot().onRope(), "on a rope to nobody");
+}
+
+void towRefusals()
+{
+    Sky sky;
+    const Model& model = *sky.fleet.findModel("sgs233");
+    std::string why;
+    sky.add("jet", "f16");
+    sky.add("tug", "c172", {5000, 0, 0});
+    sky.add("alone", "sgs233", {0, 5000, 0});
+    for (const char* name : {"jet", "alone", "nobody"}) {
+        why.clear();
+        check(!sky.fleet.behindTug(name, model, why) && !why.empty(), std::string(name) + " can tow");
+    }
+    refuse(sky.fleet.release("tug"));
+    hook(sky, "tug");
+    check(!sky.fleet.behindTug("tug", model, why) && !why.empty(), "two gliders");
+    Pilot& tug = sky.fleet.find("tug")->pilot();
+    refuse(tug.setSpeed(100 * kKnot));
+    refuse(tug.chase("alone", 300));
+    Pilot& glider = sky.fleet.find("alone")->pilot();
+    refuse(glider.setAltitude(2000));
+    refuse(glider.climbBest(2000));
+    refuse(glider.joinFormation("tug", 50, 50, 0));
+    refuse(glider.mockFight({"jet"}));
+    refuse(glider.evade({"jet"}));
+    refuse(glider.flyFigure(Figure::loop, true));
+    refuse(glider.useTactic(Tactic::breakTurn, "jet"));
+    sky.fleet.setWeather({{}, 5});
+    sky.add("rough", "c172", {-5000, 0, 0});
+    why.clear();
+    check(!sky.fleet.behindTug("rough", model, why) && !why.empty(), "towing in rough air");
+}
+
 void refusals()
 {
     Sky sky;
@@ -1512,6 +1621,7 @@ int main(int argc, char** argv)
     std::vector<std::pair<std::string, std::function<void()>>> cases;
     for (const Model& m : loadModels(MODEL_FOLDER)) {
         const std::string id = m.id;
+        if (m.glider) continue; // it has tests of its own
         for (const auto& [name, run] : std::vector<std::pair<std::string, void (*)(const std::string&)>>{
                  {"level", straightAndLevel}, {"turn", turn}, {"climb", climbAndDescend}, {"speed", changeSpeed},
                  {"rough-air", roughAir}, {"route", route}, {"orbit", orbit}, {"hard-turn", hardTurn}, {"pull-up", pullUp},
@@ -1562,6 +1672,9 @@ int main(int argc, char** argv)
     cases.emplace_back("shapes/flights-of-four/f16", [] { flightsOfFour("f16"); });
     cases.emplace_back("shapes/flights-of-four/c172", [] { flightsOfFour("c172"); });
     for (const DisplayCase& c : kDisplays) cases.emplace_back(std::string("display/") + c.name, [&c] { display(c); });
+    cases.emplace_back("tow/up-and-away", tow);
+    cases.emplace_back("tow/rough-air", towInRoughAir);
+    cases.emplace_back("tow/refusals", towRefusals);
     cases.emplace_back("sequence", sequence);
     cases.emplace_back("by-hand", byHand);
     cases.emplace_back("avoidance", avoidance);

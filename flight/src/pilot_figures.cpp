@@ -119,6 +119,7 @@ double Pilot::entryLoad(Figure f) const
 
 Reply Pilot::flyFigures(const std::vector<Figure>& figures, bool toTheRight)
 {
+    if (model_.glider || towSpeed_ > 0) return {false, "not with a glider, nor with one on the rope"};
     if (figures.empty()) return {false, "which figure?"};
     if (figures.size() > 12) return {false, "no more than 12 figures at a time"};
     if (last_.fuel < 0.05 * last_.fuelCapacity) return {false, "not enough fuel for aerobatics"};

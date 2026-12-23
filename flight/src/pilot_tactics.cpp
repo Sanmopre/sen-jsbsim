@@ -31,6 +31,7 @@ const char* toString(Tactic tactic)
 
 Reply Pilot::useTactic(Tactic tactic, const std::string& rival)
 {
+    if (model_.glider || towSpeed_ > 0) return {false, "not with a glider, nor with one on the rope"};
     if (rival.empty()) return {false, "against whom?"};
     const bool gentle = tactic == Tactic::purePursuit || tactic == Tactic::leadPursuit || tactic == Tactic::lagPursuit ||
                         tactic == Tactic::intercept || tactic == Tactic::identify;

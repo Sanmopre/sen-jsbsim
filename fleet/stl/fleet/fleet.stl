@@ -87,6 +87,13 @@ class SmartAircraft
   // Make smoke, or stop it.
   fn setSmoke(smoke : Smoke) -> Reply;
 
+  // Tow a glider. It appears behind this aircraft, with the rope on, as soon as that flies straight and slowly enough.
+  // Only light aircraft can.
+  fn towGlider() -> Reply;
+
+  // Let go of the rope, from either end.
+  fn releaseRope() -> Reply;
+
   // Get behind another aircraft and stay there, whatever it does. Circles over it instead if it is too slow.
   // @param target name of the other aircraft, or of a contact
   // @param distanceM how far behind it

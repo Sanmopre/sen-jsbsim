@@ -54,6 +54,7 @@ Model loadModel(const std::filesystem::path& file)
     m.id = file.stem().string();
     m.name = text(root, "name", where);
     m.category = text(root, "category", where);
+    m.glider = m.category == "glider";
     m.jsbsim = text(root, "jsbsim", where);
     // An aircraft kept in this repository wins over the one that comes with JSBSim.
     const auto own = std::filesystem::absolute(file).parent_path() / "jsbsim";

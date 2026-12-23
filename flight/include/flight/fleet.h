@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace flight {
@@ -97,6 +98,15 @@ public:
     void setWeather(const Weather& weather);
     const Weather& weather() const { return weather_; }
 
+    // Where a glider of this model has to start so that it hangs behind this aircraft, once that flies slowly and straight
+    // enough. startTow() then makes the rope fast. `why` says what is wrong if it can never be.
+    std::optional<Start> behindTug(const std::string& tug, const Model& glider, std::string& why);
+    void startTow(const std::string& tug, const std::string& glider);
+    // Lets go of the rope that this aircraft has at either end.
+    Reply release(const std::string& name, const std::string& news = "the rope is off");
+    // Who is on the rope of this one, or nobody.
+    std::string towedBy(const std::string& tug) const;
+
     // Everybody who is simulated elsewhere, as they are at the end of the next call of advance(), however long that is.
     void setVisitors(std::vector<Visitor> visitors) { visitors_ = std::move(visitors); }
 
@@ -111,12 +121,17 @@ public:
     // The crashes since the last call. The aircraft in them are no longer in the fleet.
     std::vector<Crash> takeCrashes();
 
+    // The gliders that have come down gently since the last call. They are no longer in the fleet either.
+    std::vector<std::string> takeLandings() { return std::exchange(landings_, {}); }
+
     // Advances everything by `seconds`, in steps of Airframe::kStep. What is left over is kept for the next call.
     void advance(double seconds);
     // How far the aircraft are behind the time asked for: less than one step.
     double pending() const { return pending_; }
 
 private:
+    struct Rope { std::string tug, glider; };
+    void stepRopes();
     void stepFlares();
     void stepShots(const std::vector<Traffic>& traffic);
     void findCrashes();
@@ -125,11 +140,13 @@ private:
     std::string jsbsimRoot_;
     std::map<std::string, std::unique_ptr<Aircraft>> aircraft_;
     std::vector<Visitor> visitors_;
+    std::vector<Rope> ropes_;
     std::vector<Flare> flares_;
     std::vector<Shot> shots_;
     std::vector<Shot> launches_;
     std::vector<Impact> impacts_;
     std::vector<Crash> crashes_;
+    std::vector<std::string> landings_;
     std::uint32_t flareId_ = 0;
     std::uint32_t shotId_ = 0;
     Weather weather_;

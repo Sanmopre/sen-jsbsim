@@ -11,6 +11,12 @@
 
 namespace fleet {
 
+// What an aircraft asks of the fleet about the rope to a glider.
+struct Ropes {
+    std::function<Reply(const std::string&)> take, release;
+    std::function<std::string(const std::string&)> towedBy;
+};
+
 // Takes the orders for one aircraft and shows what it does. It lives only as long as it is on the bus, but somebody may
 // still hold it after that, so the aircraft itself can go away first.
 class SmartAircraftImpl final : public SmartAircraftBase {
@@ -19,7 +25,7 @@ class SmartAircraftImpl final : public SmartAircraftBase {
 public:
     // `isFlying` tells whether an aircraft or a contact with that name exists.
     SmartAircraftImpl(flight::Aircraft& aircraft, Team team, std::uint16_t number,
-                      std::function<bool(const std::string&)> isFlying);
+                      std::function<bool(const std::string&)> isFlying, Ropes ropes);
     ~SmartAircraftImpl() override = default;
 
     const std::shared_ptr<Entity>& entity() const { return entity_; }
@@ -51,6 +57,8 @@ protected:
     Reply useTacticImpl(const Tactic& tactic, const std::string& rival) override;
     Reply flyTogetherImpl(const TeamOrder& order) override;
     Reply setSmokeImpl(const Smoke& smoke) override;
+    Reply towGliderImpl() override;
+    Reply releaseRopeImpl() override;
     Reply chaseImpl(const std::string& target, f64 distanceM) override;
     Reply evadeImpl(const NameList& rivals) override;
     Reply mockFightImpl(const NameList& rivals) override;
@@ -64,12 +72,14 @@ private:
     Reply tell(std::initializer_list<double> numbers, const std::function<flight::Reply(flight::Pilot&)>& command);
 
     Instruments seen() const;
+    Mission busyWith() const;
 
     // Why these cannot be the rivals of this aircraft, or nothing if they can.
     std::string wrongWith(const NameList& rivals) const;
 
     flight::Aircraft* aircraft_;
     std::function<bool(const std::string&)> isFlying_;
+    Ropes ropes_;
     std::shared_ptr<Entity> entity_;
     Smoke smoke_ = Smoke::white; // the colour, whether it is on or not
 };

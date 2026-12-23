@@ -30,6 +30,7 @@ struct Traffic {
     Vec3 spin;               // rad/s, NED: how its flight path and its head turn
     enum class Figure { none, together, alone } figure = Figure::none; // whether it flies one, and if a formation can follow
     int shift = 0;           // which step of changing places in a formation it is at, 0 if none
+    bool onRope = false;     // towed by its leader
 };
 
 struct Waypoint {
@@ -133,6 +134,13 @@ public:
     // One particular way to fly against a rival, or to meet it.
     Reply useTactic(Tactic tactic, const std::string& rival);
     Reply flyTogether(TeamOrder order);
+    // For a glider: hang on a rope behind this aircraft, until released.
+    void hookOn(const std::string& tug);
+    // For who tows it: not faster than `most`.
+    void takeTow(double most);
+    // The rope is off, at either end. `news` is what it says about it.
+    void unhook(const std::string& news);
+    bool onRope() const;
     // Smoke for a display.
     void setSmoke(bool on) { smoke_ = on; }
     bool smoke() const { return smoke_; }
@@ -177,6 +185,7 @@ private:
         // Changing places: up or down to a layer of its own, across, and back to the height that was asked for.
         int shift = 0;
         double shiftTime = 0, layer = 0;
+        bool rope = false; // hangs on it
         Vec3 at, from; // right, behind and above
     };
     struct HardTurn { double heading = 0; Side side = Side::right; double load = 1; };
@@ -378,6 +387,8 @@ private:
     bool lowFuel_ = false;
     double bubble_ = 220;       // m that a duel keeps between aircraft, for the next step only
     bool smoke_ = false;
+    double towSpeed_ = 0;       // the most while towing, 0 if not
+    bool landing_ = false;      // a glider close to the ground
     bool followed_ = false;     // somebody flies formation on this one
     double width_ = 0;          // m to the farthest of them
     Vec3 push_;                 // m/s^2, away from company that comes too near

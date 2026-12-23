@@ -17,17 +17,18 @@ bool onTheMap(double latitude, double longitude) { return std::abs(latitude) <= 
 } // namespace
 
 SmartAircraftImpl::SmartAircraftImpl(flight::Aircraft& aircraft, Team team, std::uint16_t number,
-                                     std::function<bool(const std::string&)> isFlying)
+                                     std::function<bool(const std::string&)> isFlying, Ropes ropes)
     : SmartAircraftBase(aircraft.name()),
       aircraft_(&aircraft),
       isFlying_(std::move(isFlying)),
+      ropes_(std::move(ropes)),
       entity_(std::make_shared<Entity>(aircraft, team, number))
 {
     setNextTeam(team);
     setNextModel(describe(aircraft.model()));
     // Without these it would show up at zero height off the coast of Africa until the first update.
     setNextInstruments(seen());
-    setNextMission(readMission(aircraft.pilot()));
+    setNextMission(busyWith());
 }
 
 void SmartAircraftImpl::show(sen::TimeStamp time, bool instruments)
@@ -36,7 +37,7 @@ void SmartAircraftImpl::show(sen::TimeStamp time, bool instruments)
     for (const std::string& text : aircraft_->pilot().takeNews()) news(text);
     if (!instruments) return;
     setNextInstruments(seen());
-    setNextMission(readMission(aircraft_->pilot()));
+    setNextMission(busyWith());
     setNextParts(entity_->parts());
 }
 
@@ -47,6 +48,13 @@ Instruments SmartAircraftImpl::seen() const
     return now;
 }
 
+Mission SmartAircraftImpl::busyWith() const
+{
+    Mission now = readMission(aircraft_->pilot());
+    now.towing = ropes_.towedBy(getName());
+    return now;
+}
+
 Reply SmartAircraftImpl::tell(std::initializer_list<double> numbers,
                               const std::function<flight::Reply(flight::Pilot&)>& command)
 {
@@ -54,7 +62,7 @@ Reply SmartAircraftImpl::tell(std::initializer_list<double> numbers,
     for (const double n : numbers)
         if (!std::isfinite(n)) return {false, "that is not a number"};
     const Reply reply = toReply(command(aircraft_->pilot()));
-    if (reply.accepted) setNextMission(readMission(aircraft_->pilot()));
+    if (reply.accepted) setNextMission(busyWith());
     return reply;
 }
 
@@ -200,6 +208,18 @@ Reply SmartAircraftImpl::setSmokeImpl(const Smoke& smoke)
         p.setSmoke(smoke != Smoke::off);
         return flight::Reply{true, smoke != Smoke::off ? "smoke on" : "smoke off"};
     });
+}
+
+Reply SmartAircraftImpl::towGliderImpl()
+{
+    if (!aircraft_) return {false, "this aircraft has left"};
+    return ropes_.take(getName());
+}
+
+Reply SmartAircraftImpl::releaseRopeImpl()
+{
+    if (!aircraft_) return {false, "this aircraft has left"};
+    return ropes_.release(getName());
 }
 
 std::string SmartAircraftImpl::wrongWith(const NameList& rivals) const

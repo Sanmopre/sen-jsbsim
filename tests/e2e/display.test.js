@@ -18,7 +18,11 @@ after(async () => {
 test('seven aircraft fly the whole show close together, and nobody gets hurt', { timeout: 900000 }, async t => {
     const news = [], phases = new Set(), seen = { nearest: Infinity, pair: '', lowest: Infinity, inverted: new Set(), smoke: new Set() };
     const began = Date.now(), clock = () => `${((Date.now() - began) / 1000).toFixed(0)} s`;
-    fleet.addEventListener('news', ({ detail: { name, text } }) => news.push(`${clock()} ${name}: ${text}`));
+    const note = text => { // VERBOSE shows the show as it goes on
+        news.push(`${clock()} ${text}`);
+        if (process.env.VERBOSE) console.error(news.at(-1));
+    };
+    fleet.addEventListener('news', ({ detail: { name, text } }) => note(`${name}: ${text}`));
     const watch = setInterval(() => {
         const all = display.TEAM.map(name => fleet.aircraft.get(name)).filter(a => a?.instruments);
         all.forEach((a, i) => {
@@ -34,11 +38,10 @@ test('seven aircraft fly the whole show close together, and nobody gets hurt', {
         });
     }, 100);
     const pause = seconds => new Promise(resolve => setTimeout(resolve, seconds * 1000));
-    const refused = await display.play(fleet, text => news.push(`${clock()} *** ${text}`), pause);
+    const refused = await display.play(fleet, text => note(`*** ${text}`), pause);
     clearInterval(watch);
 
     t.diagnostic(`${clock()}, nearest ${seen.nearest.toFixed(0)} m (${seen.pair}), lowest ${seen.lowest.toFixed(0)} m, ${seen.inverted.size} flew on their back`);
-    if (process.env.VERBOSE) t.diagnostic(news.join('\n'));
     assert.ok(sen.running, sen.output.slice(-2000));
     assert.deepEqual(refused, []);
     assert.deepEqual([...fleet.aircraft.keys()].sort(), display.TEAM, 'everybody is still flying');

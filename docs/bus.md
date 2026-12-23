@@ -154,7 +154,16 @@ A refused command changes nothing.
 |---|---|
 | `flyHeading`, `setAltitude`, `setSpeed` | Degrees true, feet, knots of calibrated airspeed |
 | `flyRoute`, `orbit` | Waypoints, or circles over a point |
-| `hardTurn`, `flyFigure` | A tight turn, or one of seven aerobatic figures |
+| `holdOver`, `searchArea` | A holding pattern with the entry that the rules ask for; a ladder, an expanding square or sectors over an area |
+| `arriveAt`, `climbBest` | Over a point after so many seconds; up at full power and the best speed for it |
+| `flyLine` | A smooth line through points in space, with their altitudes |
+| `takeStick` | Flying by hand: roll, pull, rudder and throttle, at least once a second. Else the pilot takes over again |
+| `hardTurn`, `flyFigure`, `flyFigures` | A tight turn, one aerobatic figure, or up to twelve in a row |
+| `flyExercise` | What test pilots do: zoom climb, emergency descent, slow flight, supersonic dash, weightless parabolas, low pass, glide, high angle of attack |
+| `useTactic` | One particular way to fly against a rival, or to meet it: see [The tactics](#the-tactics) |
+| `flyTogether` | A tactic or a display of a team. Every member gets the same order, with the same list of members; the first one leads |
+| `setSmoke` | Smoke in a colour, for displays. It is `engineSmokeOn` on the `rpr.Aircraft` too, which has no colour |
+| `towGlider`, `releaseRope` | A light aircraft tows a glider, called `<tug>_glider`. Either end can let go |
 | `joinFormation` | Metres to the right, behind and above a leader, which can be a contact |
 | `chase`, `evade`, `mockFight` | Contests of flying, also with contacts |
 | `dropFlares` | 1 to 20 flares, four a second |
@@ -167,6 +176,30 @@ A refused command changes nothing.
 | `spawn`, `remove` | Adds an aircraft in the air, or takes one away |
 | `setWeather` | Wind and turbulence |
 | `detonate` | Shows an explosion |
+
+### The tactics
+
+All of them are flying only: nobody fires, and who "wins" is who sits behind the other.
+
+| `useTactic` | What the pilot does |
+|---|---|
+| `purePursuit`, `leadPursuit`, `lagPursuit` | Points at the rival, ahead of it to close in, or behind it to keep the distance |
+| `highYoYo`, `lowYoYo` | Trades speed for height so as not to overshoot, or height for speed to catch up |
+| `lagRoll`, `displacementRoll` | Rolls around the outside of the rival's turn and ends behind it |
+| `flatScissors`, `rollingScissors` | Turns back and forth, or rolls around the rival, so that it gets ahead |
+| `breakTurn`, `defensiveSpiral`, `extend` | Breaks towards the attacker and turns back; spirals down; runs, and comes back with speed |
+| `energyFight`, `anglesFight` | Keeps its speed and uses height, or turns as tightly as it can |
+| `intercept`, `identify` | Flies to where the rival will be and ends up behind it, or flies up beside it to have a look, keeps it company and leaves |
+
+| `flyTogether` | What the team does |
+|---|---|
+| `shareRivals`, `wingman` | Each takes the rival that it can reach first, or one attacks while the other covers |
+| `bracket`, `pincer`, `highLow` | From both sides, from both sides far apart, or from above and below |
+| `decoy`, `dragAndBag`, `sandwich` | One draws the rival away or past the others, who get behind it |
+| `split`, `weave`, `lufbery` | Defence: apart in two directions, across each other, or in a circle |
+| `patrol`, `sweep`, `escort`, `regroup` | A racetrack in pairs that take turns, a line that clears the way, guarding a slow one, and all together again |
+| `pitchOut`, `tacticalTurn`, `crossoverBreak` | Breaking away one by one, turning a wide line, and crossing before the break |
+| `bombBurst`, `oppositionPass`, `heart`, `missingMan`, `skyWriting` | Displays, best with smoke |
 
 From JavaScript, in a browser or in Node 22, [web/js/fleet.js](../web/js/fleet.js) does the talking. From the root of this
 repository, with the fleet running:

@@ -4,8 +4,10 @@
 #include <initialization/FGInitialCondition.h>
 #include <input_output/FGLog.h>
 #include <input_output/FGPropertyManager.h>
+#include <input_output/FGXMLElement.h>
 #include <models/FGAccelerations.h>
 #include <models/FGAuxiliary.h>
+#include <models/FGExternalReactions.h>
 #include <models/FGFCS.h>
 #include <models/FGInput.h>
 #include <models/FGOutput.h>
@@ -38,6 +40,7 @@ struct Airframe::Impl {
     std::set<unsigned> tanksUsed;
     std::vector<SGPropertyNode_ptr> parts;
     std::vector<std::pair<SGPropertyNode_ptr, SGPropertyNode_ptr>> links;
+    SGPropertyNode_ptr rope, ropeX, ropeY, ropeZ; // once there has been one
     SGPropertyNode_ptr aileron, elevator, rudder, speedbrake, flaps, gear;
 
     SGPropertyNode_ptr node(const std::string& name, bool create = false) const
@@ -141,6 +144,49 @@ void Airframe::setWeather(const Weather& w)
     impl_->set("atmosphere/turbulence/milspec/severity", w.turbulence);
     // Wind near the ground that goes with each severity; it drives the turbulence below 300 m.
     impl_->set("atmosphere/turbulence/milspec/windspeed_at_20ft_AGL-fps", 8 * w.turbulence);
+}
+
+Vec3 Airframe::hook() const
+{
+    const double behind = impl_->model.glider ? -2.0 : impl_->fdm->GetPropertyValue("metrics/lh-ft") * kFoot;
+    return state_.forward * -behind;
+}
+
+void Airframe::pull(const Vec3& force)
+{
+    using namespace JSBSim;
+    auto& i = *impl_;
+    if (!i.rope) {
+        const auto number = [](Element* to, const char* name, double value) {
+            auto* e = new Element(name);
+            e->AddData(std::to_string(value));
+            to->AddChildElement(e);
+        };
+        Element_ptr all = new Element("external_reactions");
+        auto* one = new Element("force");
+        one->AddAttribute("name", "rope");
+        one->AddAttribute("frame", "LOCAL");
+        auto* location = new Element("location");
+        location->AddAttribute("unit", "IN");
+        const double behind = i.model.glider ? -2.0 : i.fdm->GetPropertyValue("metrics/lh-ft") * kFoot;
+        number(location, "x", i.fdm->GetPropertyValue("inertia/cg-x-in") + behind / kFoot * 12);
+        number(location, "y", 0);
+        number(location, "z", i.fdm->GetPropertyValue("inertia/cg-z-in"));
+        auto* direction = new Element("direction");
+        number(direction, "x", 1), number(direction, "y", 0), number(direction, "z", 0);
+        one->AddChildElement(location);
+        one->AddChildElement(direction);
+        all->AddChildElement(one);
+        if (!i.fdm->GetExternalReactions()->Load(all)) throw std::runtime_error(i.model.id + ": no rope can be made fast");
+        i.rope = i.node("external_reactions/rope/magnitude", true);
+        i.ropeX = i.node("external_reactions/rope/x", true);
+        i.ropeY = i.node("external_reactions/rope/y", true);
+        i.ropeZ = i.node("external_reactions/rope/z", true);
+    }
+    const double size = norm(force);
+    const Vec3 way = normalized(force, {1, 0, 0});
+    i.rope->setDoubleValue(size / kPoundForce);
+    i.ropeX->setDoubleValue(way.x), i.ropeY->setDoubleValue(way.y), i.ropeZ->setDoubleValue(way.z);
 }
 
 void Airframe::step(const Controls& c)

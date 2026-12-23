@@ -125,6 +125,11 @@ void Autopilot::throttle(const State& s, const Demand& d, double dt)
 {
     thrustAccel_ += (s.thrustAccel - thrustAccel_) * std::min(1.0, dt / 0.5);
     const double error = d.airspeed - s.airspeed;
+    if (model_.glider) {
+        controls_.throttle = 0;
+        controls_.speedbrake = approach(controls_.speedbrake, d.brakes ? 1 : 0, dt);
+        return;
+    }
     if (d.throttle) {
         controls_.throttle = approach(controls_.throttle, clamp(*d.throttle, 0, 1), 1.5 * dt);
         throttleIntegral_ = controls_.throttle;

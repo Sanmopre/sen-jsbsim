@@ -31,7 +31,8 @@ struct YawGains {
 struct Model {
     std::string id;       // "f16"
     std::string name;     // "F-16C Fighting Falcon"
-    std::string category; // fighter, trainer, transport, warbird or light
+    std::string category; // fighter, trainer, transport, warbird, light or glider
+    bool glider = false;  // no engine
     std::string jsbsim;   // JSBSim aircraft folder and file
     std::string folder;   // where that aircraft is; empty for the ones that come with JSBSim
     std::array<int, 7> dis{}; // kind, domain, country, category, subcategory, specific, extra

@@ -48,6 +48,7 @@ export const TOOLS = [
         object({ aircraft, tactic: one(Object.keys(TACTICS)), rival: text('Name of an aircraft or a contact.') }, ['aircraft', 'tactic', 'rival'])),
     tool('team_tactic', `Several aircraft do something together, the first one leads. ${needsOf(TEAM_TACTICS)}`, together(TEAM_TACTICS)),
     tool('display', `A display team flies something for the public, the first one leads. ${needsOf(DISPLAYS)}`, together(DISPLAYS)),
+    tool('tow_glider', 'A light aircraft tows a glider, which appears on a rope behind it once it flies slowly and straight. let_go drops the rope, from either end; the glider then glides down on its own.', object({ aircraft, let_go: { type: 'boolean' } }, ['aircraft'])),
     tool('smoke', 'Makes smoke for a display, in a colour, or stops it.', object({ aircraft, colour: one(Object.keys(SMOKES)) }, ['aircraft', 'colour'])),
     tool('chase', 'Gets behind another aircraft or a contact and stays there, whatever it does. Circles over what is too slow for that, such as a vehicle or a ship.',
         object({ aircraft, target: text('Name of the aircraft or contact to follow.'), distance_m: num('300 when left out.', 100, 5000) }, ['aircraft', 'target'])),
@@ -263,6 +264,9 @@ export async function carryOut(fleet, name, input, wait) {
         await tell(who, 'flyTogether', [order]);
         break;
     }
+    case 'tow_glider':
+        await tell(who, input.let_go ? 'releaseRope' : 'towGlider', []);
+        break;
     case 'smoke':
         await tell(who, 'setSmoke', [input.colour]);
         break;

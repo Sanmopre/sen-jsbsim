@@ -23,6 +23,8 @@ function fly(app, box) {
         .elements.v.value = Math.round(first.mission.targetSpeedKt);
     form(box, '<div class="row"><label>Flares <input name="v" type="number" min="1" max="20" value="6" required></label><button>Drop flares</button></div>', e => app.order('dropFlares', [number(e.v)]));
     form(box, '<div class="row"><label>Bullets <input name="v" type="number" min="1" max="50" value="20" required></label><button>Fire bullets</button></div>', e => app.order('fireBullets', [number(e.v)]));
+    const light = app.names().every(n => ['light', 'glider'].includes(app.fleet.aircraft.get(n).model.category));
+    if (light) form(box, '<div class="row"><button value="towGlider">Tow a glider</button><button value="releaseRope">Let go of the rope</button></div><p class="note">The glider comes once the aircraft flies slowly and straight.</p>', (_, button) => app.order(button.value));
     form(box, '<button>Level off and drop the task</button>', () => app.order('levelOff'));
     if (app.names().length === 1) byHand(app, box);
 }
@@ -165,6 +167,8 @@ function formation(app, box) {
     return { renew };
 }
 
+const GENTLE = ['lazyEight', 'chandelle'];
+
 function aerobatics(app, box) {
     const able = app.names().some(n => app.fleet.aircraft.get(n).model.aerobatic);
     const f = form(box, `<label>Roll to <select name="side"><option value="left">Left</option><option value="right">Right</option></select></label>
@@ -188,8 +192,8 @@ function aerobatics(app, box) {
     form(box, `<h3>What test pilots do</h3><div class="figures">${Object.entries(EXERCISES).map(([id, text]) => `<button value="${id}">${text}</button>`).join('')}</div>`,
         (_, button) => app.order('flyExercise', [button.value]));
     if (!able) {
-        for (const b of f.querySelectorAll('button')) b.disabled = true;
-        f.insertAdjacentHTML('beforeend', '<p class="note">This model is not made for aerobatics.</p>');
+        for (const b of f.querySelectorAll('.figures button')) b.disabled = !GENTLE.includes(b.value);
+        f.insertAdjacentHTML('beforeend', '<p class="note">This model is not made for aerobatics, only for the gentle ones.</p>');
     }
 }
 

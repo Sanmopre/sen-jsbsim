@@ -52,6 +52,9 @@ export class World {
         this.#scene.add(this.route);
         this.smoke = smoke();
         this.#scene.add(this.smoke);
+        this.ropes = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ color: 0x20262b }));
+        this.ropes.frustumCulled = false;
+        this.#scene.add(this.ropes);
         this.#listen();
     }
 
@@ -186,6 +189,7 @@ export class World {
             this.#ribbon(aircraft, plane, eye);
             this.#mast(plane);
         }
+        this.#ropes();
         this.#smoke();
         this.#fires(eye);
         this.#shooting(eye);
@@ -249,6 +253,22 @@ export class World {
         put(group.position, new Vector3(1, 0, 0).applyEuler(group.rotation), 0);
         trail.geometry.attributes.position.needsUpdate = trail.geometry.attributes.color.needsUpdate = true;
         trail.geometry.setDrawRange(0, Math.max(0, (n / 2 - 1) * 6));
+    }
+
+    // From the tail of whoever tows to the nose of the glider.
+    #ropes() {
+        const end = ({ group, shape }, side) => group.localToWorld(new Vector3(0, 0, side * shape.length * 0.45)).toArray();
+        const flat = [...this.#planes].flatMap(([name, tug]) => {
+            const glider = this.#planes.get(this.fleet.find(name)?.mission?.towing);
+            if (!glider) return [];
+            tug.group.updateMatrixWorld();
+            glider.group.updateMatrixWorld();
+            return [...end(tug, 1), ...end(glider, -1)];
+        });
+        this.ropes.visible = flat.length > 0;
+        if (!flat.length) return;
+        this.ropes.geometry.dispose();
+        this.ropes.geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(flat), 3));
     }
 
     // The smoke of a display drifts away with the wind and gets thinner.
