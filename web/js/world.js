@@ -87,7 +87,9 @@ export class World {
 
     // Shows all of these aircraft at once.
     frame(names, tilt = 40) {
-        const poses = names.map(n => this.#planes.get(n)?.group.position).filter(Boolean);
+        const planes = names.filter(n => this.#planes.has(n)).map(n => [n, this.#planes.get(n)]);
+        for (const [name, plane] of planes) this.#pose(name, plane); // new ones may not have been drawn yet
+        const poses = planes.map(([, plane]) => plane.group.position);
         if (!poses.length) return;
         const centre = poses.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(poses.length);
         const reach = Math.max(...poses.map(p => p.distanceTo(centre)));

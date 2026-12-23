@@ -30,9 +30,10 @@ test('everything is on the bus that the configuration names', async () => {
     assert.deepEqual(fleet.buses, {
         aircraftBus: 'my.aircraft', contactBus: 'my.contacts', entityBus: 'my.entities', effectBus: 'my.effects',
         detonationBus: 'my.detonations', platformBus: 'their.platforms',
+        recordingBus: 'my.recordings',
     });
     const heard = {};
-    for (const bus of ['my.manager', 'my.commands', 'my.aircraft', 'my.entities', 'my.effects', 'my.detonations', 'my.contacts',
+    for (const bus of ['my.manager', 'my.commands', 'my.aircraft', 'my.entities', 'my.effects', 'my.detonations', 'my.contacts', 'my.recordings',
         'ig.result', 'fleet.aircraft', 'fleet.control', 'local.contacts']) heard[bus] = await listen(bus);
 
     await fleet.until(() => fleet.aircraft.has('viper1') && fleet.contacts.has('rafale'));
@@ -53,6 +54,7 @@ test('everything is on the bus that the configuration names', async () => {
         'my.effects': { flare_1: 'rpr.Expendables', bullet_1: 'rpr.Munition' },
         'my.detonations': { detonationManager: 'base.MunitionEventSource' },
         'my.contacts': { rafale: 'fleet.Contact' },
+        'my.recordings': { recordingManager: 'fleet.RecordingManager' },
         'ig.result': {}, 'fleet.aircraft': {}, 'fleet.control': {}, 'local.contacts': {},
     });
     assert.equal(heard['my.detonations'].events[0][1], 'munitionDetonation');
