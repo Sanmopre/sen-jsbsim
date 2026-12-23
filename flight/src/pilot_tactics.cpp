@@ -67,7 +67,9 @@ void Pilot::answer(const std::vector<Traffic>& traffic, const std::string& ownId
         answered_ = t.id;
         say(t.id + " wants me to follow, following");
         rocking_ = 7;
-        become(Formation{t.id, 100, 300, 0});
+        Formation f;
+        f.leader = t.id, f.right = 100, f.behind = 300;
+        become(f);
         return;
     }
 }
@@ -328,7 +330,8 @@ std::optional<Demand> Pilot::flyTactic(const State& s, Duel& duel, const std::ve
             }
             say("coming up beside " + name);
             // On its left, a little ahead and above: where its captain can see it.
-            duel.place = Formation{name, -90, -20, 15};
+            duel.place = {};
+            duel.place.leader = name, duel.place.right = -90, duel.place.behind = -20, duel.place.above = 15;
             next();
         }
         return go(aim, speed, 0.7);

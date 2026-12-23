@@ -11,6 +11,7 @@ add_library(flight STATIC
   src/pilot_patterns.cpp
   src/pilot_tactics.cpp
   src/pilot_team.cpp
+  src/pilot_display.cpp
 )
 target_include_directories(flight PUBLIC include)
 target_link_libraries(flight PRIVATE libJSBSim)

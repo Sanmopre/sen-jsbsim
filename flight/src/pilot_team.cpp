@@ -25,6 +25,14 @@ const char* toString(TeamTactic tactic)
     case TeamTactic::pincer: return "pincer";
     case TeamTactic::highLow: return "high and low";
     case TeamTactic::decoy: return "decoy pair";
+    case TeamTactic::pitchOut: return "pitch-out and rejoin";
+    case TeamTactic::tacticalTurn: return "tactical turn";
+    case TeamTactic::bombBurst: return "bomb burst";
+    case TeamTactic::oppositionPass: return "opposition pass";
+    case TeamTactic::crossoverBreak: return "crossover break";
+    case TeamTactic::heart: return "heart";
+    case TeamTactic::missingMan: return "missing man";
+    case TeamTactic::skyWriting: return "sky writing";
     }
     return "";
 }
@@ -113,7 +121,13 @@ Reply Pilot::flyTogether(TeamOrder order)
     if (order.charge.empty() && what == T::escort) return {false, "escort whom?"};
     if (!order.point && is({T::patrol, T::sweep})) return {false, text("a %s needs a place", toString(what))};
     if (order.point && (std::abs(order.point->lat) > 89 || std::abs(order.point->lon) > 180)) return {false, "that is not a position on the map"};
-    if (!model_.aerobatic && !is({T::regroup, T::lufbery, T::weave, T::patrol})) return {false, "this aircraft is not built for that"};
+    if (!order.point && is({T::oppositionPass, T::heart, T::missingMan, T::skyWriting})) return {false, text("%s: where?", toString(what))};
+    if (what == T::skyWriting) {
+        if (order.members.size() < 5) return {false, "writing takes five aircraft, one for each line of the letters"};
+        if (order.text.empty() || order.text.size() > 16) return {false, "write what? Up to 16 letters and digits"};
+    }
+    if (what == T::missingMan && order.members.size() < 3) return {false, "it takes three or more to miss one"};
+    if (!model_.aerobatic && !is({T::tacticalTurn, T::oppositionPass, T::heart, T::skyWriting, T::regroup, T::lufbery, T::weave, T::patrol})) return {false, "this aircraft is not built for that"};
     if (!(order.size >= 500 && order.size <= 200000)) return {false, "the size can be between 0.5 and 200 km"};
     Team team;
     team.duel.rivals = order.rivals;
@@ -197,7 +211,10 @@ Demand Pilot::flyTeam(const State& s, Team& team, const std::vector<Traffic>& tr
     const Traffic* partner = nullptr;
     if ((index ^ 1) < count) partner = members[std::size_t(index ^ 1)];
 
+    if (order.tactic >= T::pitchOut) return flyDisplay(s, team, members, index, traffic, ownId, ap, dt);
+
     switch (order.tactic) {
+    default: break;
     case T::shareRivals:
         if (rivals.empty()) return finish("no rivals left");
         return shared();
@@ -409,7 +426,7 @@ Demand Pilot::flyTeam(const State& s, Team& team, const std::vector<Traffic>& tr
         }
         const double off = std::abs(distance(centre, s.position) - radius);
         // While they sort themselves out, everybody has a height of their own.
-        if (off > 300 || std::abs(behind) > 0.25) altitude_ += 50 * (index - 0.5 * (count - 1));
+        if (off > 300 || std::abs(behind) > 0.25) altitude_ += 80 * (index - 0.5 * (count - 1));
         phase_ = off < 300 && std::abs(behind) < 0.15 ? "in the circle" : "finding a place in the circle";
         const double keep = speed_;
         speed_ = clamp(speed_ * (1 + clamp(0.5 * behind, -0.15, 0.2)), 1.2 * model_.minSpeed, 0.95 * model_.maxSpeed);
@@ -427,7 +444,9 @@ Demand Pilot::flyTeam(const State& s, Team& team, const std::vector<Traffic>& tr
             // A place in echelon, on both sides. From here on this is an ordinary formation.
             const double out = 60.0 * ((index + 1) / 2);
             say("back to " + lead.id);
-            become(Formation{lead.id, index % 2 ? out : -out, out * 0.8, 0});
+            Formation f;
+            f.leader = lead.id, f.right = index % 2 ? out : -out, f.behind = 0.8 * out;
+            become(f);
             if (const auto d = flyFormation(s, std::get<Formation>(task_), traffic, ownId, ap, dt)) return *d;
             return cruise(s, ap, {0, 0}, dt);
         }

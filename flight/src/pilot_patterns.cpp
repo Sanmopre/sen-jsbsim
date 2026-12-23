@@ -359,22 +359,37 @@ Demand Pilot::flyLine(const State& s, Line& line, const Autopilot& ap, double dt
     const std::size_t last = line.points.size() - 1, reach = std::min(last, line.next + 40);
     for (std::size_t i = line.next + 1; i <= reach; ++i)
         if (away(i) < away(line.next)) line.next = i;
-    const bool joined = line.next > 0 || away(0) < 3 * v;
+    const bool joined = line.next > 0 || line.approach == 2;
     if (line.next >= last || (line.next + 3 >= last && dot(line.points[last] - here, path) < 0)) {
+        if (line.smokeTo > 0) smoke_ = false;
         say(text("the line is finished, never more than %.0f m off it", line.worst));
         levelOff();
         return cruise(s, ap, {0, 0}, dt);
     }
+    if (joined && line.smokeTo > 0) smoke_ = line.next >= line.smokeFrom && line.next < line.smokeTo;
     if (joined && line.next > 5) line.worst = std::max(line.worst, away(line.next));
 
     if (!joined) {
         // First to its beginning, and in its direction.
         const Vec3 along = normalized(line.points[std::min<std::size_t>(last, 5)] - line.points[0]);
-        const double range = away(0);
-        const Vec3 lead = line.points[0] - along * std::min(0.4 * range, 3 * turnRadius(v, 0.8)) - here;
+        const double range = away(0), radius = turnRadius(v, model_.aerobatic ? 0.8 : model_.bank);
+        const Vec3 level = normalized(flat(along), flat(path));
+        const double before = -dot(here - line.points[0], level), aside = norm(flat(here - line.points[0] + level * before));
+        const bool pointing = angleBetween(flat(path), level) < 0.5;
+        if (line.approach == 0 && before > 2 * v && aside < 0.25 * before && pointing) line.approach = 1;
+        const Vec3 gate = line.points[0] - level * (4 * radius) - here;
+        if (line.approach == 0 && norm(flat(gate)) < 1.2 * radius) line.approach = 1;
+        if (range < 3 * v && pointing && aside < 1.5 * v) line.approach = 2;
+        else if (line.approach == 1 && before < v) line.approach = 0; // missed it, once more
         phase_ = text("%.1f km to its beginning", range / 1000);
         altitude_ = line.origin.alt;
-        return cruise(s, ap, towards(s, course(lead), course(s.airVelocity), Side::shortest, model_.bank), dt);
+        const double bank = model_.aerobatic ? std::max(0.8, model_.bank) : model_.bank;
+        if (line.approach == 1) {
+            Sideways turn = followLine(s, line.origin, course(level));
+            turn.bank = bank;
+            return cruise(s, ap, turn, dt);
+        }
+        return cruise(s, ap, towards(s, course(gate), course(s.airVelocity), Side::shortest, bank), dt);
     }
 
     phase_ = text("%d %% flown, %.0f m off", int(100 * line.next / last), away(line.next));
@@ -384,6 +399,7 @@ Demand Pilot::flyLine(const State& s, Line& line, const Autopilot& ap, double dt
     Vec3 aim = line.points[ahead] - here;
     if (ahead == last) aim = aim + normalized(line.points[last] - line.points[last - 1]) * std::max(0.0, look - norm(aim));
     if (s.calibrated < 1.05 * model_.minSpeed && path.z < -0.3) {
+        if (line.smokeTo > 0) smoke_ = false;
         say("too slow for this line, leaving it");
         rescue();
         return cruise(s, ap, {0, 0}, dt);

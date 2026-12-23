@@ -237,6 +237,18 @@ void Pilot::beginScript(const State& s, Aerobatics& a) const
     a.lastPath = pathOf(s);
 }
 
+bool Pilot::canBeFollowed(Figure figure)
+{
+    switch (figure) {
+    case Figure::loop:
+    case Figure::barrelRoll:
+    case Figure::wingover:
+    case Figure::lazyEight:
+    case Figure::chandelle: return true;
+    default: return false;
+    }
+}
+
 void Pilot::rescue()
 {
     Aerobatics a;

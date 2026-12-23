@@ -136,8 +136,10 @@ void Aircraft::step(const std::vector<Traffic>& traffic)
 Traffic Aircraft::seenByOthers() const
 {
     const State& s = airframe_.state();
+    const Vec3 ahead = normalized(s.velocity, s.forward);
+    const Vec3 spin = cross(ahead, s.acceleration) * (1 / std::max(30.0, norm(s.velocity))) + ahead * (s.rates.x * std::cos(s.alpha) + s.rates.z * std::sin(s.alpha));
     return {name_, pilot_.leader(), pilot_.chasing(), pilot_.circling(), s.position, s.velocity, s.acceleration, pilot_.settled(), false,
-            pilot_.group(), pilot_.asks(), model_.turnRate(), pilot_.lowFuel()};
+            pilot_.group(), pilot_.asks(), model_.turnRate(), pilot_.lowFuel(), -s.down, spin, pilot_.figure(), pilot_.shift()};
 }
 
 Fleet::Fleet(const std::filesystem::path& models, std::string jsbsimRoot)

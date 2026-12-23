@@ -26,6 +26,10 @@ struct Traffic {
     std::string asks;        // who is asked to follow it, if anyone
     double turnRate = 0;     // rad/s it can keep up, 0 if nobody knows
     bool lowFuel = false;
+    Vec3 up{0, 0, -1};       // where its head points
+    Vec3 spin;               // rad/s, NED: how its flight path and its head turn
+    enum class Figure { none, together, alone } figure = Figure::none; // whether it flies one, and if a formation can follow
+    int shift = 0;           // which step of changing places in a formation it is at, 0 if none
 };
 
 struct Waypoint {
@@ -62,9 +66,11 @@ const char* toString(Tactic tactic);
 
 // What several do together.
 enum class TeamTactic {
-    wingman, bracket, dragAndBag, weave, split, sandwich, lufbery, shareRivals, regroup, patrol, escort, sweep, pincer, highLow, decoy
+    wingman, bracket, dragAndBag, weave, split, sandwich, lufbery, shareRivals, regroup, patrol, escort, sweep, pincer, highLow, decoy,
+    // Displays.
+    pitchOut, tacticalTurn, bombBurst, oppositionPass, crossoverBreak, heart, missingMan, skyWriting
 };
-inline constexpr int kTeamTactics = int(TeamTactic::decoy) + 1;
+inline constexpr int kTeamTactics = int(TeamTactic::skyWriting) + 1;
 const char* toString(TeamTactic tactic);
 
 // Everybody in the team gets the same order, and finds its own part in it from its place among the members.
@@ -75,6 +81,7 @@ struct TeamOrder {
     std::string charge;          // whom to escort
     std::optional<GeoPoint> point;
     double heading = 0;          // rad: where the others are expected, or where to go
+    std::string text;            // to write in the sky
     double size = 20000;         // m: how long a patrol's legs are, how far a sweep goes, how wide a Lufbery circle is
 };
 
@@ -126,6 +133,9 @@ public:
     // One particular way to fly against a rival, or to meet it.
     Reply useTactic(Tactic tactic, const std::string& rival);
     Reply flyTogether(TeamOrder order);
+    // Smoke for a display.
+    void setSmoke(bool on) { smoke_ = on; }
+    bool smoke() const { return smoke_; }
     // Stop what you are doing and fly straight and level.
     Reply levelOff();
 
@@ -144,6 +154,8 @@ public:
     std::string phase() const { return phase_; }
     std::string leader() const;
     std::string chasing() const;
+    Traffic::Figure figure() const;
+    int shift() const;
     std::string group() const;
     std::string asks() const;
     bool lowFuel() const { return lowFuel_; }
@@ -161,7 +173,12 @@ private:
     struct Cruise { double heading = 0; Side side = Side::shortest; };
     struct Route { std::vector<Waypoint> points; std::size_t next = 0; bool loop = false; std::optional<GeoPoint> from; };
     struct Orbit { GeoPoint centre; double radius = 0; bool clockwise = true; };
-    struct Formation { std::string leader; double right = 0, behind = 0, above = 0; bool close = false; bool lost = false; };
+    struct Formation { std::string leader; double right = 0, behind = 0, above = 0; bool close = false; bool lost = false;
+        // Changing places: up or down to a layer of its own, across, and back to the height that was asked for.
+        int shift = 0;
+        double shiftTime = 0, layer = 0;
+        Vec3 at, from; // right, behind and above
+    };
     struct HardTurn { double heading = 0; Side side = Side::right; double load = 1; };
     // One piece of a figure. Angles turn the flight path towards the head of the pilot, or away from it when negative.
     struct Piece {
@@ -258,6 +275,8 @@ private:
         GeoPoint origin;
         std::vector<Vec3> points; // close together, NED from the origin
         std::size_t next = 0;
+        int approach = 0;
+        std::size_t smokeFrom = 0, smokeTo = 0; // points between which to make smoke
         double worst = 0;         // m, farthest from the line so far
     };
     struct Test {
@@ -290,6 +309,9 @@ private:
     Demand onSpeed(const State& s, const Autopilot& ap, double airspeed, double shallowest, double steepest, Sideways turn, double dt);
     std::optional<Demand> flyFormation(const State& s, Formation& f, const std::vector<Traffic>& traffic, const std::string& ownId,
                                        const Autopilot& ap, double dt);
+    Vec3 changePlaces(Formation& f, const std::vector<Traffic>& traffic, const std::string& ownId, double dt) const;
+    // A push away from whoever in the own formation or team is about to come too near.
+    Vec3 apart(const State& s, const std::vector<Traffic>& traffic, const std::string& ownId) const;
     // Whether to circle over this one instead of flying with it.
     bool tooSlow(const State& s, const Traffic& t) const;
     bool staysOverhead(const State& s, const Traffic& t, double above, double dt);
@@ -297,6 +319,7 @@ private:
                       const Autopilot& ap, double dt);
     Demand flyHardTurn(const State& s, const HardTurn& turn, const Autopilot& ap, double dt);
     Demand flyAerobatics(const State& s, Aerobatics& a, const Autopilot& ap, double dt);
+    static bool canBeFollowed(Figure figure); // by a formation
     static bool isScripted(Figure figure);
     static bool endsAtEntry(Figure figure);
     static bool entersSlowly(Figure figure);
@@ -317,6 +340,8 @@ private:
     std::optional<Demand> flyTactic(const State& s, Duel& duel, const std::vector<Traffic>& traffic, const std::string& ownId,
                                     const Autopilot& ap, double dt); // nothing once it is over
     Demand flyTeam(const State& s, Team& team, const std::vector<Traffic>& traffic, const std::string& ownId, const Autopilot& ap, double dt);
+    Demand flyDisplay(const State& s, Team& team, const std::vector<const Traffic*>& members, int index, const std::vector<Traffic>& traffic,
+                      const std::string& ownId, const Autopilot& ap, double dt);
     void answer(const std::vector<Traffic>& traffic, const std::string& ownId);
     // The most load worth pulling: beyond it the speed goes and the turn gets slower instead of tighter.
     double usableLoad(const State& s, const Autopilot& ap) const;
@@ -349,6 +374,10 @@ private:
     bool pullingUp_ = false;
     bool lowFuel_ = false;
     double bubble_ = 220;       // m that a duel keeps between aircraft, for the next step only
+    bool smoke_ = false;
+    bool followed_ = false;     // somebody flies formation on this one
+    double width_ = 0;          // m to the farthest of them
+    Vec3 push_;                 // m/s^2, away from company that comes too near
     double rocking_ = 0;        // s left of rocking the wings
     std::string answered_;      // who asked to be followed last
     std::vector<std::string> news_;

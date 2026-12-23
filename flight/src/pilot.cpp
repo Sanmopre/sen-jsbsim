@@ -94,7 +94,18 @@ Reply Pilot::joinFormation(const std::string& leader, double right, double behin
     const double apart = std::sqrt(right * right + behind * behind + above * above);
     if (apart < 25) return {false, text("%.0f m is too close to fly", apart)};
     if (apart > 20000) return {false, "a place in formation has to be within 20 km of the leader"};
-    become(Formation{leader, right, behind, above});
+    if (auto* now = std::get_if<Formation>(&task_); now && now->leader == leader && now->close && !overhead_.on) {
+        // Already there: across to the new place without crossing the way of the others.
+        const Vec3 at = now->shift ? now->at : Vec3{now->right, now->behind, now->above};
+        now->right = right, now->behind = behind, now->above = above;
+        now->at = now->from = at;
+        now->shift = 1;
+        now->shiftTime = now->layer = 0;
+        return {true, "changing places"};
+    }
+    Formation f;
+    f.leader = leader, f.right = right, f.behind = behind, f.above = above;
+    become(f);
     return {true, "joining " + leader};
 }
 
@@ -185,6 +196,20 @@ std::string Pilot::leader() const
     return "";
 }
 
+int Pilot::shift() const
+{
+    if (const auto* f = std::get_if<Formation>(&task_)) return f->shift;
+    const auto* t = std::get_if<Team>(&task_);
+    return t ? t->place.shift : 0;
+}
+
+Traffic::Figure Pilot::figure() const
+{
+    const auto* a = std::get_if<Aerobatics>(&task_);
+    if (!a || a->stage == 0) return Traffic::Figure::none;
+    return !a->rescue && canBeFollowed(a->figure) ? Traffic::Figure::together : Traffic::Figure::alone;
+}
+
 std::string Pilot::chasing() const
 {
     if (const auto* d = std::get_if<Duel>(&task_)) return d->target;
@@ -239,6 +264,20 @@ Demand Pilot::fly(const State& s, const std::vector<Traffic>& traffic, const std
     }
     lookOut(s, traffic, ownId, dt);
     answer(traffic, ownId);
+    followed_ = false;
+    width_ = 0;
+    for (const Traffic& t : traffic) {
+        // Those who follow a follower count as well.
+        std::string first = t.leader;
+        for (int i = 0; i < 5 && !first.empty() && first != ownId; ++i) {
+            const auto it = std::find_if(traffic.begin(), traffic.end(), [&](const Traffic& o) { return o.id == first; });
+            first = it == traffic.end() ? "" : it->leader;
+        }
+        if (first != ownId || t.id == ownId) continue;
+        followed_ = true;
+        if (const double away = norm(offsetNed(s.position, t.position)); away < 1500) width_ = std::max(width_, away);
+    }
+    push_ = settled() ? apart(s, traffic, ownId) : Vec3{};
     if (rocking_ > 0) rocking_ -= dt;
 
     if (tooLow(s)) {
@@ -340,6 +379,9 @@ Demand Pilot::cruise(const State& s, const Autopilot& ap, Sideways turn, double 
     const double pull = clamp(0.9 * v * (wantedGamma - gamma), -gentle, gentle);
     climb_ = approach(climb_, pull, 1.5 * gentle * dt);
 
+    // The outer ones of a wide formation have to keep up in a turn, and the inner ones must not stall.
+    if (width_ > 0) turn.bank = std::min(turn.bank, std::max(0.07, std::atan(0.2 * v * v / (kGravity * width_))));
+
     // Bank: not more than asked, nor more than the wings can carry.
     const double carry = kGravity * std::cos(gamma) + climb_;
     const double load = std::max(1.02, 0.85 * std::min(ap.availableLoad(s), 0.9 * model_.maxLoad));
@@ -348,12 +390,14 @@ Demand Pilot::cruise(const State& s, const Autopilot& ap, Sideways turn, double 
     const double side = clamp(turn.acceleration, -most, most);
 
     Demand d;
-    d.lift = rightOf(path) * side + upOf(path) * carry;
+    d.lift = rightOf(path) * side + upOf(path) * carry + across(push_, path);
     d.maxRollRate = std::max(0.12, 0.45 * model_.rollRate);
     // Gently, except to let go of a hard pull that is left over from a figure.
     d.loadOnset = std::max({0.3, 2 * model_.comfortLoad, 2 * (std::abs(s.load - carry / kGravity) - 0.5)});
     d.airspeed = wantedSpeed;
-    d.afterburner = missing > 25 && model_.afterburner;
+    // With others behind, the speed changes slowly enough for them to keep their places.
+    if (followed_) d.airspeed = clamp(d.airspeed, v - 5, v + 8);
+    d.afterburner = missing > 25 && model_.afterburner && !followed_;
     return d;
 }
 
@@ -508,6 +552,60 @@ Demand Pilot::circleOver(const State& s, const Traffic& t, const std::vector<Tra
     return d;
 }
 
+Vec3 Pilot::apart(const State& s, const std::vector<Traffic>& traffic, const std::string& ownId) const
+{
+    constexpr double kNear = 24; // m, less than the closest place in a formation
+    const std::string flown = leader(), team = group();
+    const Vec3 path = pathOf(s);
+    Vec3 push;
+    for (const Traffic& t : traffic) {
+        if (t.id == ownId || t.leader == ownId || !t.settled) continue; // the leader of a formation is not the one to give way
+        const bool mate = t.id == flown || (!flown.empty() && !t.leader.empty()) || (!team.empty() && t.group == team);
+        if (!mate) continue;
+        const Vec3 gap = offsetNed(s.position, t.position), motion = t.velocity - s.velocity;
+        if (norm(gap) > 500) continue;
+        const double when = clamp(-dot(gap, motion) / std::max(1.0, dot(motion, motion)), 0, 4);
+        const Vec3 pass = across(gap + motion * when, path);
+        const double miss = norm(gap + motion * when);
+        if (miss > kNear) continue;
+        const Vec3 away = norm(pass) > 3 ? normalized(pass) * -1 : upOf(path) * (ownId < t.id ? -1.0 : 1.0);
+        push = push + away * (2 * (kNear - miss) / std::pow(std::max(0.8, when), 2));
+    }
+    const double most = model_.maxLoad > 4 ? 9 : 2.5;
+    return norm(push) > most ? push * (most / norm(push)) : push;
+}
+
+// Returns how fast the place moves relative to the leader: right, behind, above.
+Vec3 Pilot::changePlaces(Formation& f, const std::vector<Traffic>& traffic, const std::string& ownId, double dt) const
+{
+    if (!f.shift) return {};
+    f.shiftTime += dt;
+    // Everybody waits until nobody is at an earlier step.
+    int rank = 0;
+    bool wait = f.shiftTime < 0.5;
+    for (const Traffic& t : traffic) {
+        if (t.id == ownId || t.leader != f.leader) continue;
+        rank += t.id < ownId;
+        wait = wait || (t.shift > 0 && t.shift < f.shift);
+    }
+    if (f.shift == 1 && f.layer == 0) f.layer = (rank % 2 ? 1 : -1) * 35.0 * (rank / 2 + 1);
+    const Vec3 to = f.shift == 1 ? Vec3{f.from.x, f.from.y, f.from.z + f.layer}
+                  : f.shift == 2 ? Vec3{f.right, f.behind, f.from.z + f.layer} : Vec3{f.right, f.behind, f.above};
+    const Vec3 left = to - f.at;
+    const double far = norm(left), pace = std::min({f.shift == 2 ? 12.0 : 6.0, 1.5 * std::sqrt(far) + 0.3, 3 * f.shiftTime});
+    if (far < 0.5) {
+        f.at = to;
+        if (!wait) {
+            f.shift = (f.shift + 1) % 4;
+            f.shiftTime = 0;
+        }
+        return {};
+    }
+    const Vec3 velocity = left * (pace / far);
+    f.at = f.at + velocity * dt;
+    return velocity;
+}
+
 std::optional<Demand> Pilot::flyFormation(const State& s, Formation& f, const std::vector<Traffic>& traffic,
                                           const std::string& ownId, const Autopilot& ap, double dt)
 {
@@ -520,19 +618,34 @@ std::optional<Demand> Pilot::flyFormation(const State& s, Formation& f, const st
         become(Cruise{wrap2Pi(course(s.airVelocity)), Side::shortest});
         return {};
     }
-    if (staysOverhead(s, *leader, f.above, dt)) {
+    if (leader->figure == Traffic::Figure::none && staysOverhead(s, *leader, f.above, dt)) {
         f.close = false;
         return circleOver(s, *leader, traffic, ownId, ap, dt);
     }
 
+    // In a loop or a barrel roll the whole formation turns with the leader, not with the horizon.
+    const bool together = leader->figure == Traffic::Figure::together && f.close && model_.aerobatic;
+    if (leader->figure != Traffic::Figure::none && !together) {
+        if (f.lost == false) altitude_ = std::max(s.position.alt, s.position.alt - s.heightAboveGround + 2 * floor_);
+        f.lost = true;
+        f.close = false;
+        phase_ = "waiting until " + leader->id + " is finished";
+        speed_ = clamp(speed_, 1.2 * model_.minSpeed, model_.cruiseSpeed);
+        return cruise(s, ap, {0, 0}, dt);
+    }
+    f.lost = false;
+
     // The place, and how it moves: it turns with the leader.
-    const Vec3 ahead = normalized({leader->velocity.x, leader->velocity.y, 0});
-    const Vec3 right{-ahead.y, ahead.x, 0};
-    const Vec3 arm = right * f.right - ahead * f.behind + Vec3{0, 0, -f.above};
+    const Vec3 ahead = together ? normalized(leader->velocity) : normalized({leader->velocity.x, leader->velocity.y, 0});
+    const Vec3 right = together ? normalized(cross(ahead, leader->up), rightOf(ahead)) : Vec3{-ahead.y, ahead.x, 0};
+    const Vec3 above = cross(right, ahead);
+    const Vec3 change = changePlaces(f, traffic, ownId, dt);
+    const Vec3 at = f.shift ? f.at : Vec3{f.right, f.behind, f.above};
+    const Vec3 arm = right * at.x - ahead * at.y + above * at.z;
     const double leaderSpeed = std::max(30.0, norm({leader->velocity.x, leader->velocity.y, 0}));
     const double turning = dot(leader->acceleration, right) / leaderSpeed; // rad/s
-    const Vec3 spin{0, 0, turning};
-    const Vec3 slotVelocity = leader->velocity + cross(spin, arm);
+    const Vec3 spin = together ? leader->spin : Vec3{0, 0, turning};
+    const Vec3 slotVelocity = leader->velocity + cross(spin, arm) + right * change.x - ahead * change.y + above * change.z;
     const Vec3 slotAcceleration = leader->acceleration + cross(spin, cross(spin, arm));
     const Vec3 gap = offsetNed(s.position, leader->position) + arm;
     const double away = norm(gap);
@@ -570,7 +683,20 @@ std::optional<Demand> Pilot::flyFormation(const State& s, Formation& f, const st
         return d;
     }
 
-    phase_ = away < 30 ? "in position" : text("%.0f m from position", away);
+    if (together) {
+        // Not so stiff that the wings run out of strength, and with the head where the leader has it.
+        phase_ = away < 30 ? "in position, turning with " + leader->id : text("%.0f m from position", away);
+        const double stiff = 0.5;
+        Vec3 pull = gap * (stiff * stiff);
+        if (norm(pull) > 12) pull = pull * (12 / norm(pull));
+        Demand d = hold(s, push_ + slotAcceleration + pull + (slotVelocity - s.velocity) * (1.8 * stiff), leader->up, false);
+        d.airspeed = clamp(airspeed + 2 * dot(slotAcceleration, normalized(slotVelocity)), 0.6 * slowest, fastest);
+        d.afterburner = model_.afterburner && airspeed - s.airspeed > 4;
+        altitude_ = s.position.alt;
+        climb_ = 0;
+        return d;
+    }
+    phase_ = f.shift ? "changing places" : away < 30 ? "in position" : text("%.0f m from position", away);
     altitude_ = s.position.alt - gap.z;
     speed_ = clamp(leaderSpeed * s.calibrated / s.airspeed, model_.minSpeed, model_.maxSpeed);
     // Steer the position like a spring with a damper, on top of the leader's own acceleration.
@@ -579,7 +705,7 @@ std::optional<Demand> Pilot::flyFormation(const State& s, Formation& f, const st
     const double soft = agile ? 6.0 : 1.2;
     if (norm(pull) > soft) pull = pull * (soft / norm(pull));
     Vec3 wanted = slotAcceleration + pull + (slotVelocity - s.velocity) * (1.8 * stiff);
-    wanted = across(wanted, path);
+    wanted = across(wanted + push_, path);
     Vec3 lift = wanted - across({0, 0, kGravity}, path);
 
     // The same limits as in ordinary flight, with some more bank to follow the leader's turns.
@@ -646,7 +772,9 @@ Demand Pilot::flyAerobatics(const State& s, Aerobatics& a, const Autopilot& ap, 
             a.ahead = normalized({s.airVelocity.x, s.airVelocity.y, 0});
             a.across = rightOf(a.ahead);
             a.entrySpeed = v;
-            a.entryRate = (std::min(entryLoad(a.figure), 0.9 * ap.availableLoad(s)) - 1) * kGravity / v;
+            // With others behind, a rounder figure: they need strength in reserve to keep their places.
+            const bool gently = followed_ && canBeFollowed(a.figure);
+            a.entryRate = (std::min((gently ? 0.85 : 1.0) * entryLoad(a.figure), 0.9 * ap.availableLoad(s)) - 1) * kGravity / v;
             next(1);
             if (isScripted(a.figure)) beginScript(s, a);
         } else if (a.stageTime > 120) {
@@ -678,8 +806,9 @@ Demand Pilot::flyAerobatics(const State& s, Aerobatics& a, const Autopilot& ap, 
     d.loadOnset = 0.5 * model_.maxLoad;
     // Full power going up; coming down gravity does the work.
     const bool down = path.z > 0.1;
-    d.afterburner = model_.afterburner && !down;
+    d.afterburner = model_.afterburner && !down && !(followed_ && canBeFollowed(a.figure));
     d.airspeed = down ? a.entrySpeed : 2 * a.entrySpeed;
+    if (followed_ && !down && canBeFollowed(a.figure) && !model_.afterburner) d.throttle = 0.88 * model_.dryThrottle;
     const Vec3 weightless = -across({0, 0, kGravity}, path);
 
     // Pull in the vertical plane of the entry. `side` is the direction that is to the pilot's right with the lift up.
@@ -1085,13 +1214,23 @@ void Pilot::lookOut(const State& s, const std::vector<Traffic>& traffic, const s
         return;
     }
     const std::string flown = leader();
+    // Flights in a larger formation belong together as well.
+    const auto first = [&](std::string id) {
+        for (int i = 0; i < 6; ++i) {
+            const auto it = std::find_if(traffic.begin(), traffic.end(), [&](const Traffic& t) { return t.id == id; });
+            if (it == traffic.end() || it->leader.empty()) break;
+            id = it->leader;
+        }
+        return id;
+    };
+    const std::string head = first(ownId);
     const Traffic* danger = nullptr;
     double soonest = kAhead;
     for (const Traffic& t : traffic) {
         if (t.id == ownId || !t.settled || t.surface) continue;
         // Aircraft in the same formation look after each other by keeping their places.
         if (t.chasing == ownId || t.asks == ownId) continue; // it keeps clear, and dodging would only make that harder
-        if (!overhead_.on && (t.id == flown || t.leader == ownId || (!flown.empty() && t.leader == flown))) continue;
+        if (!overhead_.on && (t.id == flown || t.leader == ownId || (!flown.empty() && t.leader == flown) || first(t.id) == head)) continue;
         if (!t.group.empty() && t.group == group()) continue;
         const Vec3 gap = offsetNed(s.position, t.position);
         const Vec3 closing = t.velocity - s.velocity;
