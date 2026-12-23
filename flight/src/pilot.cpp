@@ -868,6 +868,8 @@ Demand Pilot::flyAerobatics(const State& s, Aerobatics& a, const Autopilot& ap, 
     d.afterburner = model_.afterburner && !down && !(followed_ && canBeFollowed(a.figure));
     d.airspeed = down ? a.entrySpeed : 2 * a.entrySpeed;
     if (followed_ && !down && canBeFollowed(a.figure) && !model_.afterburner) d.throttle = 0.88 * model_.dryThrottle;
+    // Some power on the way down as well: with the leader at idle, those behind have nothing left to close and run into it.
+    if (followed_ && down && canBeFollowed(a.figure)) d.throttle = 0.65 * model_.dryThrottle;
     const Vec3 weightless = -across({0, 0, kGravity}, path);
 
     // Pull in the vertical plane of the entry. `side` is the direction that is to the pilot's right with the lift up.

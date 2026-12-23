@@ -1168,6 +1168,11 @@ void figureTogether(const std::string& model, Figure f)
         return sky.heard(done);
     });
     check(sky.heard(done), "never finished");
+    // Afterwards the leader slows down in front of the others.
+    sky.fly(30, [&] {
+        apart.look(sky);
+        return false;
+    });
     apart.check(20);
     measure("farthest from the leader, m", farthest, 80, 300);
     if (f == Figure::loop || f == Figure::barrelRoll) measure("were on their back", inverted, 4, 4);
