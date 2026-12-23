@@ -75,7 +75,7 @@ void Autopilot::pitch(const State& s, const Demand& d, double load, double dt)
 {
     const double slope = model_.liftSlope * s.qbar / model_.tuneQbar; // g per rad
     const double upper = std::min(model_.maxLoad, s.load + slope * (model_.maxAlpha - s.alpha));
-    load = clamp(load, model_.minLoad, std::max(upper, 0.3));
+    load = clamp(load, d.leastLoad.value_or(model_.minLoad), std::max(upper, 0.3));
     loadCommand_ = approach(loadCommand_, load, d.loadOnset * dt);
     loadCommand_ = std::min(loadCommand_, std::max(upper, 0.3));
 
@@ -129,7 +129,7 @@ void Autopilot::throttle(const State& s, const Demand& d, double dt)
         controls_.throttle = approach(controls_.throttle, clamp(*d.throttle, 0, 1), 1.5 * dt);
         throttleIntegral_ = controls_.throttle;
         saturated_ = false;
-        controls_.speedbrake = 0;
+        controls_.speedbrake = d.brakes ? 1 : 0;
         return;
     }
     const double top = d.afterburner ? 1.0 : model_.dryThrottle;

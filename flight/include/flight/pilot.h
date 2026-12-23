@@ -40,6 +40,14 @@ enum class Figure {
 inline constexpr int kFigures = int(Figure::cobra) + 1;
 const char* toString(Figure figure);
 
+// What test pilots and research aircraft fly.
+enum class Exercise { zoomClimb, emergencyDescent, slowFlight, supersonicDash, weightless, lowPass, glide, highAlphaPass };
+inline constexpr int kExercises = int(Exercise::highAlphaPass) + 1;
+const char* toString(Exercise exercise);
+
+// Ways to search an area.
+enum class Search { ladder, expandingSquare, sector };
+
 // The answer to a command. A refused command changes nothing.
 struct Reply {
     bool accepted = true;
@@ -57,6 +65,20 @@ public:
     Reply setSpeed(double calibrated);
     Reply flyRoute(std::vector<Waypoint> route, bool loop);
     Reply orbit(const GeoPoint& centre, double radius, bool clockwise);
+    // Circle on a racetrack: a leg of `leg` metres towards `fix` on the course `inbound`, a half turn, and back.
+    Reply holdOver(const GeoPoint& fix, double inbound, double leg, bool turnRight);
+    // Climb at full power and the speed at which this model climbs fastest, then go on at cruise speed.
+    Reply climbBest(double altitude);
+    // Be over a point in `seconds` from now, not earlier and not later.
+    Reply arriveAt(const GeoPoint& point, double seconds);
+    // Look over an area `size` metres across, on lines that are `spacing` metres apart. The first one runs along `heading`.
+    Reply search(Search pattern, const GeoPoint& centre, double heading, double size, double spacing);
+    // Follow a line in space as well as this model can.
+    Reply flyLine(std::vector<GeoPoint> points);
+    Reply flyExercise(Exercise exercise);
+    // A person moves the stick: roll and pull -1..1, rudder -1..1, throttle 0..1. The pilot takes over when the ground
+    // comes too near, or when nothing has been heard for a second.
+    Reply takeStick(double roll, double pull, double rudder, double throttle);
     // Hold a place relative to another aircraft: metres to its right, behind and above it. What is too slow for that, such as a
     // ship, gets circled over instead; the same goes for chase().
     Reply joinFormation(const std::string& leader, double right, double behind, double above);
@@ -132,6 +154,7 @@ private:
         double entryAltitude = 0;
         double lastRoll = 0;
         Vec3 lastPath;
+        bool rescue = false;      // no figure, just getting back to normal flight
         std::vector<Figure> next; // to fly after this one
         // Where a figure made of pieces is: the piece, and the direction and the head of the pilot where the piece began.
         std::vector<Piece> pieces;
@@ -160,7 +183,35 @@ private:
         int rank = 0;          // how many others circle below this one
         double targetAltitude = 0;
     };
-    using Task = std::variant<Cruise, Route, Orbit, Formation, HardTurn, Aerobatics, Duel>;
+    struct Holding {
+        enum class Stage { toFix, entry, turnOut, outbound, turnIn, inbound };
+        GeoPoint fix;
+        double inbound = 0, leg = 0;
+        bool right = true;
+        Stage stage = Stage::toFix;
+        double entryCourse = 0; // of the first leg away, which depends on where the aircraft comes from
+        bool parallel = false;  // that leg is on the wrong side, so the turn back goes the other way
+        int laps = 0;
+    };
+    struct Climb { double heading = 0, altitude = 0; double slow = 0; };
+    struct Appointment { GeoPoint point; double left = 0; double turned = 0, lastTrack = 0; };
+    struct Line {
+        GeoPoint origin;
+        std::vector<Vec3> points; // close together, NED from the origin
+        std::size_t next = 0;
+        double worst = 0;         // m, farthest from the line so far
+    };
+    struct Test {
+        Exercise kind = Exercise::glide;
+        int stage = 0;
+        double stageTime = 0, heading = 0, altitude = 0, speed = 0, fuel = 0;
+        double best = 0;  // the figure to report at the end
+        double lever = 0; // where the throttle is held
+        int count = 0;
+        std::optional<GeoPoint> from;
+    };
+    struct Hand { double roll = 0, pull = 0, rudder = 0, throttle = 0.5; double silence = 0; };
+    using Task = std::variant<Cruise, Route, Orbit, Formation, HardTurn, Aerobatics, Duel, Holding, Climb, Appointment, Line, Test, Hand>;
 
     struct Sideways { double acceleration = 0; double bank = 0; }; // m/s^2 to the right, and the most bank to use
 
@@ -168,6 +219,16 @@ private:
     Sideways towards(const State& s, double course, double current, Side side, double bank) const;
     Sideways flyRoute(const State& s, Route& route);
     Sideways flyOrbit(const State& s, const Orbit& orbit) const;
+    // Follow the line through `on` along `along`, joining it gently.
+    Sideways followLine(const State& s, const GeoPoint& on, double along) const;
+    Sideways flyHolding(const State& s, Holding& h);
+    Demand flyClimb(const State& s, Climb& c, const Autopilot& ap, double dt);
+    Sideways flyAppointment(const State& s, Appointment& a, double dt);
+    Demand flyLine(const State& s, Line& line, const Autopilot& ap, double dt);
+    Demand flyTest(const State& s, Test& t, const Autopilot& ap, double dt);
+    Demand flyByHand(const State& s, const Hand& h) const;
+    // Hold a true airspeed with the nose, whatever the engine does, between these climb angles.
+    Demand onSpeed(const State& s, const Autopilot& ap, double airspeed, double shallowest, double steepest, Sideways turn, double dt);
     std::optional<Demand> flyFormation(const State& s, Formation& f, const std::vector<Traffic>& traffic, const std::string& ownId,
                                        const Autopilot& ap, double dt);
     // Whether to circle over this one instead of flying with it.
@@ -183,6 +244,8 @@ private:
     double entrySpeed(Figure figure) const;
     double entryLoad(Figure figure) const;
     std::vector<Piece> script(Figure figure, double sign) const;
+    // From whatever this is back to straight and level.
+    void rescue();
     void beginScript(const State& s, Aerobatics& a) const;
     std::optional<Demand> flyScript(const State& s, Aerobatics& a, const Autopilot& ap, double dt); // nothing once it is over
     // Follow the acceleration `wanted` across the path, with the head of the pilot towards `up`: also inverted or on the side.

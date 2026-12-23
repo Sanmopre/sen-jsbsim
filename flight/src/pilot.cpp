@@ -157,6 +157,7 @@ std::string Pilot::task() const
         std::string operator()(const HardTurn& t) const { return text("hard turn to %03d at %.1f g", degrees(t.heading), t.load); }
         std::string operator()(const Aerobatics& a) const
         {
+            if (a.rescue) return "recovering";
             return a.next.empty() ? toString(a.figure) : text("%s, then %d more", toString(a.figure), int(a.next.size()));
         }
         std::string operator()(const Duel& d) const
@@ -164,6 +165,12 @@ std::string Pilot::task() const
             if (!d.attack) return "evading";
             return d.defend ? "mock fight" : "chasing " + d.rivals.front();
         }
+        std::string operator()(const Holding& h) const { return text("holding pattern, %.0f km legs", h.leg / 1000); }
+        std::string operator()(const Climb& c) const { return text("best climb to %.0f ft", feet(c.altitude)); }
+        std::string operator()(const Appointment& a) const { return text("due over a point in %d s", int(std::lround(std::max(0.0, a.left)))); }
+        std::string operator()(const Line&) const { return "following a drawn line"; }
+        std::string operator()(const Test& t) const { return toString(t.kind); }
+        std::string operator()(const Hand&) const { return "flown by hand"; }
     };
     return std::visit(Names{}, task_);
 }
@@ -231,7 +238,7 @@ Demand Pilot::fly(const State& s, const std::vector<Traffic>& traffic, const std
         if (!pullingUp_) {
             say("pulling up, too low");
             altitude_ = std::max(altitude_, s.position.alt - s.heightAboveGround + 2.5 * floor_);
-            if (std::holds_alternative<Aerobatics>(task_)) become(Cruise{wrap2Pi(course(s.airVelocity)), Side::shortest});
+            if (std::holds_alternative<Aerobatics>(task_) || std::holds_alternative<Test>(task_) || std::holds_alternative<Line>(task_)) become(Cruise{wrap2Pi(course(s.airVelocity)), Side::shortest});
         }
         pullingUp_ = true;
     } else if (pullingUp_ && s.velocity.z < -2) {
@@ -253,6 +260,20 @@ Demand Pilot::fly(const State& s, const std::vector<Traffic>& traffic, const std
         return cruise(s, ap, turn, dt);
     }
     if (const auto* o = std::get_if<Orbit>(&task_)) return cruise(s, ap, flyOrbit(s, *o), dt);
+    if (auto* h = std::get_if<Holding>(&task_)) return cruise(s, ap, flyHolding(s, *h), dt);
+    if (auto* a = std::get_if<Appointment>(&task_)) return cruise(s, ap, flyAppointment(s, *a, dt), dt);
+    if (auto* climb = std::get_if<Climb>(&task_)) {
+        return flyClimb(s, *climb, ap, dt);
+    }
+    if (auto* l = std::get_if<Line>(&task_)) return flyLine(s, *l, ap, dt);
+    if (auto* t = std::get_if<Test>(&task_)) return flyTest(s, *t, ap, dt);
+    if (auto* h = std::get_if<Hand>(&task_)) {
+        h->silence += dt;
+        if (h->silence < 1) return flyByHand(s, *h);
+        say("nobody at the stick, I have it");
+        levelOff();
+        return cruise(s, ap, {0, 0}, dt);
+    }
 
     auto* c = std::get_if<Cruise>(&task_);
     const double heading = course(s.airVelocity);
@@ -580,7 +601,7 @@ Demand Pilot::flyAerobatics(const State& s, Aerobatics& a, const Autopilot& ap, 
         a.lastRoll = s.roll;
     };
     const auto finish = [&](double heading) {
-        say(text("%s finished", toString(a.figure)));
+        say(a.rescue ? "flying normally again" : text("%s finished", toString(a.figure)));
         const double altitude = s.position.alt;
         const bool back = endsAtEntry(a.figure);
         altitude_ = clamp(back ? a.entryAltitude : altitude, altitude - s.heightAboveGround + 2 * floor_, model_.ceiling);
@@ -1025,6 +1046,7 @@ void Pilot::lookOut(const State& s, const std::vector<Traffic>& traffic, const s
 {
     constexpr double kAhead = 40, kAside = 600, kAbove = 150; // s, m, m
     const bool busy = std::holds_alternative<Aerobatics>(task_) || std::holds_alternative<HardTurn>(task_) ||
+                      std::holds_alternative<Line>(task_) || std::holds_alternative<Test>(task_) || std::holds_alternative<Hand>(task_) ||
                       (std::holds_alternative<Duel>(task_) && !overhead_.on);
     // A formation is put in the air one by one: give each a moment to take its place before it counts as traffic.
     if (!settled()) {

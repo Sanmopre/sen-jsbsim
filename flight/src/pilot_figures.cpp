@@ -237,6 +237,20 @@ void Pilot::beginScript(const State& s, Aerobatics& a) const
     a.lastPath = pathOf(s);
 }
 
+void Pilot::rescue()
+{
+    Aerobatics a;
+    a.rescue = true;
+    a.figure = Figure::spin; // which is what this ends like
+    a.stage = 1;
+    a.entrySpeed = model_.cruiseSpeed, a.entryRate = 0.1;
+    a.entryAltitude = last_.position.alt;
+    Piece p;
+    p.kind = Piece::Kind::recover;
+    a.pieces = {p};
+    become(a);
+}
+
 Demand Pilot::hold(const State& s, const Vec3& wanted, const Vec3& up, bool strictly) const
 {
     const Vec3 path = pathOf(s);

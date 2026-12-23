@@ -20,6 +20,7 @@ struct Demand {
     bool rollByRate = false;
     double rollRate = 0; // rad/s
     double load = 1;     // g
+    std::optional<double> leastLoad; // g, instead of the limit of the model
 
     double maxRollRate = 1; // rad/s
     double loadOnset = 1;   // g/s, how fast the load may change
@@ -31,6 +32,7 @@ struct Demand {
     // The stick and pedals moved directly, for what lies past the stall: aileron, elevator and rudder of these count.
     std::optional<Controls> hands;
     std::optional<double> throttle; // the lever moved directly, 0..1
+    bool brakes = false;            // speed brakes out, if the lever is moved directly
     double flaps = 0;               // 0..1
     bool gearDown = false;
 };
