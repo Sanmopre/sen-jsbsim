@@ -38,7 +38,7 @@ export async function play(fleet, say, pause) {
     // The leader brings the formation over the stage.
     const toStage = async (metres = 3500, altitudeFt = HEIGHT) => {
         await order(LEADER, 'flyRoute', [{ latitudeDeg: STAGE.lat, longitudeDeg: STAGE.lon, altitudeFt, speedKt: 0 }], false);
-        await wait(() => distanceBetween(where(LEADER), STAGE) < metres, 150);
+        await wait(() => distanceBetween(where(LEADER), STAGE) < metres, 250);
     };
     const figure = async name => {
         await order(LEADER, 'flyFigure', name, 'right');
@@ -85,11 +85,11 @@ export async function play(fleet, say, pause) {
     };
     await each(SOLOISTS, name => order(name, 'setSmoke', 'white'));
     say('They fly straight at each other, and pass over the stage');
-    await act('oppositionPass', 240);
+    await act('oppositionPass', 400);
     say('And now they draw a heart, one half each');
     await each(SOLOISTS, name => order(name, 'setSmoke', 'red'));
     await each(SOLOISTS, name => order(name, 'setAltitude', HEIGHT));
-    await act('heart', 240);
+    await act('heart', 400);
 
     await each(SOLOISTS, name => order(name, 'setSmoke', 'off'));
     await each(SOLOISTS, name => order(name, 'orbit', STAGE.lat - 0.25, STAGE.lon, 9, true));
@@ -103,7 +103,7 @@ export async function play(fleet, say, pause) {
     await together('bombBurst', five);
     await wait(() => five.some(name => /burst/.test(fleet.aircraft.get(name)?.mission?.phase)), 60);
     await each(five, name => order(name, 'dropFlares', 12));
-    await wait(() => five.every(name => /^heading/.test(task(name))), 90);
+    await wait(() => five.every(name => /^heading/.test(task(name))), 150);
     await each(five, name => order(name, 'setSmoke', 'off'));
     await order(LEADER, 'orbit', STAGE.lat, STAGE.lon, 9, true);
     await each(OTHERS, (name, i) => order(name, 'joinFormation', LEADER, ...FORMATIONS.Vic(i, SPACE)));
