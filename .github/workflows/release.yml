@@ -1,0 +1,74 @@
+# Builds the release for Windows and Linux and tests it unpacked. A tag such as 0.0.1 publishes it.
+name: Release
+on:
+  push:
+    tags: ["*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2022, platform: windows-x64 }
+          - { os: ubuntu-22.04, platform: linux-x64 } # the oldest system that sen runs on
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: The tag is the version
+        if: github.ref_type == 'tag'
+        run: grep -F "VERSION $GITHUB_REF_NAME " CMakeLists.txt
+      - run: tools/get-sen.sh
+      - name: Build
+        run: |
+          sen=$(ls -d .sen/sen-*)
+          if [ "$RUNNER_OS" = Linux ]; then export CC=gcc-12 CXX=g++-12; fi # the compiler of the sen release
+          cmake -S . -B build -Dsen_DIR="$(cd "$sen" && (pwd -W 2>/dev/null || pwd))/cmake/sen"
+          cmake --build build --config Release --parallel
+      - run: npm ci --omit=dev --prefix commander
+      - run: cpack --config build/CPackConfig.cmake -C Release
+      - name: Unpack
+        run: |
+          mkdir dist
+          mv build/fleet-*-${{ matrix.platform }}.* dist/
+          mkdir "$RUNNER_TEMP/app"
+          if [ "$RUNNER_OS" = Windows ]; then "$SYSTEMROOT/System32/tar.exe" -xf dist/*.zip -C "$RUNNER_TEMP/app"; else tar xzf dist/*.tar.gz -C "$RUNNER_TEMP/app"; fi
+          app=$(ls -d "$RUNNER_TEMP"/app/fleet-*)
+          echo "APP=$(cd "$app" && (pwd -W 2>/dev/null || pwd))" >> "$GITHUB_ENV"
+      - name: Nothing is missing
+        run: node release/check.js "$APP"
+      - uses: actions/upload-artifact@v4
+        with: { name: "fleet-${{ matrix.platform }}", path: dist/* }
+      - name: Test the unpacked release
+        run: |
+          npm ci --prefix tests
+          npx --prefix tests playwright install --with-deps chromium
+          node --test --test-concurrency=1 tests/e2e/play.test.js tests/e2e/fleet.test.js tests/e2e/commander.test.js tests/e2e/web.test.js tests/e2e/huelva.test.js
+        env: { SHOTS: "${{ runner.temp }}" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "page-${{ matrix.platform }}", path: "${{ runner.temp }}/*.png" }
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: fleet-*, path: dist, merge-multiple: true }
+      - run: |
+          (cd dist && sha256sum fleet-* > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dist/* --title "Fleet $GITHUB_REF_NAME" --notes-file release/notes.md --verify-tag
+        env: { GH_TOKEN: "${{ github.token }}" }

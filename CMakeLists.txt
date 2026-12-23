@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(sen-jsbsim VERSION 0.1.0 LANGUAGES C CXX)
+project(sen-jsbsim VERSION 0.0.1 LANGUAGES C CXX)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
@@ -28,6 +28,7 @@ if(BUILD_FLEET)
   find_package(sen REQUIRED CONFIG) # -Dsen_DIR=<sen release>/cmake/sen
   add_subdirectory(fom)
   add_subdirectory(fleet)
+  add_subdirectory(release)
 endif()
 
 enable_testing()

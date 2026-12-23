@@ -3,5 +3,6 @@ CMakeUserPresets.json
 compile_commands.json
 build.sh
 setup.sh
+/dist/
 node_modules/
 .sen/
