@@ -114,6 +114,8 @@ class FleetManager
   var recordedBuses : NameList [static];
   // Where recordings go.
   var recordingFolder : string [static];
+  // Where sen's web server listens. It has to see the fleet leave before a recording plays.
+  var controlBus    : string [static];
   // The aircraft to begin with.
   var scenario      : StartList [static];
 

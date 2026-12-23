@@ -110,7 +110,7 @@ test('what was recorded happens again, and then the fleet goes on from where it 
     const { length } = fleet.recorder;
     assert.ok(Math.abs(length - took) < 1, `${length} s instead of ${took} s`);
     await fleet.until(() => fleet.flares.size === 4 && fleet.shots.size > 0, 5);
-    assert.equal(fleet.others.length, 0, 'the twins on the entity bus are not strangers');
+    await fleet.until(() => !fleet.others.length, 5); // the twins on the entity bus are not strangers
     assert.ok(await page.getByRole('button', { name: 'Weather' }).isDisabled());
     assert.equal((await fleet.spawn({ name: 'late', model: 'f16', latitudeDeg: 47, longitudeDeg: 11 })).accepted, false);
     await assert.rejects(fleet.order('viper1', 'levelOff'), 'nobody is there to take orders');
@@ -213,12 +213,15 @@ test('a recording that another program made with the recorder of sen', { skip: w
     await playFromPage(join(folder, 'theirs'));
     await fleet.until(() => fleet.others.length === 6, 5);
     assert.equal(fleet.aircraft.size, 0);
-    const rafale = fleet.contacts.get('rafale'), from = placeOf(rafale.instruments);
+    const rafale = fleet.contacts.get('rafale');
+    await fleet.until(() => rafale.samples.length, 5);
+    const from = rafale.samples.at(-1);
     assert.deepEqual([rafale.kind, rafale.team, rafale.marking], ['aircraft', 'red', 'RAFALE01']);
     await page.waitForFunction(() => document.querySelectorAll('#others button').length === 6);
     await sleep(1.5);
     await shot('playing_others');
-    const speed = distanceBetween(from, placeOf(fleet.contacts.get('rafale').instruments)) / 1.5;
+    const to = fleet.contacts.get('rafale').samples.at(-1);
+    const speed = distanceBetween(placeOf(from), placeOf(to)) / ((to.time - from.time) / 1000);
     assert.ok(speed > 100 && speed < 350, `${speed} m/s`);
     await fleet.until(() => isIdle() && fleet.aircraft.size === 4 && !fleet.others.length, 10);
 });

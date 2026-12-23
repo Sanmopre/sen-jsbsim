@@ -53,7 +53,7 @@ public:
         contacts_.emplace(api, getPlatformBus(), getContactBus());
 
         const auto recordingBus = api.getSource(getRecordingBus());
-        recordings_ = std::make_shared<Recordings>("recordingManager", api, recordingBus, getRecordedBuses(), getRecordingFolder(),
+        recordings_ = std::make_shared<Recordings>("recordingManager", api, recordingBus, getRecordedBuses(), getRecordingFolder(), getControlBus(),
                                                    [this](bool show) { showFleet(show); });
         recordingBus->add(recordings_);
 
