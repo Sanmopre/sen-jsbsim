@@ -175,7 +175,7 @@ test('an explosion that was asked for is on the entity bus', async () => {
     assert.ok(Math.abs(at.lat - 37.26) < 1e-6 && Math.abs(at.lon + 6.95) < 1e-6 && Math.abs(at.alt - 304.8) < 0.01, JSON.stringify(at));
     assert.equal(result, 'heHitLarge');
     assert.equal(munition.entityKind, 2);
-    assert.equal(event.issuingObjectIdentifier, 'detonations');
+    assert.equal(event.issuingObjectIdentifier, 'detonationManager');
     assert.equal(fleet.aircraft.size, before);
 });
 

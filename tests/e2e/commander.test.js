@@ -1,4 +1,4 @@
-// The whole way of an order: the command post on sen, the commander program with the real client library, and back.
+// The whole way of an order: commandManager on sen, the commander program with the real client library, and back.
 // Only the Claude API itself is played by a stand-in, a local web server.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';

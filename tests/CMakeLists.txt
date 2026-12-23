@@ -18,7 +18,7 @@ if(NODE)
   if(BUILD_FLEET AND UNIX)
     add_subdirectory(guests)
     get_filename_component(sen_root "${sen_DIR}/../.." ABSOLUTE)
-    foreach(kind fleet contacts commander web huelva)
+    foreach(kind fleet contacts buses commander web huelva)
       add_test(NAME e2e/${kind} COMMAND ${NODE} --test e2e/${kind}.test.js WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
       set_tests_properties(e2e/${kind} PROPERTIES TIMEOUT 400 ENVIRONMENT
         "SEN=${sen_root}/bin/sen;LD_LIBRARY_PATH=${sen_root}/lib:${CMAKE_BINARY_DIR}/lib")

@@ -36,7 +36,7 @@ keep flying their last task. The web page and the LLM use the same commands.
                               │
                         sen objects
               ┌───────────────┼───────────────┐
-        fleet manager    aircraft 1..n     command post   
+        fleetManager     aircraft 1..n     commandManager 
                               │
                       autopilot + JSBSim ──► rpr.Aircraft on ig.result ──► Iris
 ```
@@ -74,6 +74,8 @@ keep flying their last task. The web page and the LLM use the same commands.
 - **Contacts are only seen, never touched.** The pilots get them as traffic, extrapolated to each of their steps, so every
   manoeuvre works with them unchanged. Who is too slow to fly with gets circled over, or low passes in a mock fight. The page
   and the commander read them as `fleet.Contact`, so that the dead reckoning is in one place.
+- **The buses are settings.** Each is a property in `config/fleet.yaml`, read by sen itself. Page, commander and tests find them
+  through `buses.json` and the fleet manager, so a name is not written down in the code of any of them.
 - **The page works without internet.** Relief comes from open elevation tiles if there is a connection.
 - **Pilots differ a little.** In a mock fight some pull harder than others, always the same for the same name, and nobody can
   pull hard for long. Otherwise equal aircraft would circle for ever.

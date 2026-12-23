@@ -1,4 +1,4 @@
-// Connects the commander to a running fleet:  node main.js [--sen ws://127.0.0.1:8080] [--model id] [--effort low|medium|high]
+// Connects the commander to a running fleet:  node main.js [--sen ws://127.0.0.1:8080] [--page http://127.0.0.1:8080/fleet/] [--model id] [--effort low|medium|high]
 import { parseArgs } from 'node:util';
 import Anthropic from '@anthropic-ai/sdk';
 import { Fleet } from '../web/js/fleet.js';
@@ -7,6 +7,7 @@ import { Commander } from './commander.js';
 const { values: options } = parseArgs({
     options: {
         sen: { type: 'string', default: 'ws://127.0.0.1:8080' },
+        page: { type: 'string' }, // only needed if the page is not at /fleet/
         model: { type: 'string', default: 'claude-opus-5-6' },
         effort: { type: 'string', default: 'medium' },
     },
@@ -14,7 +15,7 @@ const { values: options } = parseArgs({
 
 const client = new Anthropic();
 for (;;) {
-    const fleet = new Fleet(options.sen, { rateHz: 2 });
+    const fleet = new Fleet(options.sen, { rateHz: 2, page: options.page });
     try {
         await fleet.connect();
     } catch (error) {

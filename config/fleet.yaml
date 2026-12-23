@@ -19,13 +19,18 @@ build:
     group: 3
     objects:
       - class: fleet.FleetManagerImpl
-        name: manager
-        bus: fleet.control
+        name: fleetManager
+        bus: fleet.control # Where fleetManager itself is. The page has to know it too: fleetBus below.
         modelFolder: models
         jsbsimFolder: submodules/jsbsim
-        aircraftBus: fleet.aircraft
-        entityBus: ig.result # Whatever else is a platform on this bus can be followed and chased too.
-        contactBus: local.contacts
+        # What the fleet publishes, and where. A bus is written <session>.<bus>. More in docs/bus.md.
+        aircraftBus: fleet.aircraft # the aircraft with their instruments and commands
+        entityBus: ig.result # the aircraft as rpr.Aircraft
+        effectBus: ig.result # flares, missiles and bullets
+        detonationBus: ig.result # detonationManager, which tells about explosions
+        contactBus: local.contacts # the platforms of other programs, as the fleet sees them
+        # What it receives: every platform of another program on this bus can be followed and chased.
+        platformBus: ig.result
         # Over the Alps near Innsbruck. More can be added from the web page.
         scenario:
           - {name: viper1, model: f16, latitudeDeg: 47.10, longitudeDeg: 11.20, altitudeFt: 20000, headingDeg: 90, speedKt: 0, team: blue}
@@ -40,11 +45,13 @@ build:
     group: 4
     objects:
       - class: fleet.CommandPostImpl
-        name: commandPost
-        bus: fleet.control
+        name: commandManager
+        bus: fleet.control # The page has to know it too: commandBus below.
       - class: fleet.WebFolderImpl
-        name: page
+        name: pageManager
         bus: local.fleet_page
         folder: web
         path: /fleet
-        controlBus: local.jsonrpc_control
+        controlBus: local.jsonrpc_control # controlBusName of jsonrpc, if that is set above
+        fleetBus: fleet.control # the bus of fleetManager
+        commandBus: fleet.control # the bus of commandManager

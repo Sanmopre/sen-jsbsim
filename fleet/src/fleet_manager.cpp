@@ -25,7 +25,7 @@ constexpr double kInstrumentPeriod = 0.05; // s
 
 } // namespace
 
-// Runs all aircraft in step with the clock of sen and puts them on the two buses.
+// Runs all aircraft in step with the clock of sen and puts them on their buses.
 class FleetManagerImpl final : public FleetManagerBase {
     SEN_NOCOPY_NOMOVE(FleetManagerImpl)
 
@@ -36,13 +36,18 @@ public:
     void registered(sen::kernel::RegistrationApi& api) override
     {
         log_ = api.getOrCreateLogger("fleet");
+        // These are twins with the same name, and names are unique on a bus.
+        if (getAircraftBus() == getEntityBus()) throw std::runtime_error("aircraftBus and entityBus have to be different buses");
+        if (getContactBus() == getPlatformBus()) throw std::runtime_error("contactBus and platformBus have to be different buses");
         fleet_.emplace(getModelFolder(), getJsbsimFolder());
         aircraftBus_ = api.getSource(getAircraftBus());
         entityBus_ = api.getSource(getEntityBus());
-        detonations_ = std::make_shared<Detonations>("detonations");
-        entityBus_->add(detonations_);
+        effectBus_ = api.getSource(getEffectBus());
+        detonationBus_ = api.getSource(getDetonationBus());
+        detonations_ = std::make_shared<Detonations>("detonationManager");
+        detonationBus_->add(detonations_);
 
-        contacts_.emplace(api, getEntityBus(), getContactBus());
+        contacts_.emplace(api, getPlatformBus(), getContactBus());
 
         ModelList models;
         for (const flight::Model& m : fleet_->models()) models.push_back(describe(m));
@@ -167,7 +172,7 @@ private:
     template <typename T>
     using Shown = std::map<std::uint32_t, std::shared_ptr<T>>;
 
-    // Puts exactly these flares, or shots, on the entity bus. `make` makes the entity of a new one.
+    // Puts exactly these flares, or shots, on the effect bus. `make` makes the entity of a new one.
     template <typename T, typename State, typename Make>
     void showAll(Shown<T>& shown, const std::vector<State>& states, sen::TimeStamp time, const Make& make)
     {
@@ -177,18 +182,18 @@ private:
             const bool fresh = it == shown.end();
             const std::shared_ptr<T> entity = fresh ? make(state) : it->second;
             entity->show(state, time);
-            if (fresh) entityBus_->add(entity);
+            if (fresh) effectBus_->add(entity);
             else shown.erase(it);
             now[state.id] = entity;
         }
-        for (const auto& [id, gone] : shown) entityBus_->remove(gone);
+        for (const auto& [id, gone] : shown) effectBus_->remove(gone);
         shown = std::move(now);
     }
 
     std::shared_ptr<spdlog::logger> log_;
     std::optional<flight::Fleet> fleet_;
     std::optional<Contacts> contacts_;
-    std::shared_ptr<sen::ObjectSource> aircraftBus_, entityBus_;
+    std::shared_ptr<sen::ObjectSource> aircraftBus_, entityBus_, effectBus_, detonationBus_;
     std::shared_ptr<Detonations> detonations_;
     Flying aircraft_;
     Shown<FlareEntity> flares_;

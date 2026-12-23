@@ -26,6 +26,21 @@ const char* contentType(const std::filesystem::path& file)
     return it == types.end() ? "application/octet-stream" : it->second;
 }
 
+// Tells the page where to look, and whoever else reads it: the commander, the tools and the tests.
+std::string busFile(const std::string& fleetBus, const std::string& commandBus)
+{
+    return R"({"fleetBus": ")" + fleetBus + R"(", "commandBus": ")" + commandBus + "\"}\n";
+}
+
+sen::VarMap toFile(const std::string& path, const std::string& type, sen::VarList contents)
+{
+    sen::VarMap file;
+    file["path"] = path;
+    file["contentType"] = type;
+    file["contents"] = std::move(contents);
+    return file;
+}
+
 } // namespace
 
 // The interface of sen's web server is not among the files that sen installs, so it is called by name.
@@ -61,12 +76,12 @@ private:
             std::ifstream in(entry.path(), std::ios::binary);
             sen::VarList bytes;
             for (std::istreambuf_iterator<char> it(in), end; it != end; ++it) bytes.emplace_back(static_cast<u8>(*it));
-            sen::VarMap file;
-            file["path"] = entry.path().lexically_relative(folder).generic_string();
-            file["contentType"] = std::string(contentType(entry.path()));
-            file["contents"] = std::move(bytes);
-            files.emplace_back(std::move(file));
+            files.emplace_back(toFile(entry.path().lexically_relative(folder).generic_string(), contentType(entry.path()), std::move(bytes)));
         }
+        sen::VarList buses;
+        for (const char c : busFile(getFleetBus(), getCommandBus())) buses.emplace_back(static_cast<u8>(c));
+        files.emplace_back(toFile("buses.json", "application/json", std::move(buses)));
+
         sen::VarMap bundle;
         bundle["urlPrefix"] = getPath();
         bundle["indexFileName"] = std::string("index.html");
