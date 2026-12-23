@@ -25,7 +25,7 @@ class Recordings final : public RecordingManagerBase {
 public:
     // `showFleet` takes the live fleet off its buses, or puts it back.
     Recordings(const std::string& name, sen::kernel::KernelApi& api, std::shared_ptr<sen::ObjectSource> bus, const NameList& recordedBuses,
-               std::string folder, std::function<void(bool)> showFleet);
+               std::string folder, const std::string& controlBus, std::function<void(bool)> showFleet);
     ~Recordings() override = default;
 
     // To be called in every step.
@@ -41,6 +41,8 @@ private:
     void stopRecording();
     void stopPlaying(const std::string& why);
     void listRecordings();
+    void beginHandover();
+    bool handedOver(double passed);
 
     sen::kernel::KernelApi& api_;
     std::shared_ptr<sen::ObjectSource> bus_;
@@ -57,6 +59,11 @@ private:
     std::unique_ptr<Playback> playback_;
     bool fleetAway_ = false;
     std::optional<sen::TimeStamp> now_, began_, changed_;
+
+    // The change between the live fleet and a recording.
+    std::shared_ptr<sen::Subscription<sen::Object>> servers_; // sen's web server
+    int handover_ = 0, steps_ = 0, answers_ = 0;              // its number, and since it began
+    bool asked_ = false;
 };
 
 } // namespace fleet

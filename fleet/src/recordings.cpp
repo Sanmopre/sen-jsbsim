@@ -14,7 +14,13 @@ namespace {
 
 namespace files = std::filesystem;
 
-constexpr double kPause = 0.3; // s between the live fleet and a recording, so that nobody sees two of the same name
+// Between the live fleet and a recording nothing flies for a moment. Whoever sees one leave and another of the same name come
+// in the same step takes them for one, and loses both.
+constexpr double kPause = 0.3;  // s, for other programs
+constexpr int kSteps = 5;       // of this program, because after a stall one step can be longer than the pause
+constexpr int kAnswers = 2;     // of the web server: one can still be from the step in which it saw them leave
+constexpr double kPatience = 5; // s to wait for the web server
+constexpr double kWriting = 0.3; // s that a recorder gets for its last lines
 
 std::string timeAsName()
 {
@@ -58,13 +64,15 @@ files::path folderFrom(std::string text)
 } // namespace
 
 Recordings::Recordings(const std::string& name, sen::kernel::KernelApi& api, std::shared_ptr<sen::ObjectSource> bus,
-                       const NameList& recordedBuses, std::string folder, std::function<void(bool)> showFleet)
+                       const NameList& recordedBuses, std::string folder, const std::string& controlBus,
+                       std::function<void(bool)> showFleet)
     : RecordingManagerBase(name),
       api_(api),
       bus_(std::move(bus)),
       recordedBuses_(recordedBuses),
       folder_(std::move(folder)),
-      showFleet_(std::move(showFleet))
+      showFleet_(std::move(showFleet)),
+      servers_(api.selectAllFrom<sen::Object>(controlBus))
 {
     listRecordings();
 }
@@ -143,7 +151,7 @@ Reply Recordings::playImpl(const std::string& path)
     }
     if (!fleetAway_) showFleet_(false);
     fleetAway_ = true;
-    changed_ = now_;
+    beginHandover();
     setNextPath(folder.string());
     setNextLength(playback_->length());
     setNextSeconds(0);
@@ -178,9 +186,40 @@ void Recordings::stopRecording()
 void Recordings::stopPlaying(const std::string& why)
 {
     playback_.reset();
-    changed_ = now_;
+    beginHandover();
     setNextState(RecordingState::idle);
     news(why);
+}
+
+void Recordings::beginHandover()
+{
+    changed_ = now_;
+    ++handover_;
+    steps_ = answers_ = 0;
+    asked_ = false;
+}
+
+// Whether everybody has seen the ones before leave. To be called in every step until it is so.
+bool Recordings::handedOver(double passed)
+{
+    if (++steps_ <= kSteps) return false;
+    if (answers_ < kAnswers && passed < kPatience) {
+        for (sen::Object* server : servers_->list.getObjects()) {
+            // It does nothing for a number that it does not know, but it answers. Its interface is not among the files of sen.
+            const auto* method = server->getClass()->searchMethodByName("unregisterStaticBundle");
+            if (!method) continue;
+            if (!asked_) {
+                server->invokeUntyped(method, {sen::Var(std::uint64_t {0})}, {this, [this, handover = handover_](const auto&) {
+                    if (handover != handover_) return;
+                    ++answers_;
+                    asked_ = false;
+                }});
+            }
+            asked_ = true;
+            return false;
+        }
+    }
+    return passed >= kPause;
 }
 
 void Recordings::advance(sen::TimeStamp now)
@@ -199,12 +238,13 @@ void Recordings::advance(sen::TimeStamp now)
             news("the recording failed; sen says why in its window");
         }
     }
-    while (!finished_.empty() && passed(finished_.front().second) >= kPause) {
+    while (!finished_.empty() && passed(finished_.front().second) >= kWriting) {
         bus_->remove(finished_.front().first);
         finished_.erase(finished_.begin());
         if (finished_.empty() && !recorder_) listRecordings(); // only when all of them can be played
     }
-    if (playback_ && passed(changed_) >= kPause) {
+    if (changed_ && handedOver(passed(changed_))) changed_.reset();
+    if (playback_ && !changed_) {
         try {
             if (!playback_->advance(now)) stopPlaying("the recording is over");
             else if (std::abs(playback_->seconds() - getSeconds()) >= 0.25) setNextSeconds(playback_->seconds());
@@ -212,7 +252,7 @@ void Recordings::advance(sen::TimeStamp now)
             stopPlaying(std::string("the recording is damaged: ") + e.what());
         }
     }
-    if (fleetAway_ && !playback_ && passed(changed_) >= kPause) {
+    if (fleetAway_ && !playback_ && !changed_) {
         fleetAway_ = false;
         showFleet_(true);
     }
