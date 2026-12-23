@@ -8,6 +8,7 @@ export class Fleet extends EventTarget {
     contacts = new Map(); // platforms of other programs: { name, kind, team, source, entityType, marking, instruments, ... }
     models = [];
     weather = { windFromDeg: 0, windKt: 0, turbulence: 0 };
+    terrain = { connected: false, places: 0, questions: 0 }; // what is known of the ground from Iris
     flares = new Map();  // burning ones by name: { lat, lon, alt, velocity (m/s: north, east, down), time }
     shots = new Map();   // missiles and bullets in the air, by name: the same as a flare, and missile (whether it is one)
     conversation = [];
@@ -279,6 +280,7 @@ export class Fleet extends EventTarget {
             }
             if (values.models) this.models = values.models;
             if (values.weather) this.weather = values.weather;
+            if (values.terrain) this.terrain = values.terrain;
         }
         if (name === 'commandManager') {
             for (const key of ['conversation', 'online', 'commander']) if (key in values) this[key] = values[key];

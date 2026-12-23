@@ -1,0 +1,110 @@
+import "ig_interface/basic_types.stl"
+
+package ig_interface;
+
+// Point of an entity, from its reference point, in its body axes (x right, y forward, z up)
+struct BodyOffset
+{
+  x : Metersf64,  // Right of the entity's reference point (metres)
+  y : Metersf64,  // Forward of the entity's reference point (metres)
+  z : Metersf64   // Above the entity's reference point (metres)
+}
+
+// What a HAT / HOT request asks for: the fields of its HatHotResponseBody that are set
+enum HatHotRequestType : u8
+{
+  hat,       // Height above the terrain only
+  hot,       // Height of the terrain only
+  extended   // HAT, HOT, the terrain's material and its normal
+}
+
+// HAT / HOT request at a point on the Earth
+struct GeodeticHatHotRequest
+{
+  source : GeodeticPosition,  // The point (WGS84); its height matters for the HAT only
+  type   : HatHotRequestType  // What to answer
+}
+
+// Point of an entity's model, such as a wheel's contact point
+struct HatHotModelPoint
+{
+  name : string,     // Name of the point
+  x    : Metersf64,  // Right of the entity's reference point (metres)
+  y    : Metersf64,  // Forward of the entity's reference point (metres)
+  z    : Metersf64   // Above the entity's reference point (metres)
+}
+
+// Model points of an entity (at most 10)
+sequence<HatHotModelPoint, 10> HatHotModelPointList;
+
+// Optional for HatHotModelPointList
+optional<HatHotModelPointList> MaybeHatHotModelPointList;
+
+// HAT / HOT request at a point of an entity
+struct EntityHatHotRequest
+{
+  entityName  : string,                     // Entity (its Sen object name, or its marking)
+  offset      : BodyOffset,                 // The point, from the entity's reference point (metres; x right, y forward, z up)
+  type        : HatHotRequestType,          // What to answer
+  modelPoints : MaybeHatHotModelPointList   // Points of the entity also answered, each with this type (persistent requests only; requestHatHot ignores them); not set: the IG's own for an extended request, else none
+}
+
+// HAT / HOT request at a point on the Earth or of an entity
+variant HatHotRequest
+{
+  GeodeticHatHotRequest,  // At a point on the Earth
+  EntityHatHotRequest     // At a point of an entity
+}
+
+// Answer to a HAT / HOT request, from the terrain loaded in the IG along the local vertical of the point (points far
+// from the cameras may have no terrain loaded, or only coarse tiles)
+struct HatHotResponseBody
+{
+  valid    : bool,             // Terrain was found under the point (and the entity exists); else nothing else is set
+  hat      : MaybeMetersf64,   // Height of the point above the terrain (metres; negative: under it); set for hat and extended
+  hot      : MaybeMetersf64,   // Height of the terrain above the WGS84 ellipsoid (metres); set for hot and extended
+  material : MaybeMaterial,    // Material of the terrain; set for extended
+  normal   : MaybeAzimAndElev  // Normal of the terrain; set for extended
+}
+
+// Answers for each model point (at most 10: IG models rarely define more contact points)
+sequence<HatHotResponseBody, 10> HatHotResponseBodyList;
+
+// Persistent HAT / HOT request, published by the host on a bus Iris queries (IrisControl.currentQueries; ig.env by
+// default). The IG answers it in a response object "<request>_response" on RequestManager.requestsResponsesBus: a
+// GeodeticHatHotResponse, an EntityHatHotResponse or, for an entity request with model points (its modelPoints, or for
+// an extended request the IG's own), an EntityHatHotExtendedResponse, updated every updatePeriod frames. The host may
+// change the request at any time: the IG answers the new one (and publishes the response again when its class or the
+// model points change). Removing the request removes its response
+class PersistentHatHotRequest
+{
+  var request      : HatHotRequest        [confirmed];  // The point and what to answer
+  var updatePeriod : RequestUpdatePeriod;               // Period of the answers (frames of the IG)
+}
+
+// Answer to a persistent HAT / HOT request at a point on the Earth, published by the IG on
+// RequestManager.requestsResponsesBus as "<request>_response"
+class GeodeticHatHotResponse
+{
+  var requestName : string                 [static];     // Sen object name of the PersistentHatHotRequest
+  var request     : GeodeticHatHotRequest  [confirmed];  // The request answered
+  var response    : HatHotResponseBody;                  // Latest answer
+}
+
+// Answer to a persistent HAT / HOT request at a point of an entity, published by the IG on
+// RequestManager.requestsResponsesBus as "<request>_response"
+class EntityHatHotResponse
+{
+  var requestName : string               [static];     // Sen object name of the PersistentHatHotRequest
+  var request     : EntityHatHotRequest  [confirmed];  // The request answered
+  var response    : HatHotResponseBody;                // Latest answer
+}
+
+// Answer to a persistent HAT / HOT request at a point of an entity with model points: also answers each of them. The
+// points are the EntityHatHotRequest's modelPoints; when it gives none, for an extended request, the IG's own (Iris takes them
+// from its configuration by entity class; none if the class has none)
+class EntityHatHotExtendedResponse : extends EntityHatHotResponse
+{
+  var contactPointsDef : HatHotModelPointList    [static];  // The entity's model points
+  var contactPointsVal : HatHotResponseBodyList;            // Latest answer at each model point, in the order of contactPointsDef
+}

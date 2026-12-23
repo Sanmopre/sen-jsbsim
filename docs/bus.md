@@ -33,6 +33,7 @@ Every bus is a setting of an object in [config/fleet.yaml](../config/fleet.yaml)
 | | `detonationBus` | out | `detonationManager` | `ig.result` |
 | | `contactBus` | out | `fleet.Contact` | `local.contacts` |
 | | `platformBus` | in | The platforms of other programs | `ig.result` |
+| | `terrainBus` | in | The `RequestManager` of Iris, which knows the ground: the `publishBus` of its configuration | `iris.control` |
 | | `recordingBus` | out | `recordingManager` | `fleet.control` |
 | | `recordedBuses` | in | What a recording holds: everything on these buses | `[ig.result, fleet.aircraft]` |
 | | `controlBus` | in | sen's web server, the `controlBusName` of `jsonrpc`, which has to see the fleet leave before a recording plays | `local.jsonrpc_control` |
@@ -91,7 +92,7 @@ Visual effects as in a video game. The numbers are made up, nothing about them i
 |---|---|---|
 | Type | 2.1.225.1.1.3.0, which Iris has a model for | 2.1.0.2.0.0.0, of no particular type |
 | Moves | Straight at where its target is now, at 500 m/s | Straight ahead, at 900 m/s |
-| Ends | At the target, at sea level, or after 30 seconds, always in an explosion | In an explosion when it comes within 8 m of somebody or reaches sea level; otherwise it disappears after 2 seconds |
+| Ends | At the target, at the ground, or after 30 seconds, always in an explosion | In an explosion when it comes within 8 m of somebody or reaches the ground; otherwise it disappears after 2 seconds |
 
 Their `munitionDetonation` has `heHitMedium` for a missile and `heHitSmall` for a bullet, the shot in `munitionObjectIdentifier`,
 who fired in `firingObjectIdentifier`, and who was reached, if anyone, in `targetObjectIdentifier`.
@@ -155,6 +156,36 @@ classes, copied unmodified into [iris/stl](../iris/stl/iris) from Iris with inte
   and its gimbal do.
 - Names are unique among cameras and sensors, and on the bus.
 - With the tests built, `./run.sh tests/guests/iris.yaml` starts a stand-in for Iris that answers without drawing anything.
+
+### The ground, from Iris
+
+The fleet asks Iris how high the ground is, with `requestHatHot` of the `ig_interface.RequestManager` that Iris publishes on
+`iris.control`. The question is a `GeodeticHatHotRequest` of the type `hot`. Nothing has to be switched on but `ether`.
+
+Questions cost Iris time, so there are as few as possible:
+
+- **Each place is asked for once** and then known to all aircraft. The places are the corners of squares of 4 km, 1 km, 250 m and
+  62 m. Iris shows more detail once a camera comes nearer, so a place that is still needed is asked for again after 10 minutes,
+  or after 2 minutes and 30 seconds for the two smallest squares.
+- **Only where an aircraft is about to fly**, 40 to 90 seconds ahead, and in 4 km squares some minutes ahead.
+- **Only when the ground can matter.** The large squares are enough high up. Smaller ones are asked for when the ground is
+  nearer than 4000 m, 1000 m and 150 m. Above all mountains of the earth nothing is asked.
+- **The most urgent first, and never more than `terrainQuestionsPerSecond`** of `fleetManager`, 20 as it comes, for all aircraft
+  together. An aircraft low over hills needs 1 to 4 a second, one that circles hardly any after the first round. 0 switches it off.
+- **Where Iris has nothing loaded** the fleet tries again after 5 seconds, then more and more rarely, up to 40 seconds.
+
+`terrain` of `fleetManager` tells whether Iris is there, how many places are known, and how many questions there were in the last second.
+
+What the pilots do with it, with [pictures](web-page.md#mountains):
+
+- They climb in time for what is ahead and stay about 300 m above it, then go back to the altitude that they were given. When the way
+  is too short for that, they circle up in front of the mountains first.
+- Altitudes, routes and drawn lines below the ground are refused, as far as the ground is known.
+- Who touches the ground explodes there, and missiles and bullets end there. Who turns out to be inside a mountain when its height
+  becomes known flies out of it.
+
+Iris only knows the ground that it has loaded for its cameras. Where it knows nothing the ground is the sea level. Its heights are
+above the WGS84 ellipsoid, like the positions of the aircraft, so over Spain its sea is at about 50 m.
 
 ## Flying with other programs
 

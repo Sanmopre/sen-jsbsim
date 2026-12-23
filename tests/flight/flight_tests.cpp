@@ -3,6 +3,8 @@
 //   flight_tests              runs everything
 //   flight_tests <case>...    runs these cases, such as "turn/f16"; -v also prints what was measured
 //   flight_tests --list
+#include "surveyor.h"
+
 #include "flight/fleet.h"
 
 #include <cstdio>
@@ -1453,6 +1455,131 @@ void shots()
     check(impacts.size() == 1 && impacts[0].hit.empty(), "the missile without a target did not end");
 }
 
+// ---- the ground
+
+// A made-up world: hills, a wall of mountains across the way north, a deep valley, or one tall mountain. Metres.
+double wall(const GeoPoint& p)
+{
+    const double north = (p.lat - 47) * 111200;
+    return 400 + 2800 * std::exp(-std::pow((north - 30000) / 4000, 2)) + 120 * std::sin(north / 900) * std::sin(p.lon * 80);
+}
+double lowWall(const GeoPoint& p) { return 0.6 * wall(p); }
+
+// Flies over a made-up world, and returns the least height that anybody had over it.
+double overGround(Sky& sky, Surveyor& surveyor, double seconds, const std::function<bool()>& until = {})
+{
+    double least = 1e9;
+    for (double t = 0; t < seconds; t += Airframe::kStep) {
+        surveyor.step(sky.fleet, Airframe::kStep);
+        sky.fly(Airframe::kStep / 2);
+        for (const auto& [name, a] : sky.fleet.aircraft()) least = std::min(least, a->state().position.alt - surveyor.ground(a->state().position));
+        if (until && until()) break;
+    }
+    return least;
+}
+
+// Straight at mountains, lower than their tops.
+void overMountains(const std::string& id)
+{
+    Sky sky;
+    Surveyor surveyor{id == "c172" ? lowWall : wall}; // it cannot climb over the other one
+    Aircraft& a = sky.add("a", id, {}, 0, 0, 1500);
+    accept(a.pilot().setAltitude(1500));
+    const double least = overGround(sky, surveyor, 3600, [&] { return a.state().position.lat > 47.5; });
+    measure("least height over the ground, m", least, 60, 3000);
+    check(a.state().position.lat > 47.5, "it did not get to the other side");
+    overGround(sky, surveyor, 300, [&] { return std::abs(a.state().position.alt - 1500) < 60; });
+    measure("altitude behind the mountains, m", a.state().position.alt, 1400, 1600);
+    if (verbose) std::printf("      %d questions in %.0f s\n", surveyor.asked, sky.time);
+}
+
+void lowOverHills(const std::string& id)
+{
+    Sky sky;
+    Surveyor surveyor{hills};
+    Aircraft& a = sky.add("a", id, {}, 0.7, 0, 1400);
+    accept(a.pilot().setAltitude(700));
+    measure("least height over the ground, m", overGround(sky, surveyor, 300), 60, 1000);
+    measure("questions a second", surveyor.asked / sky.time, 0.1, 12);
+}
+
+// Few questions, and only when they matter.
+void questions()
+{
+    {
+        Sky sky;
+        Surveyor surveyor{hills};
+        sky.add("a", "a320", {}, 0, 0, 10500);
+        overGround(sky, surveyor, 60);
+        measure("questions above all mountains", surveyor.asked, 0, 0);
+    }
+    {
+        Sky sky;
+        Surveyor surveyor{hills};
+        sky.add("a", "f16", {}, 0, 0, 7000);
+        overGround(sky, surveyor, 60);
+        measure("questions a second high up", surveyor.asked / 60.0, 0.05, 1);
+    }
+    {
+        // Round and round over the same place: known after the first time.
+        Sky sky;
+        Surveyor surveyor{hills};
+        Aircraft& a = sky.add("a", "c172", {}, 0, 0, 1500);
+        accept(a.pilot().orbit({47, 11, 0}, 1500, true));
+        overGround(sky, surveyor, 200);
+        const int first = surveyor.asked;
+        for (int i = 0; i < 5; ++i) sky.add("b" + std::to_string(i), "c172", {500.0 * i - 1000, 0, 0}, 0, 0, 1500 + 200 * i);
+        for (const auto& [name, other] : sky.fleet.aircraft()) accept(other->pilot().orbit({47, 11, 0}, 1500, true));
+        overGround(sky, surveyor, 100);
+        measure("questions of six in the same circle, a second", (surveyor.asked - first) / 100.0, 0, 5);
+    }
+    {
+        // Iris has nothing there: they try now and then, and fly on over the sea level as before.
+        Sky sky;
+        Surveyor surveyor{hills};
+        surveyor.knows = [](const GeoPoint&) { return false; };
+        Aircraft& a = sky.add("a", "f16", {}, 0, 0, 3000);
+        overGround(sky, surveyor, 60);
+        measure("questions a second without answers", surveyor.asked / 60.0, 0.1, 6);
+        measure("height, m", a.state().heightAboveGround, 2950, 3050);
+        accept(a.pilot().setAltitude(400));
+    }
+}
+
+void groundCrashes()
+{
+    {
+        // The ground becomes known around somebody who is inside a mountain: it flies out and does not explode.
+        Sky sky;
+        Surveyor surveyor{[](const GeoPoint&) { return 2000.0; }};
+        Fleet& fleet = sky.fleet;
+        fleet.spawn("inside", "f16", {{47, 11, 1500}, 0, 180});
+        for (double t = 0; t < 60; t += Airframe::kStep) surveyor.step(fleet, Airframe::kStep), fleet.advance(Airframe::kStep);
+        check(fleet.takeCrashes().empty(), "it exploded inside the mountain");
+        check(fleet.find("inside") && fleet.find("inside")->state().heightAboveGround > 100, "it did not get out");
+    }
+    {
+        // Somebody who does not mind the ground hits it where it is.
+        Fleet fleet{MODEL_FOLDER, JSBSIM_FOLDER};
+        Surveyor surveyor{[](const GeoPoint&) { return 2000.0; }};
+        fleet.spawn("low", "a4", {{47, 11, 2600}, 0, 150});
+        Pilot& pilot = fleet.find("low")->pilot();
+        pilot.setFloor(-3000);
+        accept(pilot.setAltitude(1000));
+        for (double t = 0; t < 90 && fleet.find("low"); t += Airframe::kStep) surveyor.step(fleet, Airframe::kStep), fleet.advance(Airframe::kStep);
+        const std::vector<Crash> seen = fleet.takeCrashes();
+        check(seen.size() == 1, "it did not hit the ground");
+        if (!seen.empty()) measure("altitude of the crash, m", seen[0].position.alt, 1980, 2020);
+        bool refused = false;
+        try {
+            fleet.spawn("below", "a4", {{47, 11, 1900}, 0, 150});
+        } catch (const std::invalid_argument&) {
+            refused = true;
+        }
+        check(refused, "somebody could start inside the ground");
+    }
+}
+
 void crashes()
 {
     const auto start = [](Fleet& fleet, const std::string& name, const std::string& model, Vec3 offset, double altitude) {
@@ -1704,6 +1831,10 @@ int main(int argc, char** argv)
     cases.emplace_back("flares", flares);
     cases.emplace_back("shots", shots);
     cases.emplace_back("crashes", crashes);
+    for (const std::string id : {"f16", "a4", "p51d", "c172", "c310", "c130", "a320", "b737"}) cases.emplace_back("ground/mountains/" + id, [id] { overMountains(id); });
+    for (const std::string id : {"f16", "c172", "a320"}) cases.emplace_back("ground/hills/" + id, [id] { lowOverHills(id); });
+    cases.emplace_back("ground/questions", questions);
+    cases.emplace_back("ground/crashes", groundCrashes);
     cases.emplace_back("refusals", refusals);
 
     std::vector<std::string> wanted;

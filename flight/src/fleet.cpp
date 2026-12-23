@@ -26,6 +26,7 @@ constexpr double kNearMiss = 8;       // m from the middle of somebody, where a 
 
 // An aircraft counts as a ball of this part of its span. Smaller than the real one, so that only a real hit counts.
 constexpr double kBody = 0.25;
+constexpr double kLookPeriod = 0.25; // s between two looks at the ground ahead
 constexpr double kTouch = 3; // m above the ground. There are no landings, so whoever gets there has crashed.
 
 // So far behind the wanted position that the aircraft gets there just when it has settled.
@@ -136,11 +137,32 @@ std::vector<Shot> Aircraft::releaseShots(double dt)
     return shots;
 }
 
-void Aircraft::step(const std::vector<Traffic>& traffic)
+void Aircraft::feelGround(const Terrain* terrain)
 {
+    const State& s = state();
+    const double before = ground_;
+    const std::optional<double> known = terrain ? terrain->height(s.position) : std::nullopt;
+    ground_ = known.value_or(0);
+    airframe_.setGround(ground_);
+    // Only what is known well makes a crash. And if the ground moved more than any slope can, it did not come nearer: it has just
+    // become known, or known better. Then the aircraft may be inside a mountain through no fault of its own, and flies out.
+    const bool sure = !known || terrain->exact(s.position);
+    const bool jumped = std::abs(ground_ - before) > 0.5 + 3 * std::hypot(s.velocity.x, s.velocity.y) * Airframe::kStep;
+    const bool above = s.position.alt - ground_ >= kTouch;
+    wasClear_ = clear_ && sure && !jumped;
+    clear_ = above;
+}
+
+void Aircraft::step(const std::vector<Traffic>& traffic, Terrain* terrain)
+{
+    if (terrain && !terrain->unused() && (untilLook_ -= Airframe::kStep) <= 0) {
+        untilLook_ = kLookPeriod;
+        pilot_.see(lookAhead(*terrain, state(), model_), terrain);
+    }
     demand_ = pilot_.fly(airframe_.state(), traffic, name_, autopilot_, Airframe::kStep);
     controls_ = autopilot_.update(airframe_.state(), demand_, Airframe::kStep);
     airframe_.step(controls_);
+    feelGround(terrain);
     shown_ += Airframe::kStep;
 }
 
@@ -182,8 +204,9 @@ Aircraft& Fleet::spawn(const std::string& name, const std::string& modelId, cons
     if (find(name)) throw std::invalid_argument("there already is an aircraft called " + name);
     if (std::abs(start.position.lat) > 85 || std::abs(start.position.lon) > 180)
         throw std::invalid_argument("that is not a position on the map");
-    if (start.position.alt < 300 || start.position.alt > model->ceiling)
-        throw std::invalid_argument(model->name + " can start between 1000 ft and " +
+    const double lowest = terrain_.height(start.position).value_or(0) + 300;
+    if (start.position.alt < lowest || start.position.alt > model->ceiling)
+        throw std::invalid_argument(model->name + " can start between " + std::to_string(int(std::ceil(lowest / kFoot / 100)) * 100) + " ft and " +
                                     std::to_string(int(model->ceiling / kFoot)) + " ft");
     if (start.calibrated < model->minSpeed || start.calibrated > model->maxSpeed)
         throw std::invalid_argument(model->name + " flies between " + std::to_string(int(std::lround(model->minSpeed / kKnot))) +
@@ -284,7 +307,8 @@ void Fleet::advance(double seconds)
             t.surface = v.surface;
         }
         stepRopes();
-        for (auto& [name, a] : aircraft_) a->step(traffic);
+        terrain_.advance(Airframe::kStep);
+        for (auto& [name, a] : aircraft_) a->step(traffic, &terrain_);
         stepFlares();
         stepShots(traffic);
         findCrashes();
@@ -322,7 +346,7 @@ void Fleet::stepShots(const std::vector<Traffic>& traffic)
             return true;
         }
         shot.step(target ? &target->position : nullptr, dt);
-        return shot.position.alt <= 0 || (shot.kind == Shot::Kind::missile && shot.spent());
+        return shot.position.alt <= terrain_.height(shot.position).value_or(0) || (shot.kind == Shot::Kind::missile && shot.spent());
     };
     std::vector<Shot> flying;
     for (Shot& shot : shots_) {
@@ -353,7 +377,7 @@ void Fleet::findCrashes()
     std::vector<Crash> found;
     for (const auto& [name, a] : aircraft_) {
         const State& s = a->state();
-        if (s.heightAboveGround < kTouch) {
+        if (a->grounded()) {
             const bool gently = a->model().glider && s.velocity.z < 5 && std::abs(s.roll) < 0.4;
             if (gently) landings_.push_back(name);
             else found.push_back({{name}, s.position, s.velocity});

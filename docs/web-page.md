@@ -215,9 +215,25 @@ Where each camera goes in the window of Iris, and streaming its picture, are set
 
 **Weather** sets the wind and the turbulence for everybody.
 
+## Mountains
+
+With Iris running next to the fleet and `ether` switched on, the pilots know the ground of Iris, and the line at the top says
+**ground from Iris**. There is nothing to press. They climb in time for mountains in their way, stay about 1000 ft above them, and
+go back to the altitude that you gave them afterwards. The news say when that begins.
+
+![An F-16 that was told to fly at 6500 ft crosses the mountains north of Innsbruck at 9200 ft](images/mountains.jpg)
+
+Who cannot climb fast enough circles up in front of the mountains first. A light aircraft cannot get over the highest ones, and says so.
+
+![A Cessna circles up in front of the mountains, with "circling up in front of mountains" as its task](images/circling-up.jpg)
+
+Without Iris the ground is the sea level, whatever relief the page shows, so keep the aircraft high over mountains then. What the fleet
+asks Iris, and how to limit it, is in [The ground, from Iris](bus.md#the-ground-from-iris). In the pictures a stand-in for Iris answers with
+the heights that the page draws.
+
 ## Explosions
 
-Press **Explosion** and click on the ground. It harms nobody. Aircraft that touch each other or reach sea level also explode,
+Press **Explosion** and click on the ground. It harms nobody. Aircraft that touch each other or the ground also explode,
 and are gone. The pilots look out for each other, so that is rare. Either way it is told in the news and on the sen bus.
 
 ![An explosion below an F-16](images/explosion.jpg)

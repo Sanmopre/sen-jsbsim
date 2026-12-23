@@ -1,0 +1,93 @@
+import "ig_interface/basic_types.stl"
+
+package ig_interface;
+
+// Point of an entity
+struct LineOfSightEntityPosition
+{
+  name   : string,            // Entity (its Sen object name)
+  offset : CartesianPosition  // The point, from the entity's reference point (metres; x forward, y right, z up)
+}
+
+// Point of a line of sight: on the Earth or of an entity
+variant RequestPosition
+{
+  GeodeticSituation,         // On the Earth (only the position is used)
+  LineOfSightEntityPosition  // Of an entity
+}
+
+// What a line of sight hits (true) or passes through (false)
+struct MaterialMask
+{
+  object         : bool,  // Static objects
+  building       : bool,  // Buildings
+  biomeTree      : bool,  // Trees
+  biomeBush      : bool,  // Bushes
+  solidGround    : bool,  // Solid ground (terrain)
+  water          : bool,  // Water surfaces
+  particle       : bool,  // Particles (smoke, dust...)
+  dynamicObject  : bool,  // Moving objects (entities)
+  streamedObject : bool,  // Objects streamed with the terrain
+  softGround     : bool   // Soft ground (mud, snow...)
+}
+
+// Optional for an entity's Sen object name
+optional<string> MaybeEntityName;
+
+// Optional for Color
+optional<Color> MaybeColor;
+
+// Optional for RequestPosition
+optional<RequestPosition> MaybeIntersection;
+
+// One point where a line of sight hits something
+struct LineOfSight
+{
+  entityCollided : MaybeEntityName,    // Entity hit (its Sen object name); not set: something else, or nothing
+  visible        : bool,               // Nothing blocks the line of sight (segment: the destination is visible from the source)
+  intersection   : MaybeIntersection,  // Point hit, in the request's responseCoordinateSystem; not set: nothing hit
+  range          : MaybeRangeM,        // Distance from the source to the point hit (metres); not set: nothing hit
+  color          : MaybeColor,         // Colour of the surface hit; set for extended requests
+  normal         : MaybeAzimAndElev,   // Normal of the surface hit; set for extended requests
+  material       : MaybeMaterial       // Material of the surface hit; set for extended requests
+}
+
+// Points where a line of sight hits something
+sequence<LineOfSight> LineOfSightResponseList;
+
+// Persistent line of sight request, published by the host on a bus the IG queries (Iris: IrisControl.currentQueries).
+// The IG answers it in a LineOfSightResponse "<request>_response" on RequestManager.requestsResponsesBus, every
+// updatePeriod frames; the host may change the request at any time. Base class: publish a LineOfSightSegmentRequest
+// or a LineOfSightVectorRequest
+class BaseLineOfSightRequest
+{
+  var source                   : RequestPosition       [confirmed];  // Where the line of sight starts
+  var updatePeriod             : RequestUpdatePeriod;                // Period of the answers (frames of the IG)
+  var materialMask             : MaterialMask;                       // What the line of sight hits
+  var responseCoordinateSystem : CoordinateSystemType;               // Coordinate system of the points hit in the answers
+  var extended                 : bool;                               // The answers also carry the colour, normal and material of the surfaces hit
+}
+
+// Line of sight along a direction from the source
+class LineOfSightVectorRequest : extends BaseLineOfSightRequest
+{
+  var azimuth   : AzimuthDeg;    // Azimuth of the direction (degrees, positive right): from true north for a geodetic source, from the entity's forward axis for an entity source
+  var elevation : ElevationDeg;  // Elevation of the direction (degrees, positive up): from the local horizon for a geodetic source, from the entity's horizontal plane for an entity source
+  var minRange  : RangeM;        // Distance from the source where hits start to count (metres)
+  var maxRange  : RangeM;        // Distance from the source where the line of sight ends (metres, >= minRange)
+}
+
+// Line of sight between two points
+class LineOfSightSegmentRequest : extends BaseLineOfSightRequest
+{
+  var destination : RequestPosition  [confirmed];  // Where the line of sight ends
+}
+
+// Answers to a persistent line of sight request, published by the IG on RequestManager.requestsResponsesBus as
+// "<request>_response"
+class LineOfSightResponse
+{
+  var   requestName    : string                   [static];     // Sen object name of the request
+  var   latestResponse : LineOfSightResponseList  [confirmed];  // Latest answer: the points hit
+  event newResponse(value: LineOfSightResponseList);             // A new answer: the points hit
+}

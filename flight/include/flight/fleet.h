@@ -4,6 +4,7 @@
 #include "flight/autopilot.h"
 #include "flight/effects.h"
 #include "flight/pilot.h"
+#include "flight/terrain.h"
 
 #include <map>
 #include <memory>
@@ -20,7 +21,8 @@ public:
     Aircraft(std::string name, const Model& model, const std::string& jsbsimRoot, const Start& start, const Weather& weather,
              std::uint32_t seed);
 
-    void step(const std::vector<Traffic>& traffic);
+    // `terrain` is what is known of the ground; without it the ground is the sea level.
+    void step(const std::vector<Traffic>& traffic, Terrain* terrain = nullptr);
 
     const std::string& name() const { return name_; }
     const Model& model() const { return model_; }
@@ -36,6 +38,9 @@ public:
 
     // Whether others can hit it. Not in its first two seconds, so that a group can be put in the air one by one.
     bool solid() const { return shown_ >= 2; }
+
+    // Whether it has come down on the ground. Not if it was below the ground already when that became known.
+    bool grounded() const { return wasClear_ && !clear_; }
 
     static constexpr int kMostFlares = 20;
     // Lets go of flares one after the other, to the left and the right in turn.
@@ -62,6 +67,10 @@ private:
     Controls controls_;
     double span_ = 0;
     double shown_ = 0; // s since it appeared
+    void feelGround(const Terrain* terrain);
+    double ground_ = 0;            // m above sea level
+    bool clear_ = false, wasClear_ = false; // above the ground now, and in the step before
+    double untilLook_ = 0;         // s until it looks at the ground ahead again
     int flaresToDrop_ = 0;
     double untilFlare_ = 0; // s
     bool flareToTheRight_ = false;
@@ -97,6 +106,10 @@ public:
 
     void setWeather(const Weather& weather);
     const Weather& weather() const { return weather_; }
+
+    // The ground. Whoever knows its height answers the questions of the pilots there.
+    Terrain& terrain() { return terrain_; }
+    const Terrain& terrain() const { return terrain_; }
 
     // Where a glider of this model has to start so that it hangs behind this aircraft, once that flies slowly and straight
     // enough. startTow() then makes the rope fast. `why` says what is wrong if it can never be.
@@ -150,6 +163,7 @@ private:
     std::uint32_t flareId_ = 0;
     std::uint32_t shotId_ = 0;
     Weather weather_;
+    Terrain terrain_;
     double pending_ = 0; // s
     std::uint32_t seed_ = 0;
 };

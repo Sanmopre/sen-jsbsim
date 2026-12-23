@@ -79,6 +79,8 @@ public:
     Vec3 hook() const;
     // Pulls there with this force, N, NED, from the next step on.
     void pull(const Vec3& force);
+    // The height of the ground below, metres above sea level.
+    void setGround(double height) { ground_ = height; }
     // Advances one kStep with these controls.
     void step(const Controls& controls);
 
@@ -95,6 +97,7 @@ private:
 
     std::unique_ptr<Impl> impl_;
     State state_;
+    double ground_ = 0;
 };
 
 } // namespace flight

@@ -1,11 +1,13 @@
 #include "stl/guests/guests.stl.h"
 
+#include "ig_interface/request_manager.stl.h"
 #include "iris/feedback.stl.h"
 #include "iris/iris.stl.h"
 #include "iris/view.stl.h"
 
 #include "sen/kernel/component_api.h"
 
+#include <cmath>
 #include <map>
 #include <memory>
 
@@ -25,6 +27,36 @@ protected:
     iris::MaybeError removeQueryImpl(const std::string&) override { return std::string("not here"); }
     iris::MaybeError createEntityExtensionImpl(const std::string&, const std::string&) override { return std::string("not here"); }
     iris::MaybeError deleteEntityExtensionImpl(const std::string&, const std::string&) override { return std::string("not here"); }
+};
+
+// Hills around a mountain of 4000 m, 12 km to the east of 47.10 N 11.20 E, where viper1 begins. Nothing is loaded far away from there.
+class Requests final : public ig_interface::RequestManagerBase {
+    SEN_NOCOPY_NOMOVE(Requests)
+
+public:
+    explicit Requests(const std::string& bus) : RequestManagerBase("request_manager", bus) {}
+    ~Requests() override = default;
+
+    u32 answered = 0;
+
+protected:
+    ig_interface::HatHotResponseBody requestHatHotImpl(const ig_interface::HatHotRequest& request) override
+    {
+        ig_interface::HatHotResponseBody body;
+        const auto* point = std::get_if<ig_interface::GeodeticHatHotRequest>(&request);
+        ++answered;
+        if (!point) return body;
+        const double north = (point->source.lat.get() - 47.10) * 111200, east = (point->source.lon.get() - 11.20) * 75700;
+        const double away = std::hypot(north, east - 12000);
+        body.valid = away < 100000;
+        if (body.valid) body.hot = 600 + 100 * std::sin(north / 900) + 3400 * std::exp(-std::pow(away / 5000, 2));
+        return body;
+    }
+    ig_interface::LineOfSightResponseList requestSegmentLineOfSightImpl(const ig_interface::RequestPosition&, const ig_interface::RequestPosition&,
+                                                                        const ig_interface::MaterialMask&, const ig_interface::CoordinateSystemType&) override { return {}; }
+    ig_interface::LineOfSightResponseList requestVectorLineOfSightImpl(const ig_interface::RequestPosition&, ig_interface::AzimuthDeg, ig_interface::ElevationDeg,
+                                                                       ig_interface::RangeM, ig_interface::RangeM, const ig_interface::MaterialMask&,
+                                                                       const ig_interface::CoordinateSystemType&) override { return {}; }
 };
 
 class Feedback final : public iris::ViewFeedbackBase {
@@ -49,12 +81,15 @@ public:
         bus_ = api.getSource(getPublishBus());
         control_ = std::make_shared<Control>(getPublishBus());
         bus_->add(control_);
+        requests_ = std::make_shared<Requests>(getPublishBus());
+        bus_->add(requests_);
         views_ = api.selectAllFrom<iris::BaseViewInterface>(getViewBus());
         sensors_ = api.selectAllFrom<iris::BaseSensorInterface>(getViewBus());
     }
 
     void update(sen::kernel::RunApi& /*api*/) override
     {
+        setNextQuestions(requests_->answered);
         std::map<std::string, std::shared_ptr<Feedback>> now;
         iris::StringList names;
         for (const iris::BaseViewInterface* view : views_->list.getObjects()) {
@@ -107,6 +142,7 @@ private:
 
     std::shared_ptr<sen::ObjectSource> bus_;
     std::shared_ptr<Control> control_;
+    std::shared_ptr<Requests> requests_;
     std::shared_ptr<sen::Subscription<iris::BaseViewInterface>> views_;
     std::shared_ptr<sen::Subscription<iris::BaseSensorInterface>> sensors_;
     std::map<std::string, std::shared_ptr<Feedback>> feedback_;

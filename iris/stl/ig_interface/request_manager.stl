@@ -1,0 +1,24 @@
+import "ig_interface/terrain_requests.stl"
+import "ig_interface/line_of_sight_requests.stl"
+import "ig_interface/basic_types.stl"
+
+package ig_interface;
+
+// Answers the host's terrain queries. Published by the IG as "request_manager" on its publish bus (Iris: the
+// publishBus of sen_configuration.yaml). One-off queries are its functions; persistent ones are objects the host
+// publishes (PersistentHatHotRequest, LineOfSightSegmentRequest, LineOfSightVectorRequest), answered by response
+// objects the IG publishes on requestsResponsesBus
+class RequestManager
+{
+  // HAT / HOT at a point on the Earth or of an entity, answered once from the terrain loaded now
+  fn requestHatHot(request: HatHotRequest) -> HatHotResponseBody;
+
+  // Line of sight between two points, answered once
+  fn requestSegmentLineOfSight(source: RequestPosition, destination: RequestPosition, materialMask: MaterialMask, responseCoordinateSystem: CoordinateSystemType) -> LineOfSightResponseList;
+
+  // Line of sight along a direction from a point, answered once (see LineOfSightVectorRequest for the angles and
+  // ranges)
+  fn requestVectorLineOfSight(source: RequestPosition, azimuth: AzimuthDeg, elevation: ElevationDeg, minRange: RangeM, maxRange: RangeM, materialMask: MaterialMask, responseCoordinateSystem: CoordinateSystemType) -> LineOfSightResponseList;
+
+  var requestsResponsesBus : string  [static];  // Bus where the IG publishes the responses to the persistent requests ("<request>_response")
+}
