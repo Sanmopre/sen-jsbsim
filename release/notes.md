@@ -7,4 +7,15 @@ JSBSim, Node and all libraries. Nothing has to be installed.
 
 The page opens in the browser. **Scenario > Play** starts the mock fight over Huelva. Closing the window stops it all.
 
+## New in 0.0.2
+
+- **Manoeuvres:** 27 aerobatic figures and sequences of them, tactics for one aircraft and for teams, 14 formations, displays
+  with smoke, a glider on tow, and flying by hand with a gamepad or the keyboard.
+- **Recordings:** record with one button, and play any recording of sen.
+- **Cameras for Iris:** free, attached and gimbal cameras, made on the page. They were tested with a stand-in for Iris, not with
+  Iris itself, which only sees them when `ether` is switched on in `config/fleet.yaml`.
+- **Fixed:** aircraft in the mock fight pull out of a dive in time.
+
+A `config/fleet.yaml` from 0.0.1 does not work with this version, because it has new settings. Make your changes in the new one.
+
 More in the [README](https://github.com/Sanmopre/sen-jsbsim#readme).
