@@ -22,6 +22,10 @@ struct Traffic {
     Vec3 acceleration;  // NED, m/s^2
     bool settled = true; // false in its first moments
     bool surface = false; // drives or sails, so it can be watched from above but not flown next to
+    std::string group;       // the first of the team that it flies with, if any
+    std::string asks;        // who is asked to follow it, if anyone
+    double turnRate = 0;     // rad/s it can keep up, 0 if nobody knows
+    bool lowFuel = false;
 };
 
 struct Waypoint {
@@ -47,6 +51,32 @@ const char* toString(Exercise exercise);
 
 // Ways to search an area.
 enum class Search { ladder, expandingSquare, sector };
+
+// What one pilot does about one rival. All of it is flying: being behind somebody is the score.
+enum class Tactic {
+    purePursuit, leadPursuit, lagPursuit, highYoYo, lowYoYo, lagRoll, displacementRoll, flatScissors, rollingScissors,
+    breakTurn, defensiveSpiral, extend, energyFight, anglesFight, intercept, identify
+};
+inline constexpr int kTactics = int(Tactic::identify) + 1;
+const char* toString(Tactic tactic);
+
+// What several do together.
+enum class TeamTactic {
+    wingman, bracket, dragAndBag, weave, split, sandwich, lufbery, shareRivals, regroup, patrol, escort, sweep, pincer, highLow, decoy
+};
+inline constexpr int kTeamTactics = int(TeamTactic::decoy) + 1;
+const char* toString(TeamTactic tactic);
+
+// Everybody in the team gets the same order, and finds its own part in it from its place among the members.
+struct TeamOrder {
+    TeamTactic tactic = TeamTactic::shareRivals;
+    std::vector<std::string> members;
+    std::vector<std::string> rivals;
+    std::string charge;          // whom to escort
+    std::optional<GeoPoint> point;
+    double heading = 0;          // rad: where the others are expected, or where to go
+    double size = 20000;         // m: how long a patrol's legs are, how far a sweep goes, how wide a Lufbery circle is
+};
 
 // The answer to a command. A refused command changes nothing.
 struct Reply {
@@ -93,6 +123,9 @@ public:
     Reply evade(std::vector<std::string> rivals);
     // Both: chase one of the rivals, unless one of them is behind. Passes low over the ones that are too slow to stay behind.
     Reply mockFight(std::vector<std::string> rivals);
+    // One particular way to fly against a rival, or to meet it.
+    Reply useTactic(Tactic tactic, const std::string& rival);
+    Reply flyTogether(TeamOrder order);
     // Stop what you are doing and fly straight and level.
     Reply levelOff();
 
@@ -111,6 +144,9 @@ public:
     std::string phase() const { return phase_; }
     std::string leader() const;
     std::string chasing() const;
+    std::string group() const;
+    std::string asks() const;
+    bool lowFuel() const { return lowFuel_; }
     std::string circling() const { return overhead_.on ? overhead_.target : ""; }
     std::string avoiding() const { return avoiding_; }
     double targetAltitude() const { return altitude_; }
@@ -174,6 +210,16 @@ private:
         double chosen = 0;     // s since the target was chosen
         std::optional<GeoPoint> arena; // where it began, so that it does not drift away
         bool leaving = false;  // flying on after a low pass, to have room for turning back
+        std::string only;      // the one to go after, if it was decided
+        // A chosen way to do it, and where it is.
+        std::optional<Tactic> tactic;
+        bool byItself = false; // the pilot chose it
+        int stage = 0;
+        double stageTime = 0;
+        double side = 0, angle = 0;
+        Vec3 axis;
+        Formation place;       // beside the one to identify
+        double heading = 0;
     };
     // Circling over somebody who is too slow to fly with.
     struct Overhead {
@@ -193,6 +239,19 @@ private:
         bool parallel = false;  // that leg is on the wrong side, so the turn back goes the other way
         int laps = 0;
     };
+    struct Team {
+        TeamOrder order;
+        int stage = 0;
+        double stageTime = 0;
+        bool fighting = false;
+        Duel duel;
+        Formation place;       // next to another member
+        Holding track;
+        Vec3 axis;             // where the team was looking when it began
+        double altitude = 0, side = 0, calm = 0;
+        std::string told;      // what was said last
+        bool reserve = false;
+    };
     struct Climb { double heading = 0, altitude = 0; double slow = 0; };
     struct Appointment { GeoPoint point; double left = 0; double turned = 0, lastTrack = 0; };
     struct Line {
@@ -211,7 +270,7 @@ private:
         std::optional<GeoPoint> from;
     };
     struct Hand { double roll = 0, pull = 0, rudder = 0, throttle = 0.5; double silence = 0; };
-    using Task = std::variant<Cruise, Route, Orbit, Formation, HardTurn, Aerobatics, Duel, Holding, Climb, Appointment, Line, Test, Hand>;
+    using Task = std::variant<Cruise, Route, Orbit, Formation, HardTurn, Aerobatics, Duel, Holding, Climb, Appointment, Line, Test, Hand, Team>;
 
     struct Sideways { double acceleration = 0; double bank = 0; }; // m/s^2 to the right, and the most bank to use
 
@@ -252,6 +311,13 @@ private:
     Demand hold(const State& s, const Vec3& wanted, const Vec3& up, bool strictly) const;
     Demand flyDuel(const State& s, Duel& duel, const std::vector<Traffic>& traffic, const std::string& ownId,
                    const Autopilot& ap, double dt);
+    Demand steer(const State& s, Vec3 aim, double speed, double effort, double height, double middle, double& tired,
+                 const std::vector<Traffic>& traffic, const std::string& ownId, const Autopilot& ap, double dt);
+    static void begin(Duel& duel, Tactic tactic, bool byItself);
+    std::optional<Demand> flyTactic(const State& s, Duel& duel, const std::vector<Traffic>& traffic, const std::string& ownId,
+                                    const Autopilot& ap, double dt); // nothing once it is over
+    Demand flyTeam(const State& s, Team& team, const std::vector<Traffic>& traffic, const std::string& ownId, const Autopilot& ap, double dt);
+    void answer(const std::vector<Traffic>& traffic, const std::string& ownId);
     // The most load worth pulling: beyond it the speed goes and the turn gets slower instead of tighter.
     double usableLoad(const State& s, const Autopilot& ap) const;
     Demand pullUp(const State& s) const;
@@ -282,6 +348,9 @@ private:
     double avoidClear_ = 0;
     bool pullingUp_ = false;
     bool lowFuel_ = false;
+    double bubble_ = 220;       // m that a duel keeps between aircraft, for the next step only
+    double rocking_ = 0;        // s left of rocking the wings
+    std::string answered_;      // who asked to be followed last
     std::vector<std::string> news_;
 };
 

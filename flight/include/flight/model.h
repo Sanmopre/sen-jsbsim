@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -70,6 +71,7 @@ struct Model {
     double glideSpeed = 0;               // of the longest glide, m/s
     double glideRatio = 0;               // metres forward for each metre down in it
     double turnSpeed = 0, turnLoad = 1;  // the fastest turn that it can keep up: m/s and g
+    double turnRate() const { return turnSpeed > 0 ? 9.80665 * std::sqrt(turnLoad * turnLoad - 1) / turnSpeed : 0; } // rad/s
 
     // Hands of the pilot, tuned with tools/tune against the JSBSim model.
     double tuneQbar = 5000;              // Pa, dynamic pressure at which the gains hold as written

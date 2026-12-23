@@ -162,6 +162,7 @@ std::string Pilot::task() const
         }
         std::string operator()(const Duel& d) const
         {
+            if (d.tactic && !d.byItself) return text("%s, %s", toString(*d.tactic), d.rivals.front().c_str());
             if (!d.attack) return "evading";
             return d.defend ? "mock fight" : "chasing " + d.rivals.front();
         }
@@ -170,6 +171,7 @@ std::string Pilot::task() const
         std::string operator()(const Appointment& a) const { return text("due over a point in %d s", int(std::lround(std::max(0.0, a.left)))); }
         std::string operator()(const Line&) const { return "following a drawn line"; }
         std::string operator()(const Test& t) const { return toString(t.kind); }
+        std::string operator()(const Team& t) const { return text("%s, %d aircraft", toString(t.order.tactic), int(t.order.members.size())); }
         std::string operator()(const Hand&) const { return "flown by hand"; }
     };
     return std::visit(Names{}, task_);
@@ -177,14 +179,17 @@ std::string Pilot::task() const
 
 std::string Pilot::leader() const
 {
-    const auto* f = std::get_if<Formation>(&task_);
-    return f ? f->leader : "";
+    if (const auto* f = std::get_if<Formation>(&task_)) return f->leader;
+    if (const auto* d = std::get_if<Duel>(&task_)) return d->place.leader;
+    if (const auto* t = std::get_if<Team>(&task_)) return t->fighting ? "" : t->place.leader;
+    return "";
 }
 
 std::string Pilot::chasing() const
 {
-    const auto* d = std::get_if<Duel>(&task_);
-    return d ? d->target : "";
+    if (const auto* d = std::get_if<Duel>(&task_)) return d->target;
+    const auto* t = std::get_if<Team>(&task_);
+    return t && t->fighting ? t->duel.target : "";
 }
 
 std::optional<double> Pilot::targetHeading() const
@@ -233,6 +238,8 @@ Demand Pilot::fly(const State& s, const std::vector<Traffic>& traffic, const std
         say("low on fuel");
     }
     lookOut(s, traffic, ownId, dt);
+    answer(traffic, ownId);
+    if (rocking_ > 0) rocking_ -= dt;
 
     if (tooLow(s)) {
         if (!pullingUp_) {
@@ -252,6 +259,7 @@ Demand Pilot::fly(const State& s, const std::vector<Traffic>& traffic, const std
         return flyHardTurn(s, turn, ap, dt);
     }
     if (auto* d = std::get_if<Duel>(&task_)) return flyDuel(s, *d, traffic, ownId, ap, dt);
+    if (auto* t = std::get_if<Team>(&task_)) return flyTeam(s, *t, traffic, ownId, ap, dt);
     if (auto* f = std::get_if<Formation>(&task_)) {
         if (const auto d = flyFormation(s, *f, traffic, ownId, ap, dt)) return *d;
     }
@@ -295,6 +303,10 @@ Pilot::Sideways Pilot::towards(const State& s, double wanted, double current, Si
 // Ordinary flight: turn sideways as asked, and look after altitude and speed.
 Demand Pilot::cruise(const State& s, const Autopilot& ap, Sideways turn, double dt)
 {
+    if (rocking_ > 0) {
+        turn.acceleration += kGravity * std::tan(0.45) * std::sin(2 * kPi * rocking_ / 3.5);
+        turn.bank = std::max(turn.bank, 0.45);
+    }
     const Vec3 path = normalized(s.airVelocity, s.forward);
     const double v = s.airspeed;
     const double gamma = std::asin(clamp(-path.z, -1, 1));
@@ -835,6 +847,7 @@ Demand Pilot::flyDuel(const State& s, Duel& duel, const std::vector<Traffic>& tr
     if (!duel.arena) duel.arena = s.position;
     duel.chosen += dt;
 
+    const bool visiting = duel.tactic == Tactic::intercept || duel.tactic == Tactic::identify; // nobody is anybody's prey
     const auto isRival = [&](const std::string& id) {
         return std::find(duel.rivals.begin(), duel.rivals.end(), id) != duel.rivals.end();
     };
@@ -851,11 +864,11 @@ Demand Pilot::flyDuel(const State& s, Duel& duel, const std::vector<Traffic>& tr
         const double range = norm(gap);
         const double offMyNose = angle(gap, path), offItsNose = angle(-gap, t.velocity);
         const bool same = t.id == duel.threat;
-        if (duel.defend && !t.surface && (duel.onTail < 3 || same) && range < (same ? 2500 : 1500) && offItsNose < (same ? 0.8 : 0.45) && offMyNose > 1.4) {
+        if (duel.defend && !visiting && !t.surface && (duel.onTail < 3 || same) && range < (same ? 2500 : 1500) && offItsNose < (same ? 0.8 : 0.45) && offMyNose > 1.4) {
             const double danger = 1 / (range + 300) / (0.3 + offItsNose);
             if (danger > worst) worst = danger, threat = &t;
         }
-        if (duel.attack) {
+        if (duel.attack && (duel.only.empty() || duel.only == t.id)) {
             double cost = range / 1500 + 1.5 * offMyNose;
             for (const Traffic& other : traffic)
                 if (other.chasing == t.id && !isRival(other.id)) cost += 1.5; // leave it to the others
@@ -880,6 +893,15 @@ Demand Pilot::flyDuel(const State& s, Duel& duel, const std::vector<Traffic>& tr
         duel.leaving = false;
     }
     if (target && !duel.defend && staysOverhead(s, *target, 0, dt)) return circleOver(s, *target, traffic, ownId, ap, dt);
+    // Who turns worse than the other one had better not try: come from above and leave again.
+    if (duel.defend && !duel.tactic && target && target->turnRate > 0 && model_.turnRate() < 0.9 * target->turnRate) {
+        say(target->id + " turns better, using height and speed");
+        begin(duel, Tactic::energyFight, true);
+    }
+    if (duel.tactic) {
+        if (duel.byItself && !target) duel.tactic.reset();
+        else if (const auto d = flyTactic(s, duel, traffic, ownId, ap, dt)) return *d;
+    }
     double height = s.heightAboveGround;
 
     const double cruiseTas = tasFor(s, model_.cruiseSpeed);
@@ -953,8 +975,17 @@ Demand Pilot::flyDuel(const State& s, Duel& duel, const std::vector<Traffic>& tr
         if (norm(flat) > 12000) aim = normalized(aim + normalized(flat) * 0.8, path);
     }
 
+    return steer(s, aim, speed, effort, height, duel.arena->alt, duel.tired, traffic, ownId, ap, dt);
+}
+
+// Points the flight path at `aim` within what the airframe, the ground and the others allow.
+Demand Pilot::steer(const State& s, Vec3 aim, double speed, double effort, double height, double middle, double& tired,
+                    const std::vector<Traffic>& traffic, const std::string& ownId, const Autopilot& ap, double dt)
+{
+    const Vec3 path = normalized(s.airVelocity, s.forward);
+    const double v = s.airspeed;
     // The deck and the top of the arena.
-    const double deck = 4 * floor_, top = std::min(0.75 * model_.ceiling, duel.arena->alt + 2500);
+    const double deck = 4 * floor_, top = std::min(0.75 * model_.ceiling, middle + 2500);
     const double soon = height - 5 * std::max(0.0, s.velocity.z); // where this descent leads
     if (soon < 3 * deck) aim.z = std::min(aim.z, clamp((soon - deck) / (3 * deck), -0.5, 1.0));
     if (s.position.alt > top - 500) aim.z = std::max(aim.z, clamp((s.position.alt - top) / 800, -0.4, 0.5));
@@ -970,27 +1001,27 @@ Demand Pilot::flyDuel(const State& s, Duel& duel, const std::vector<Traffic>& tr
     aim = normalized(aim, path);
 
     // Some pull harder than others, and nobody keeps it up for long. Without this, equals would circle for ever.
-    duel.tired = clamp(duel.tired + (s.load > 0.55 * model_.maxLoad ? dt / 25 : -dt / 15), 0, 1);
-    effort *= (0.65 + 0.35 * skill(ownId)) * (1 - 0.3 * duel.tired);
+    tired = clamp(tired + (s.load > 0.55 * model_.maxLoad ? dt / 25 : -dt / 15), 0, 1);
+    effort *= (0.65 + 0.35 * skill(ownId)) * (1 - 0.3 * tired);
     const double limit = std::min(std::max(1.5, effort * model_.maxLoad), effort * usableLoad(s, ap) / 0.8) * kGravity;
-    const double off = angle(aim, path);
+    const double off = angleBetween(aim, path);
     Vec3 across_ = across(aim, path);
     if (norm(across_) < 0.05 && off > 1.5) across_ = rightOf(path); // straight behind: any side will do
     const Vec3 weightless = -across({0, 0, kGravity}, path);
     Vec3 lift = weightless + normalized(across_, rightOf(path)) * std::min(0.9 * v * off, limit);
 
     // Nobody wants to touch. This goes before everything else.
+    const double bubble = std::exchange(bubble_, 220);
     for (const Traffic& t : traffic) {
         const Vec3 gap = offsetNed(s.position, t.position), motion = t.velocity - s.velocity;
         if (t.id == ownId || norm(gap) < 1 || norm(gap) > 3000) continue;
         const double when = clamp(-dot(gap, motion) / std::max(1.0, dot(motion, motion)), 0, 5);
         const Vec3 pass = gap + motion * when;
         const double miss = norm(pass);
-        constexpr double kBubble = 220;
-        if (miss > kBubble) continue;
+        if (miss > bubble) continue;
         const Vec3 fallback = t.id < ownId ? kUp : -kUp;
         const Vec3 away = normalized(across(miss > 15 ? -pass : fallback, path), upOf(path));
-        const double urgency = clamp(1.3 * (1 - miss / kBubble) + (when < 2.5 ? 0.4 : 0), 0, 1);
+        const double urgency = clamp(1.3 * (1 - miss / bubble) + (when < 2.5 ? 0.4 : 0), 0, 1);
         lift = lift * (1 - urgency) + (weightless + away * limit) * urgency;
         phase_ = "keeping clear of " + t.id;
     }
@@ -1047,7 +1078,7 @@ void Pilot::lookOut(const State& s, const std::vector<Traffic>& traffic, const s
     constexpr double kAhead = 40, kAside = 600, kAbove = 150; // s, m, m
     const bool busy = std::holds_alternative<Aerobatics>(task_) || std::holds_alternative<HardTurn>(task_) ||
                       std::holds_alternative<Line>(task_) || std::holds_alternative<Test>(task_) || std::holds_alternative<Hand>(task_) ||
-                      (std::holds_alternative<Duel>(task_) && !overhead_.on);
+                      ((std::holds_alternative<Duel>(task_) || (std::get_if<Team>(&task_) && std::get<Team>(task_).fighting)) && !overhead_.on);
     // A formation is put in the air one by one: give each a moment to take its place before it counts as traffic.
     if (!settled()) {
         age_ += dt;
@@ -1059,7 +1090,9 @@ void Pilot::lookOut(const State& s, const std::vector<Traffic>& traffic, const s
     for (const Traffic& t : traffic) {
         if (t.id == ownId || !t.settled || t.surface) continue;
         // Aircraft in the same formation look after each other by keeping their places.
+        if (t.chasing == ownId || t.asks == ownId) continue; // it keeps clear, and dodging would only make that harder
         if (!overhead_.on && (t.id == flown || t.leader == ownId || (!flown.empty() && t.leader == flown))) continue;
+        if (!t.group.empty() && t.group == group()) continue;
         const Vec3 gap = offsetNed(s.position, t.position);
         const Vec3 closing = t.velocity - s.velocity;
         const Vec3 flat{closing.x, closing.y, 0};
