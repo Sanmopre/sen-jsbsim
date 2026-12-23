@@ -101,6 +101,21 @@ dialog .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
 .parts i { height: 6px; background: var(--well); position: relative; border-radius: 3px; overflow: hidden; }
 .parts i::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--from); width: var(--size); background: var(--amber); }
 
+#hud { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#give_back { display: none; position: fixed; right: var(--gap); top: var(--gap); background: var(--panel); }
+.flying :is(header, #roster, #panel, #cameras, #radio, #credit, #labels .plane) { display: none !important; }
+.flying #give_back { display: block; }
+.flying #hint { top: 122px; }
+#fly { width: 440px; }
+#fly label { grid-template-columns: 1fr 270px; }
+#fly label.tick { display: flex; gap: 6px; }
+#fly label.tick input { min-height: 0; }
+#fly h3 { margin: 4px 0 0; font-size: 13px; font-weight: 600; }
+#fly table { border-collapse: collapse; font-size: 12px; width: 100%; }
+#fly th, #fly td { text-align: left; padding: 2px 8px 2px 0; font-weight: 400; border-bottom: 1px solid var(--line); }
+#fly th, #fly td:first-child { color: var(--soft); }
+#fly_axes { display: grid; gap: 6px; }
+#fly_ended { color: var(--amber); }
 
 #camera_box { padding: 0 12px 12px; display: grid; gap: 9px; }
 #camera_box .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }

@@ -173,9 +173,9 @@ Reply SmartAircraftImpl::flyLineImpl(const Route& points)
     return tell({}, [&](flight::Pilot& p) { return p.flyLine(line); });
 }
 
-Reply SmartAircraftImpl::takeStickImpl(f64 roll, f64 pull, f64 rudder, f64 throttle)
+Reply SmartAircraftImpl::takeStickImpl(f64 roll, f64 pull, f64 rudder, f64 throttle, bool brakes)
 {
-    return tell({roll, pull, rudder, throttle}, [&](flight::Pilot& p) { return p.takeStick(roll, pull, rudder, throttle); });
+    return tell({roll, pull, rudder, throttle}, [&](flight::Pilot& p) { return p.takeStick(roll, pull, rudder, throttle, brakes); });
 }
 
 Reply SmartAircraftImpl::useTacticImpl(const Tactic& tactic, const std::string& rival)

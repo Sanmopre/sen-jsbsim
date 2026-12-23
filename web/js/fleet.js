@@ -1,7 +1,6 @@
 // The fleet as the web page, the scenarios, the tests and the commander see it.
 import { Sen } from './sen.js';
 
-const LAG = 130; // ms that the page draws behind, so that there is always a next position
 const KEEP = 4; // positions kept for each aircraft, to draw smoothly between them
 
 export class Fleet extends EventTarget {
@@ -23,6 +22,7 @@ export class Fleet extends EventTarget {
     recorder = { state: 'idle', path: '', seconds: 0, length: 0, recordings: [] };
     buses = null;      // of the fleet manager: { aircraftBus, contactBus, entityBus, effectBus, detonationBus, platformBus, recordingBus }
     clock = Infinity;  // our clock minus the one of the simulation, ms
+    lag = 130;         // ms that the page draws behind, so that there is always a next position
 
     #cameraBus;
     #latest = NaN;     // time of the simulation in the last message about an aircraft, ms
@@ -300,13 +300,15 @@ export class Fleet extends EventTarget {
             a.smoke ??= [];
             const puff = { time, lat: instruments.latitudeDeg, lon: instruments.longitudeDeg, alt: instruments.altitudeFt * 0.3048, colour: instruments.smoke }, last = a.smoke.at(-1);
             // Close together, however far it flew since the last news of it, unless the smoke was off then.
-            const on = last && last.time === a.samples.at(-2)?.time && time - last.time < 1500;
-            const between = on ? Math.min(20, Math.floor(Math.hypot(distanceBetween(last, puff), puff.alt - last.alt) / 15)) : 0;
+            const on = last && a.smokedAt === a.samples.at(-2)?.time && time - last.time < 1500;
+            const metres = on ? Math.hypot(distanceBetween(last, puff), puff.alt - last.alt) : Infinity;
+            a.smokedAt = time;
+            const between = on ? Math.min(20, Math.floor(metres / 15)) : 0;
             for (let i = 1; i < between; ++i) {
                 const f = i / between, mix = k => last[k] + (puff[k] - last[k]) * f;
                 a.smoke.push({ time: mix('time'), lat: mix('lat'), lon: mix('lon'), alt: mix('alt'), colour: puff.colour });
             }
-            a.smoke.push(puff);
+            if (metres > 12) a.smoke.push(puff);
             if (a.smoke.length > 3000) a.smoke.splice(0, a.smoke.length - 3000);
         }
         const last = a.trail.at(-1);
@@ -319,7 +321,7 @@ export class Fleet extends EventTarget {
 
     // When the page draws the aircraft as they were at `time`. Shots are so fast that they have to keep to the same moment.
     #shownAt(time) {
-        const at = time + this.clock + LAG;
+        const at = time + this.clock + this.lag;
         return Number.isFinite(at) ? at : Date.now();
     }
 
@@ -329,13 +331,14 @@ export class Fleet extends EventTarget {
 }
 
 // Where an aircraft is at this very moment, for drawing. It lags a little, so that it always lies between two positions.
-export function poseOf(aircraft, clock) {
+// `between` has the attitudes before and after, and how far it is from the one to the other.
+export function poseOf(aircraft, { clock, lag }) {
     const s = aircraft.samples;
     if (!s.length) {
         const i = aircraft.instruments;
         return i && { lat: i.latitudeDeg, lon: i.longitudeDeg, alt: i.altitudeFt * 0.3048, heading: i.headingDeg, pitch: i.pitchDeg, roll: i.rollDeg };
     }
-    const at = Date.now() - clock - LAG;
+    const at = Date.now() - clock - lag;
     let i = s.length - 1;
     while (i > 0 && s[i].time > at) --i;
     const a = s[i], b = s[Math.min(i + 1, s.length - 1)];
@@ -345,7 +348,7 @@ export function poseOf(aircraft, clock) {
     const turn = (x, y) => x + ((((y - x) % 360) + 540) % 360 - 180) * f;
     return {
         lat: mix(a.latitudeDeg, b.latitudeDeg), lon: mix(a.longitudeDeg, b.longitudeDeg), alt: mix(a.altitudeFt, b.altitudeFt) * 0.3048,
-        ...straightUp(a, b, f, turn, mix),
+        ...straightUp(a, b, f, turn, mix), between: [a, b, f],
     };
 }
 

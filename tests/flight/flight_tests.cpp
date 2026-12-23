@@ -753,6 +753,19 @@ void byHand()
     measure("lowest, m", sky.watches.at("one").lowest, 60, 1500);
 }
 
+// Two alike side by side at idle, one of them with the speed brakes out.
+void handBrakes()
+{
+    Sky sky;
+    Aircraft &with = sky.add("with", "t38", {}, 0, 0, 5000), &without = sky.add("without", "t38", {0, 3000, 0}, 0, 0, 5000);
+    for (int i = 0; i < 100; ++i) {
+        accept(with.pilot().takeStick(0, 0, 0, 0, true));
+        accept(without.pilot().takeStick(0, 0, 0, 0));
+        sky.fly(0.05);
+    }
+    measure("slower with the brakes, m/s", without.state().airspeed - with.state().airspeed, 3, 60);
+}
+
 // ---------------------------------------------------------------------------------------------- several aircraft
 
 void formation(const std::string& leader, const std::string& wingman)
@@ -1682,6 +1695,7 @@ int main(int argc, char** argv)
     cases.emplace_back("tow/refusals", towRefusals);
     cases.emplace_back("sequence", sequence);
     cases.emplace_back("by-hand", byHand);
+    cases.emplace_back("hand-brakes", handBrakes);
     cases.emplace_back("avoidance", avoidance);
     cases.emplace_back("chase", chase);
     cases.emplace_back("mock-fight", mockFight);

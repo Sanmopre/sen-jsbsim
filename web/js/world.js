@@ -1,10 +1,10 @@
 // The view: aircraft, their trails and the ground in 3D, with a camera that also makes it a map.
 import {
     BufferAttribute, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Euler, Fog, Group, HemisphereLight,
-    CanvasTexture, Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, Points, PointsMaterial, Scene, SphereGeometry, Vector3, WebGLRenderer,
+    CanvasTexture, Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, Points, PointsMaterial, Quaternion, Scene, SphereGeometry, Vector3, WebGLRenderer,
 } from '../vendor/three.js';
 import { Ground, Plane } from './ground.js';
-import { buildContact, buildPlane } from './planes.js';
+import { buildCabin, buildContact, buildPlane } from './planes.js';
 import { poseOf } from './fleet.js';
 
 const RAD = Math.PI / 180;
@@ -16,6 +16,8 @@ const SMOKE_TIME = 240; // s that smoke hangs in the air
 const PUFFS = 40000; // at most
 const BLASTS = { small: 15, medium: 40, large: 90 }; // m, how far the fire of an explosion reaches
 const BLAST_TIME = 2.5; // s
+
+const INSIDE = 70; // degrees that a pilot sees from top to bottom
 
 const FRUSTUM = new LineBasicMaterial({ color: 0xffe08a });
 
@@ -33,6 +35,10 @@ export class World {
     onPlace = null;       // set while the user marks points on the ground: ({ lat, lon })
     cameras = false;      // whether to show the cameras for Iris
     through = null;       // name of the camera for Iris that the view looks through, or null
+    onDrawn = () => {};   // after each picture: (width, height)
+    head = { yaw: 0, pitch: 0 }; // where the pilot looks in the cockpit, degrees to the right and up
+    #cabin = null;        // around the pilot, in the cockpit
+    #turned = new Quaternion(); // the head, which moves softly
     #frusta = new Map();  // name of a camera to { lines, label, shape }
     #planes = new Map();
     #points = [];
@@ -92,16 +98,52 @@ export class World {
     look(view, name = this.#follow) {
         this.through = null;
         this.#view = view;
+        this.#getOut();
         if (view === 'map') {
             Object.assign(this.#look, { turn: 0, tilt: 89.9 * RAD, away: Math.max(this.#look.away, 60000) });
         } else {
             if (name && this.#planes.has(name)) this.#follow = name;
             const plane = this.#planes.get(this.#follow);
             const near = (plane?.shape.length ?? 15) * 5;
+            if (view === 'cockpit') return this.#enter(plane);
             if (view === 'behind') Object.assign(this.#look, { turn: 0, tilt: 12 * RAD, away: near });
             else if (this.#look.tilt > 80 * RAD || this.#look.away > 20000) Object.assign(this.#look, { turn: 30 * RAD, tilt: 22 * RAD, away: near * 2.5 });
         }
     }
+
+    // Puts the camera on the seat of the pilot.
+    #enter(plane) {
+        if (!plane?.shape.seat) return this.look('behind');
+        this.#look.away = 50;
+        this.head = { yaw: 0, pitch: 0 };
+        this.#turned.identity();
+        plane.shape.glass.visible = false;
+        this.#cabin = buildCabin(plane.shape.wideCabin);
+        plane.group.add(this.#cabin.group);
+        this.#cabin.group.position.copy(plane.shape.seat);
+        this.#cabin.leave = () => { plane.group.remove(this.#cabin.group); plane.shape.glass.visible = true; };
+    }
+
+    #getOut() {
+        this.#cabin?.leave();
+        this.#cabin?.dispose();
+        this.#cabin = null;
+    }
+
+    // Where an aircraft or contact is drawn now: { at, turn }, or nothing.
+    where(name) {
+        const { position: at, quaternion: turn } = this.#planes.get(name)?.group ?? {};
+        return at && { at, turn };
+    }
+
+    // Where a point is in the window, and whether it is in front of the camera.
+    project(at) {
+        const p = (this._q ??= new Vector3()).copy(at).applyMatrix4(this.#camera.matrixWorldInverse), front = p.z < 0;
+        p.applyMatrix4(this.#camera.projectionMatrix);
+        return { x: ((p.x + 1) / 2) * this.canvas.clientWidth, y: ((1 - p.y) / 2) * this.canvas.clientHeight, front };
+    }
+
+    get cameraAt() { return this.#camera.position; }
 
     follow(name) {
         this.through = null;
@@ -117,6 +159,7 @@ export class World {
         const centre = poses.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(poses.length);
         const reach = Math.max(...poses.map(p => p.distanceTo(centre)));
         this.#follow = this.through = null;
+        this.#getOut();
         this.#view = tilt > 80 ? 'map' : 'around';
         Object.assign(this.#look, { centre, tilt: Math.min(tilt, 89.9) * RAD, turn: tilt > 80 ? 0 : 30 * RAD, away: Math.max(400, reach * 3.2) });
     }
@@ -177,13 +220,16 @@ export class World {
     remove(name) {
         const plane = this.#planes.get(name);
         if (!plane) return;
+        if (this.#follow === name) this.#getOut();
         for (const o of [plane.group, plane.trail, plane.mast]) this.#scene.remove(o);
         plane.shape.dispose();
         plane.trail.geometry.dispose();
         plane.mast.geometry.dispose();
         plane.label.remove();
         this.#planes.delete(name);
-        if (this.#follow === name) this.#follow = null;
+        if (this.#follow !== name) return;
+        this.#follow = null;
+        if (this.#view === 'cockpit') this.look('around', null);
     }
 
     explode({ lat, lon, alt, size }) {
@@ -231,18 +277,24 @@ export class World {
         this.#route();
         this.renderer.render(this.#scene, this.#camera);
         this.#write(w, h);
+        this.onDrawn(w, h);
     }
 
     #pose(name, plane) {
-        const pose = poseOf(this.fleet.find(name), this.fleet.clock);
+        const pose = poseOf(this.fleet.find(name), this.fleet);
         if (!pose) return;
         plane.group.position.set(this.plane.x(pose.lon), pose.alt, this.plane.z(pose.lat));
-        plane.group.rotation.set(pose.pitch * RAD, -pose.heading * RAD, -pose.roll * RAD);
+        if (pose.between) {
+            // Straight from the one attitude to the other: angles of their own would jump near the vertical.
+            const [a, b, f] = pose.between;
+            plane.group.quaternion.copy(attitude(a)).slerp(attitude(b), f);
+        } else plane.group.rotation.set(pose.pitch * RAD, -pose.heading * RAD, -pose.roll * RAD);
         plane.heading = pose.heading * RAD;
     }
 
     #aim() {
         const look = this.#look, followed = this.#planes.get(this.#follow);
+        if (this.#cabin && followed) return this.#sit(followed);
         if (followed) look.centre.copy(followed.group.position);
         else if (this.#view === 'map') look.centre.y = 0;
         let turn = look.turn;
@@ -259,6 +311,16 @@ export class World {
         this.#camera.near = Math.max(1, look.away * 0.002);
         this.#camera.updateProjectionMatrix();
         this.#camera.lookAt(look.centre);
+        this.#camera.updateMatrixWorld();
+    }
+
+    #sit({ group, shape }) {
+        this.#look.centre.copy(group.position);
+        this.#turned.slerp(new Quaternion().setFromEuler(new Euler(this.head.pitch * RAD, -this.head.yaw * RAD, 0, 'YXZ')), 0.25);
+        this.#camera.near = 0.05;
+        this.#camera.updateProjectionMatrix();
+        this.#camera.position.copy(shape.seat).applyQuaternion(group.quaternion).add(group.position);
+        this.#camera.quaternion.copy(group.quaternion).multiply(this.#turned);
         this.#camera.updateMatrixWorld();
     }
 
@@ -290,7 +352,7 @@ export class World {
 
     #lookThrough() {
         const camera = this.through && this.fleet.cameras.get(this.through), pose = camera && this.#cameraPose(camera, false);
-        const { fov = 45 } = pose ? edgesOf(camera) : {};
+        const { fov = this.#cabin ? INSIDE : 45 } = pose ? edgesOf(camera) : {};
         if (this.#camera.fov !== fov) {
             this.#camera.fov = fov;
             this.#camera.updateProjectionMatrix();
@@ -351,7 +413,7 @@ export class World {
         }
         if (ribbon.length > LONGEST - 1) ribbon.splice(0, ribbon.length - LONGEST + 1);
         // The aircraft is drawn a moment in the past: leave out what it has not reached yet.
-        const shown = Date.now() - this.fleet.clock - 130;
+        const shown = Date.now() - this.fleet.clock - this.fleet.lag;
         const p = trail.geometry.attributes.position.array, c = trail.geometry.attributes.color.array;
         let n = 0;
         const put = (at, wing, age) => {
@@ -366,6 +428,7 @@ export class World {
         put(group.position, new Vector3(1, 0, 0).applyEuler(group.rotation), 0);
         trail.geometry.attributes.position.needsUpdate = trail.geometry.attributes.color.needsUpdate = true;
         trail.geometry.setDrawRange(0, Math.max(0, (n / 2 - 1) * 6));
+        trail.visible = !(this.#cabin && plane === this.#planes.get(this.#follow));
     }
 
     // From the tail of whoever tows to the nose of the glider.
@@ -387,7 +450,7 @@ export class World {
     // The smoke of a display drifts away with the wind and gets thinner.
     #smoke() {
         const p = this.smoke.geometry.attributes.position.array, c = this.smoke.geometry.attributes.color.array;
-        const now = Date.now() - this.fleet.clock - 130, { windKt, windFromDeg } = this.fleet.weather;
+        const now = Date.now() - this.fleet.clock - this.fleet.lag, { windKt, windFromDeg } = this.fleet.weather;
         const drift = -windKt * 0.514, east = Math.sin(windFromDeg * RAD) * drift, south = -Math.cos(windFromDeg * RAD) * drift;
         let n = 0;
         for (const name of this.#planes.keys()) {
@@ -478,7 +541,7 @@ export class World {
         const a = mast.geometry.attributes.position;
         a.array.set([x, y, z, x, this.ground.height(x, z), z]);
         a.needsUpdate = true;
-        mast.visible = this.#look.away > 600;
+        mast.visible = this.#look.away > 600 && !this.#cabin;
     }
 
     // The route that the first of the selected aircraft flies, or the one being marked.
@@ -524,7 +587,7 @@ export class World {
             const x = this.plane.x(p.lon), z = this.plane.z(p.lat);
             const at = new Vector3(x, this.ground.height(x, z), z);
             const away = at.distanceTo(this.#camera.position);
-            place(p.element, at, 0, 0, !p.place || (away < 260000 && this.#look.away > 1500) || (this.#view === 'map' && away < 1.5e6));
+            place(p.element, at, 0, 0, !p.place || (away < 260000 && (this.#look.away > 1500 || (this.#cabin && away < 60000))) || (this.#view === 'map' && away < 1.5e6));
         }
     }
 
@@ -568,6 +631,10 @@ export class World {
             moved += Math.abs(dx) + Math.abs(dy);
             if (moved < 5) return;
             this.through = null;
+            if (this.#cabin) {
+                this.head = { yaw: clamp(this.head.yaw - dx * 0.2, 150), pitch: clamp(this.head.pitch + dy * 0.2, 85) };
+                return;
+            }
             // On the map a drag moves the map; elsewhere it turns the camera, and with Shift or the right button moves it.
             if (this.#view === 'map' || e.shiftKey || e.buttons === 2) {
                 this.#follow = null;
@@ -597,6 +664,10 @@ export class World {
         canvas.addEventListener('pointercancel', up);
     }
 }
+
+const clamp = (x, most) => Math.max(-most, Math.min(most, x));
+
+const attitude = s => new Quaternion().setFromEuler(new Euler(s.pitchDeg * RAD, -s.headingDeg * RAD, -s.rollDeg * RAD, 'YXZ'));
 
 // Puffs of smoke: soft round dots, at least a few pixels wide so that they show from far away.
 function smoke() {

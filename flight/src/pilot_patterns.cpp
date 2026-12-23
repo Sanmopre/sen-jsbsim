@@ -189,10 +189,10 @@ Reply Pilot::flyExercise(Exercise exercise)
     return {true, text("flying %s %s", name[0] == 'e' ? "an" : "a", name)};
 }
 
-Reply Pilot::takeStick(double roll, double pull, double rudder, double throttle)
+Reply Pilot::takeStick(double roll, double pull, double rudder, double throttle, bool brakes)
 {
     Hand h;
-    h.roll = clamp(roll, -1, 1), h.pull = clamp(pull, -1, 1), h.rudder = clamp(rudder, -1, 1), h.throttle = clamp(throttle, 0, 1);
+    h.roll = clamp(roll, -1, 1), h.pull = clamp(pull, -1, 1), h.rudder = clamp(rudder, -1, 1), h.throttle = clamp(throttle, 0, 1), h.brakes = brakes;
     if (pullingUp_) return {false, "too low, I have it"};
     if (auto* now = std::get_if<Hand>(&task_)) *now = h;
     else become(h);
@@ -470,6 +470,7 @@ Demand Pilot::flyByHand(const State& s, const Hand& h) const
     d.loadOnset = model_.maxLoad;
     d.slip = -h.rudder * 6 * kDeg;
     d.throttle = h.throttle;
+    d.brakes = h.brakes;
     d.airspeed = s.airspeed;
     return d;
 }
