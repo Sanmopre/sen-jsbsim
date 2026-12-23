@@ -470,7 +470,7 @@ function append(list, item, most) {
 }
 
 function showTalk() {
-    write($('commander'), fleet.online ? fleet.commander : 'short orders only, no commander');
+    write($('commander'), fleet.online ? fleet.commander : 'short orders only');
     const lines = fleet.conversation, key = JSON.stringify(lines);
     if (key === showTalk.last) return;
     showTalk.last = key;
