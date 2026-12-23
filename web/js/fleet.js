@@ -158,21 +158,6 @@ export class Fleet extends EventTarget {
         return this.sen.invoke('fleet', 'fleetManager', 'setWeather', weather);
     }
 
-    // Records everything on the bus, until stopRecorder().
-    record() {
-        return this.sen.invoke('recordings', 'recordingManager', 'record');
-    }
-
-    // path: the folder of any sen recording, on the computer of the fleet
-    play(path) {
-        return this.sen.invoke('recordings', 'recordingManager', 'play', path);
-    }
-
-    // Ends recording or playing.
-    stopRecorder() {
-        return this.sen.invoke('recordings', 'recordingManager', 'stop');
-    }
-
     // Follows the cameras for Iris, and what Iris says about them. Tells `cameras`, `iris` and `feedback` (name).
     async watchCameras() {
         let irisBus;
@@ -223,6 +208,21 @@ export class Fleet extends EventTarget {
     // Holds the stick of a gimbal, x to the right and y up, from -1 to 1. Centres itself after a second.
     steer(name, x, y) {
         return this.sen.invoke('cameras', 'cameraManager', 'steer', name, x, y);
+    }
+
+    // Records everything on the bus, until stopRecorder().
+    record() {
+        return this.sen.invoke('recordings', 'recordingManager', 'record');
+    }
+
+    // path: the folder of any sen recording, on the computer of the fleet
+    play(path) {
+        return this.sen.invoke('recordings', 'recordingManager', 'play', path);
+    }
+
+    // Ends recording or playing.
+    stopRecorder() {
+        return this.sen.invoke('recordings', 'recordingManager', 'stop');
     }
 
     giveOrder(text) {

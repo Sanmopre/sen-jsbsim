@@ -14,10 +14,10 @@ ones of [config/fleet.yaml](../config/fleet.yaml), where [each can be changed](#
 | `local.contacts` | one for each platform of another program, with its name | `fleet.Contact` | What it is, who publishes it, and where it is. Only within this program |
 | `fleet.control` | `fleetManager` | `fleet.FleetManager` | Adding and removing aircraft, weather, explosions |
 | `fleet.control` | `commandManager` | `fleet.CommandPost` | Orders in plain language |
-| `fleet.control` | `recordingManager` | `fleet.RecordingManager` | [Recording and playing](#recordings) |
 | `fleet.control` | `cameraManager` | `fleet.CameraManager` | Making, changing and removing cameras for Iris |
 | `ig.env` | one for each camera, with its name | `iris.FreeView`, `iris.AttachView`, `iris.GimbalView` | The cameras that Iris shows |
 | `ig.env` | one for each sensor, with its name | `iris.ElectroOpticSensor`, `iris.InfraredSensor` | What the cameras see through |
+| `fleet.control` | `recordingManager` | `fleet.RecordingManager` | [Recording and playing](#recordings) |
 
 ## Choosing the buses
 

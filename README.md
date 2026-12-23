@@ -15,8 +15,8 @@ throttle and gear. You say what to do, from a web page or in plain language, and
 - **Missiles and bullets**, as in a video game and only for the picture: a missile goes straight at its target at one made-up
   speed, a bullet flies straight on, and whoever they reach flies on unharmed.
 - **Web page:** the whole fleet in 3D over real relief, or as a map, with instruments, trails and orders for one or many.
-- **Recordings:** record what happens with one button, and play any recording of sen, also those of other programs.
 - **Cameras for Iris:** free ones, attached ones and ones on a gimbal, with daylight and infrared sensors, made on the web page.
+- **Recordings:** record what happens with one button, and play any recording of sen, also those of other programs.
 - **Commander:** a program that turns orders in plain language into commands, with the help of Claude.
 - **A scenario over Huelva, Spain:** fourteen aircraft against five in a mock fight, with formations and aerobatics.
 
@@ -96,7 +96,7 @@ their last command.
 | `fleet.aircraft` | One [`fleet.SmartAircraft`](fleet/stl/fleet/fleet.stl) for each aircraft: instruments, task, and the commands |
 | `local.contacts` | One [`fleet.Contact`](fleet/stl/fleet/fleet.stl) for each platform of another program. Not sent over the network |
 | `ig.env` | The cameras and sensors for Iris: `iris.FreeView`, `iris.AttachView`, `iris.GimbalView`, `iris.ElectroOpticSensor`, `iris.InfraredSensor` |
-| `fleet.control` | `fleetManager` (add and remove aircraft, weather, explosions), `commandManager` (orders in plain language), `recordingManager` (record and play) and `cameraManager` (cameras for Iris) |
+| `fleet.control` | `fleetManager` (add and remove aircraft, weather, explosions), `commandManager` (orders in plain language), `cameraManager` (cameras for Iris) and `recordingManager` (record and play) |
 
 Every one of these buses can be changed in [config/fleet.yaml](config/fleet.yaml). See [Choosing the buses](docs/bus.md#choosing-the-buses).
 
