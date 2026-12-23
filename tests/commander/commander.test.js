@@ -1,8 +1,11 @@
-// Tests the commander without the simulation and without the Claude API: both are played by stand-ins.
+// Tests the commander without the simulation and without a language model: both are played by stand-ins.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { Commander } from '../../commander/commander.js';
-import { TOOLS, carryOut, picture, wrong } from '../../commander/tools.js';
+import { openService, readSettings } from '../../commander/services.js';
+import { AnthropicService } from '../../commander/services/anthropic.js';
+import { TOOLS, carryOut, picture, tidy, wrong } from '../../commander/tools.js';
 import { DISPLAYS, FORMATIONS, TEAM_TACTICS, places } from '../../web/js/catalog.js';
 import { dots, formationOf } from '../../web/js/picture.js';
 import { bearingTo, distanceBetween, pointFrom } from '../../web/js/fleet.js';
@@ -18,6 +21,7 @@ class StandInFleet extends EventTarget {
     contacts = new Map();
     orders = [];
     answers = [];
+    calls = []; // by radio
 
     constructor() {
         super();
@@ -42,6 +46,7 @@ class StandInFleet extends EventTarget {
         return { accepted: true, message: `${start.name} is flying` };
     }
     async until(test) { assert.ok(test()); }
+    async radio(order, from, text) { this.calls.push([order, from, text]); }
     async answer(...answer) {
         this.answers.push(answer);
         this.answered?.();
@@ -74,7 +79,7 @@ const says = text => ({ stop_reason: 'end_turn', content: [{ type: 'text', text 
 test('an order becomes commands and an answer', async () => {
     const fleet = new StandInFleet();
     const client = standInClient(uses(['fly', { aircraft: ['viper1', 'viper2'], heading_deg: 270, altitude_ft: 25000 }], ['orbit', { aircraft: ['herky'], latitude: 37.26, longitude: -6.95 }]), says('Vipers go west, herky circles over Huelva.'));
-    new Commander(fleet, client);
+    new Commander(fleet, new AnthropicService({}, client));
     fleet.give(7, 'vipers west at 25000, herky over Huelva');
     await fleet.answersTo(1);
     assert.deepEqual(fleet.answers, [[7, 'Vipers go west, herky circles over Huelva.', true]]);
@@ -83,6 +88,8 @@ test('an order becomes commands and an answer', async () => {
         ['viper1', 'setAltitude', 25000], ['viper2', 'setAltitude', 25000],
         ['herky', 'orbit', 37.26, -6.95, 8, true],
     ]);
+    // The pilots confirm by radio, the first one for all.
+    assert.deepEqual(fleet.calls, [[7, 'viper1', 'doing flyHeading, doing setAltitude, and 1 with me'], [7, 'herky', 'doing orbit']]);
     const [first, second] = client.requests;
     assert.match(first.messages[0].content, /viper1.*\n[^]*Order: vipers west/);
     assert.match(first.system, /f16: F-16C/);
@@ -93,7 +100,7 @@ test('an order becomes commands and an answer', async () => {
 test('the conversation only grows, so that it can be cached', async () => {
     const fleet = new StandInFleet();
     const client = standInClient(uses(['level_off', { aircraft: ['viper1'] }]), says('Done.'), says('Nothing to do.'));
-    new Commander(fleet, client);
+    new Commander(fleet, new AnthropicService({}, client));
     fleet.give(1, 'viper1, level off');
     await fleet.answersTo(1);
     fleet.give(2, 'thanks');
@@ -110,7 +117,7 @@ test('mistakes and refusals go back to the model', async () => {
     const client = standInClient(
         uses(['fly', { aircraft: ['viper9'], heading_deg: 10 }], ['fly', { aircraft: ['viper1'], heading_deg: 400 }], ['fly_figure', { aircraft: ['herky'], figures: ['loop'] }], ['land', {}]),
         says('herky cannot do that.'));
-    new Commander(fleet, client);
+    new Commander(fleet, new AnthropicService({}, client));
     fleet.give(1, 'nonsense');
     await fleet.answersTo(1);
     const [unknown, range, refused, tool] = client.requests[1].messages[2].content;
@@ -123,7 +130,7 @@ test('mistakes and refusals go back to the model', async () => {
 test('trouble with the API is explained, and the next order works again', async () => {
     const fleet = new StandInFleet();
     const client = standInClient(Object.assign(new Error('no'), { status: 401 }), Object.assign(new Error('no'), { status: 429 }), { stop_reason: 'refusal', content: [] }, says('Here again.'));
-    new Commander(fleet, client);
+    new Commander(fleet, new AnthropicService({}, client));
     for (let i = 1; i <= 4; ++i) fleet.give(i, 'hello');
     await fleet.answersTo(4);
     assert.match(fleet.answers[0][1], /sign in/);
@@ -133,10 +140,96 @@ test('trouble with the API is explained, and the next order works again', async 
     assert.equal(client.requests[3].messages.length, 1);
 });
 
+// A server like Ollama, LM Studio or llama.cpp, that gives these messages one after the other.
+async function standInServer(t, ...messages) {
+    const requests = [];
+    const server = createServer((request, response) => {
+        let body = '';
+        request.on('data', d => { body += d; });
+        request.on('end', () => {
+            requests.push({ url: request.url, headers: request.headers, body: JSON.parse(body) });
+            const next = messages.shift(), { status = 200, ...message } = next;
+            response.statusCode = status;
+            response.end(JSON.stringify(status === 200 ? { choices: [{ message, finish_reason: 'stop' }], usage: { prompt_tokens: message.tokens ?? 100 } } : message));
+        });
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => server.close());
+    return { requests, url: `http://127.0.0.1:${server.address().port}/v1/` };
+}
+const asks = (...tools) => ({ role: 'assistant', content: '', tool_calls: tools.map(([name, input], i) => ({ id: `c${i}`, type: 'function', function: { name, arguments: typeof input === 'string' ? input : JSON.stringify(input) } })) });
+
+test('a model on this computer commands as well', async t => {
+    const { requests, url } = await standInServer(t,
+        asks(['fly', { aircraft: 'viper1', heading_deg: '270', altitude_ft: null }], ['fly', '{"aircraft": ["viper1"'], ['drop_flares', { aircraft: ['viper2'] }]),
+        { role: 'assistant', content: '<think>Is that all?</think>\nViper1 goes west.' }, { role: 'assistant', content: 'Nothing to do.' });
+    const fleet = new StandInFleet();
+    new Commander(fleet, await openService({ api: 'openai', url, model: 'small', key: 'secret' }));
+    fleet.give(1, 'viper1 west');
+    await fleet.answersTo(1);
+    fleet.give(2, 'thanks');
+    await fleet.answersTo(2);
+    assert.deepEqual(fleet.orders, [['viper1', 'flyHeading', 270, 'shortest'], ['viper2', 'dropFlares', 6]]);
+    assert.deepEqual(fleet.answers.map(a => a[1]), ['Viper1 goes west.', 'Nothing to do.']);
+    const [first, second, third] = requests;
+    assert.equal(first.url, '/v1/chat/completions');
+    assert.equal(first.headers.authorization, 'Bearer secret');
+    assert.equal(first.body.model, 'small');
+    assert.ok(!('reasoning_effort' in first.body));
+    assert.deepEqual(first.body.messages.map(m => m.role), ['system', 'user']);
+    assert.deepEqual(first.body.tools.map(f => f.function.name), TOOLS.map(f => f.name));
+    const results = second.body.messages.slice(-3);
+    assert.deepEqual(results.map(m => [m.role, m.tool_call_id]), [['tool', 'c0'], ['tool', 'c1'], ['tool', 'c2']]);
+    assert.match(results[1].content, /^Error: input must be of type object/);
+    assert.equal(third.body.messages.length, 8, 'the conversation goes on');
+});
+
+test('a full memory begins a new conversation', async t => {
+    const { requests, url } = await standInServer(t, { content: 'One.', tokens: 700 }, { content: 'Two.' });
+    const fleet = new StandInFleet();
+    new Commander(fleet, await openService({ api: 'openai', url, model: 'small', context: 1000 }));
+    for (const i of [1, 2]) { fleet.give(i, 'hello'); await fleet.answersTo(i); }
+    assert.equal(requests[1].body.messages.length, 2);
+});
+
+test('trouble with a model on this computer is explained', async t => {
+    const { url } = await standInServer(t, { status: 404, error: { message: 'model "small" not found' } }, { status: 401, error: 'no' }, { content: 'Here again.' });
+    const fleet = new StandInFleet();
+    new Commander(fleet, await openService({ api: 'openai', url, model: 'small' }));
+    for (let i = 1; i <= 3; ++i) fleet.give(i, 'hello');
+    await fleet.answersTo(3);
+    assert.match(fleet.answers[0][1], /small at .* says: model "small" not found/);
+    assert.match(fleet.answers[1][1], /does not accept the key/);
+    assert.equal(fleet.answers[2][1], 'Here again.');
+    const other = new StandInFleet();
+    new Commander(other, await openService({ api: 'openai', url: 'http://127.0.0.1:1/v1', model: 'small' }));
+    other.give(1, 'hello');
+    await other.answersTo(1);
+    assert.match(other.answers[0][1], /cannot reach the model at http:\/\/127\.0\.0\.1:1\/v1/);
+});
+
+test('the settings say which model it is', async () => {
+    const file = new URL('../../config/commander.json', import.meta.url);
+    const usual = await readSettings(file, {}, { ANTHROPIC_API_KEY: 'k' });
+    assert.deepEqual([usual.api, usual.model, usual.key], ['anthropic', 'claude-opus-5-6', 'k']);
+    const local = await readSettings(file, { use: 'ollama', model: 'mine', url: undefined }, {});
+    assert.deepEqual([local.api, local.url, local.model, local.key], ['openai', 'http://127.0.0.1:11434/v1', 'mine', undefined]);
+    await assert.rejects(readSettings(file, { use: 'parrot' }), /parrot is not among .* claude, ollama/);
+    await assert.rejects(openService({ api: 'morse' }), /"morse" is no api/);
+});
+
+test('what a small model writes a little wrong is put right', () => {
+    const schema = TOOLS.find(t => t.name === 'fly_route').input_schema;
+    assert.deepEqual(tidy(schema, { aircraft: '["viper1", "viper2"]', points: { latitude: '37', longitude: -7, speed_kt: null }, repeat: 'true' }),
+        { aircraft: ['viper1', 'viper2'], points: [{ latitude: 37, longitude: -7 }], repeat: true });
+    assert.equal(wrong(schema, tidy(schema, { aircraft: ['viper1'], points: [{ latitude: 'north' }] })), 'latitude must be of type number');
+    assert.match(wrong(schema, tidy(schema, null)), /must be of type object/);
+});
+
 test('a new order cuts a wait short', async () => {
     const fleet = new StandInFleet();
     const client = standInClient(uses(['wait', { seconds: 60 }]), says('First done.'), says('Second done.'));
-    new Commander(fleet, client);
+    new Commander(fleet, new AnthropicService({}, client));
     const begin = Date.now();
     fleet.give(1, 'wait a minute, then turn');
     await new Promise(resolve => setTimeout(resolve, 50));
@@ -149,7 +242,7 @@ test('a new order cuts a wait short', async () => {
 test('an order that never ends is stopped', async () => {
     const fleet = new StandInFleet();
     const client = standInClient(...Array.from({ length: 60 }, () => () => uses(['look', {}])));
-    new Commander(fleet, client);
+    new Commander(fleet, new AnthropicService({}, client));
     fleet.give(1, 'loop for ever');
     await fleet.answersTo(1);
     assert.match(fleet.answers[0][1], /too many steps/);

@@ -1,5 +1,5 @@
 // What Play.bat (Windows) and play (Linux) run: starts the fleet, opens its page in the browser, and stops it all again.
-// Options: --no-browser, and --commander to start the commander without ANTHROPIC_API_KEY (after `ant auth login`).
+// Options: --no-browser, and --commander to start the commander also without a key (after `ant auth login`).
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -75,6 +75,8 @@ while (!await isFleet(port)) await new Promise(resolve => setTimeout(resolve, 20
 console.log(`\n  The fleet is flying: ${pageAt(port)}\n  Close this window, or press Ctrl+C, to stop it.\n`);
 openBrowser(pageAt(port));
 
-if (process.env.ANTHROPIC_API_KEY || process.argv.includes('--commander')) {
+// The commander starts when its model needs no key, as those on this computer, or when the key is there.
+const { use, services } = JSON.parse(readFileSync(join(root, 'config', 'commander.json'), 'utf8')), { keyVariable } = services[use] ?? {};
+if (!keyVariable || process.env[keyVariable] || process.argv.includes('--commander')) {
     commander = spawn(process.execPath, [join(root, 'commander', 'main.js'), '--sen', `ws://127.0.0.1:${port}`], { stdio: ['ignore', 'inherit', 'inherit'] });
 }

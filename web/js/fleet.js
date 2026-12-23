@@ -229,6 +229,16 @@ export class Fleet extends EventTarget {
         return this.sen.invoke('command', 'commandManager', 'giveOrder', text);
     }
 
+    // An order that is carried out without the commander: only puts it in the conversation. Answers its number, like giveOrder().
+    noteOrder(text) {
+        return this.sen.invoke('command', 'commandManager', 'noteOrder', text);
+    }
+
+    // What a pilot says about an order.
+    radio(order, from, text, finished) {
+        return this.sen.invoke('command', 'commandManager', 'radio', order, from, text, finished);
+    }
+
     answer(order, text, finished) {
         return this.sen.invoke('command', 'commandManager', 'answer', order, text, finished);
     }
