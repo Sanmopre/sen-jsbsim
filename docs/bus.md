@@ -8,6 +8,7 @@ What the fleet publishes, and how to command it from another program. The full i
 |---|---|---|---|
 | `ig.result` | one for each aircraft, with its name | `rpr.Aircraft` | The aircraft for image generators and other simulations |
 | `ig.result` | `flare_<n>` | `rpr.Expendables` | A burning flare, for as long as it burns |
+| `ig.result` | `missile_<n>`, `bullet_<n>` | `rpr.Munition` | A missile or a bullet, for as long as it flies |
 | `ig.result` | `detonations` | `base.MunitionEventSource` | Explosions, as events |
 | `fleet.aircraft` | one for each aircraft, with its name | `fleet.SmartAircraft` | Instruments, task and commands |
 | `local.contacts` | one for each platform of another program, with its name | `fleet.Contact` | What it is, who publishes it, and where it is. Only within this program |
@@ -31,6 +32,19 @@ What the fleet publishes, and how to command it from another program. The full i
 
 Type 8.2.225.2.1.0.0. A flare leaves the aircraft to the left or right, is slowed down by the air, falls, and disappears
 after five seconds. Nothing in the simulation reacts to it.
+
+## Missiles and bullets: `rpr.Munition`
+
+Visual effects as in a video game. The numbers are made up, nothing about them is worked out, and nobody is harmed.
+
+| | Missile | Bullet |
+|---|---|---|
+| Type | 2.1.225.1.1.3.0, which Iris has a model for | 2.1.0.2.0.0.0, of no particular type |
+| Moves | Straight at where its target is now, at 500 m/s | Straight ahead, at 900 m/s |
+| Ends | At the target, at sea level, or after 30 seconds, always in an explosion | In an explosion when it comes within 8 m of somebody or reaches sea level; otherwise it disappears after 2 seconds |
+
+Their `munitionDetonation` has `heHitMedium` for a missile and `heHitSmall` for a bullet, the shot in `munitionObjectIdentifier`,
+who fired in `firingObjectIdentifier`, and who was reached, if anyone, in `targetObjectIdentifier`.
 
 ## Explosions: `munitionDetonation`
 
@@ -106,6 +120,8 @@ A refused command changes nothing.
 | `joinFormation` | Metres to the right, behind and above a leader, which can be a contact |
 | `chase`, `evade`, `mockFight` | Contests of flying, also with contacts |
 | `dropFlares` | 1 to 20 flares, four a second |
+| `fireMissile` | A missile after another aircraft or a contact, only for the picture |
+| `fireBullets` | 1 to 50 bullets straight ahead, ten a second, only for the picture |
 | `levelOff` | Drops the task |
 
 | On `manager` | What |

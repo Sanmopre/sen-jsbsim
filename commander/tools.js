@@ -37,9 +37,12 @@ export const TOOLS = [
     tool('chase', 'Gets behind another aircraft or a contact and stays there, whatever it does. Circles over what is too slow for that, such as a vehicle or a ship.',
         object({ aircraft, target: text('Name of the aircraft or contact to follow.'), distance_m: num('300 when left out.', 100, 5000) }, ['aircraft', 'target'])),
     tool('evade', 'Shakes off these rivals whenever they come up from behind.', object({ aircraft, rivals: list({ type: 'string' }, 'Names of aircraft or contacts.') }, ['aircraft', 'rivals'])),
-    tool('mock_fight', 'A contest of flying without weapons: each aircraft tries to get behind one of the rivals and shakes off those behind it. For a fight between two sides call it once for each side. Rivals can be contacts, which are not yours to command; vehicles and ships get low passes.',
+    tool('mock_fight', 'A contest of flying, in which nobody fires: each aircraft tries to get behind one of the rivals and shakes off those behind it. For a fight between two sides call it once for each side. Rivals can be contacts, which are not yours to command; vehicles and ships get low passes.',
         object({ aircraft, rivals: list({ type: 'string' }, 'Names of aircraft or contacts.') }, ['aircraft', 'rivals'])),
     tool('drop_flares', 'Drops burning flares, four a second. They are only for show.', object({ aircraft, count: num('6 when left out.', 1, 20) }, ['aircraft'])),
+    tool('fire_missile', 'Fires one missile, as in a video game, from each aircraft at a target. It follows the target and explodes there, only for show: nobody is harmed and the target flies on.',
+        object({ aircraft, target: text('Name of an aircraft or a contact.') }, ['aircraft', 'target'])),
+    tool('fire_bullets', 'Fires bullets straight ahead, ten a second. Only for show, nobody is harmed.', object({ aircraft, count: num('20 when left out.', 1, 50) }, ['aircraft'])),
     tool('level_off', 'Ends the task and flies straight and level.', object({ aircraft }, ['aircraft'])),
     tool('add_aircraft', 'Puts a new aircraft in the air, already flying.',
         object({ name: text('Unique, letters, digits and _, starting with a letter.'), model: text('One of the model ids in the picture.'), ...point, altitude_ft: altitude, heading_deg: num('True heading. 0 when left out.', 0, 360), team: one(['neutral', 'blue', 'red'], 'neutral when left out.') }, ['name', 'model'])),
@@ -199,6 +202,13 @@ export async function carryOut(fleet, name, input, wait) {
         break;
     case 'drop_flares':
         await tell(who, 'dropFlares', [Math.round(input.count ?? 6)]);
+        break;
+    case 'fire_missile':
+        seen([input.target]);
+        await tell(who.filter(n => n !== input.target), 'fireMissile', [input.target]);
+        break;
+    case 'fire_bullets':
+        await tell(who, 'fireBullets', [Math.round(input.count ?? 20)]);
         break;
     case 'level_off':
         await tell(who, 'levelOff', []);

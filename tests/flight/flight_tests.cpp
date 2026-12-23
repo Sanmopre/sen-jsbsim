@@ -788,6 +788,56 @@ void flares()
     measure("aircraft kept its altitude, m off", a.state().position.alt - a.pilot().targetAltitude(), -10, 10);
 }
 
+void shots()
+{
+    Sky sky;
+    Aircraft& a = sky.add("one", "f16");
+    sky.add("two", "f16", {3000, 800, 0});
+    refuse(a.fireBullets(0));
+    refuse(a.fireBullets(Aircraft::kMostBullets + 1));
+    accept(a.fireBullets(5));
+    refuse(a.fireBullets(1));
+    accept(a.fireMissile("two"));
+    std::map<std::uint32_t, Shot> last;
+    std::vector<Impact> impacts;
+    const auto look = [&] {
+        for (const Shot& s : sky.fleet.shots()) {
+            const bool missile = s.kind == Shot::Kind::missile;
+            check(std::abs(norm(s.velocity) - (missile ? Shot::kMissileSpeed : Shot::kBulletSpeed)) < 0.01, "the speed changed");
+            if (last.count(s.id)) {
+                check(norm(offsetNed(last[s.id].position, s.position) - s.velocity * Airframe::kStep) < 0.02, "a shot jumped");
+                check(missile || norm(s.velocity - last[s.id].velocity) < 1e-9, "a bullet turned");
+            }
+            last[s.id] = s;
+        }
+        for (Impact& i : sky.fleet.takeImpacts()) impacts.push_back(std::move(i));
+        return false;
+    };
+    sky.fly(20, look);
+    measure("shots seen", double(last.size()), 6, 6);
+    check(sky.fleet.shots().empty(), "the shots never end");
+    check(impacts.size() == 1 && impacts[0].hit == "two" && impacts[0].shot.from == "one", "the missile did not reach two");
+    if (!impacts.empty()) measure("time of the missile, s", impacts[0].shot.age, 3, 20);
+    check(sky.fleet.aircraft().size() == 2, "somebody was harmed");
+
+    // A bullet explodes on somebody right ahead, and on the ground.
+    impacts.clear();
+    sky.visitors.push_back({"ahead", moved(a.state().position, a.state().forward * 600), a.state().velocity, {}, false});
+    accept(a.fireBullets(1));
+    sky.fly(3, look);
+    check(impacts.size() == 1 && impacts[0].hit == "ahead", "the bullet did not reach the one ahead");
+
+    // A missile whose target has left goes straight on, and explodes when its time is up.
+    impacts.clear();
+    sky.add("three", "f16", {60000, 0, 0});
+    accept(a.fireMissile("three"));
+    sky.fly(1, look);
+    sky.watches.erase("three");
+    sky.fleet.remove("three");
+    sky.fly(Shot::kMissileTime + 1, look);
+    check(impacts.size() == 1 && impacts[0].hit.empty(), "the missile without a target did not end");
+}
+
 void crashes()
 {
     const auto start = [](Fleet& fleet, const std::string& name, const std::string& model, Vec3 offset, double altitude) {
@@ -888,6 +938,7 @@ int main(int argc, char** argv)
     cases.emplace_back("visitors", visitors);
     cases.emplace_back("many", manyAircraft);
     cases.emplace_back("flares", flares);
+    cases.emplace_back("shots", shots);
     cases.emplace_back("crashes", crashes);
     cases.emplace_back("refusals", refusals);
 

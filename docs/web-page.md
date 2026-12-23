@@ -61,7 +61,12 @@ enough height.
 ### Chase
 
 **Chase** gets behind another aircraft and stays there. In a **Mock fight** every pilot tries to get behind a rival, and
-**Shake them off** only defends. It is a contest of flying, without weapons.
+**Shake them off** only defends. It is a contest of flying.
+
+**Fire missile** sends a missile from each chosen aircraft after the one in the list, and **Fire bullets**, under *Fly*, fires
+up to 50 straight ahead. Both are effects as in a video game: they explode, and the target flies on.
+
+![A missile on its way to an F-15, and bullets ahead of the F-16 that fired both](images/missile.jpg)
 
 ### Parts
 

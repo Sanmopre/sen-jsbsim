@@ -51,13 +51,22 @@ class SmartAircraft
   // Shake off these aircraft when they come up from behind.
   fn evade(rivals : NameList) -> Reply;
 
-  // Chase one of the rivals, and shake off the ones that get behind. A contest of flying: nobody has weapons.
+  // Chase one of the rivals, and shake off the ones that get behind. A contest of flying: nobody fires.
   // Rivals that are too slow to stay behind, such as vehicles and ships, get low passes.
   fn mockFight(rivals : NameList) -> Reply;
 
   // Let go of burning flares, four a second. They only look good: nothing is fooled by them.
   // @param count 1 to 20
   fn dropFlares(count : u32) -> Reply;
+
+  // Fire a missile as in a video game: it goes straight at the target, at one speed, and explodes there. It is only there to
+  // be seen: the target flies on.
+  // @param target name of another aircraft, or of a contact
+  fn fireMissile(target : string) -> Reply;
+
+  // Fire bullets straight ahead, ten a second. They are only there to be seen too.
+  // @param count 1 to 50
+  fn fireBullets(count : u32) -> Reply;
 
   // Drop the task and fly straight and level.
   fn levelOff() -> Reply;
@@ -91,7 +100,8 @@ class FleetManager
   var aircraftBus  : string [static];
   // Bus where the platforms of other programs appear as fleet.Contact.
   var contactBus   : string [static];
-  // Bus where the aircraft appear as rpr.Aircraft, the flares as rpr.Expendables, and the explosions as events.
+  // Bus where the aircraft appear as rpr.Aircraft, the flares as rpr.Expendables, missiles and bullets as
+  // rpr.Munition, and the explosions as events.
   // Other programs publish theirs here too.
   var entityBus    : string [static];
   // The aircraft to begin with.
@@ -107,8 +117,9 @@ class FleetManager
   // Show an explosion somewhere. It is only there to be seen: no aircraft is harmed.
   fn detonate(latitudeDeg : f64, longitudeDeg : f64, altitudeFt : f64, size : BlastSize) -> Reply;
 
-  // Something exploded: aircraft that hit each other or the ground, or a call of detonate. The entity bus has the same as
-  // a munitionDetonation of its base.MunitionEventSource.
+  // Something exploded: aircraft that hit each other or the ground, a missile or a bullet, or a call of detonate. The
+  // entity bus has the same as a munitionDetonation of its base.MunitionEventSource. The text is empty for bullets, since
+  // there can be many.
   event detonated(latitudeDeg : f64, longitudeDeg : f64, altitudeFt : f64, size : BlastSize, text : string) [confirmed];
 }
 

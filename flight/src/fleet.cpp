@@ -13,6 +13,11 @@ constexpr double kSettleTime = 20; // s flown before the aircraft is shown to an
 constexpr double kFlarePeriod = 0.25; // s between two flares
 constexpr double kFlareSideways = 12, kFlareDown = 8; // m/s, away from the aircraft
 
+constexpr double kBulletPeriod = 0.1; // s between two bullets
+constexpr double kMuzzle = 10;        // m ahead of the aircraft
+constexpr double kRail = 3;           // m below it
+constexpr double kNearMiss = 8;       // m from the middle of somebody, where a bullet counts as having reached them
+
 // An aircraft counts as a ball of this part of its span. Smaller than the real one, so that only a real hit counts.
 constexpr double kBody = 0.25;
 constexpr double kTouch = 3; // m above the ground. There are no landings, so whoever gets there has crashed.
@@ -66,6 +71,44 @@ std::optional<Flare> Aircraft::releaseFlare(double dt)
     flare.position = moved(s.position, s.down * 2);
     flare.velocity = s.velocity + s.right * (flareToTheRight_ ? kFlareSideways : -kFlareSideways) + s.down * kFlareDown;
     return flare;
+}
+
+Reply Aircraft::fireBullets(int count)
+{
+    if (count < 1 || count > kMostBullets) return {false, "between 1 and " + std::to_string(kMostBullets) + " bullets at a time"};
+    if (bulletsToFire_ > 0) return {false, "still firing the last ones"};
+    bulletsToFire_ = count;
+    untilBullet_ = 0;
+    return {true, "firing " + std::to_string(count) + (count == 1 ? " bullet" : " bullets")};
+}
+
+Reply Aircraft::fireMissile(const std::string& target)
+{
+    if (!missileFor_.empty()) return {false, "still firing the last one"};
+    missileFor_ = target;
+    return {true, "missile away, after " + target};
+}
+
+std::vector<Shot> Aircraft::releaseShots(double dt)
+{
+    std::vector<Shot> shots;
+    const State& s = state();
+    const auto release = [&](Shot::Kind kind, const Vec3& offset, double speed) -> Shot& {
+        Shot& shot = shots.emplace_back();
+        shot.kind = kind;
+        shot.from = name_;
+        shot.position = moved(s.position, offset);
+        shot.velocity = s.forward * speed;
+        return shot;
+    };
+    if (!missileFor_.empty())
+        release(Shot::Kind::missile, s.down * kRail, Shot::kMissileSpeed).target = std::exchange(missileFor_, {});
+    if (bulletsToFire_ > 0 && (untilBullet_ -= dt) <= 0) {
+        untilBullet_ += kBulletPeriod;
+        --bulletsToFire_;
+        release(Shot::Kind::bullet, s.forward * kMuzzle, Shot::kBulletSpeed);
+    }
+    return shots;
 }
 
 void Aircraft::step(const std::vector<Traffic>& traffic)
@@ -146,6 +189,7 @@ void Fleet::advance(double seconds)
         }
         for (auto& [name, a] : aircraft_) a->step(traffic);
         stepFlares();
+        stepShots(traffic);
         findCrashes();
     }
 }
@@ -160,6 +204,44 @@ void Fleet::stepFlares()
             flares_.push_back(*flare);
         }
 }
+
+void Fleet::stepShots(const std::vector<Traffic>& traffic)
+{
+    constexpr double dt = Airframe::kStep;
+    // Whether the shot explodes in this step, and with whom.
+    const auto explodes = [&](Shot& shot, std::string& hit) {
+        const auto reaches = [&](const Traffic& t, double within) {
+            return std::abs(t.position.lat - shot.position.lat) < 0.01 &&
+                   nearestWithin(offsetNed(shot.position, t.position), t.velocity - shot.velocity, dt) < within;
+        };
+        const Traffic* target = nullptr;
+        for (const Traffic& t : traffic) {
+            const bool missile = shot.kind == Shot::Kind::missile;
+            if (missile ? t.id != shot.target : t.id == shot.from) continue;
+            if (missile) target = &t;
+            if (!reaches(t, missile ? norm(shot.velocity) * dt : kNearMiss)) continue;
+            hit = t.id;
+            shot.position = t.position;
+            return true;
+        }
+        shot.step(target ? &target->position : nullptr, dt);
+        return shot.position.alt <= 0 || (shot.kind == Shot::Kind::missile && shot.spent());
+    };
+    std::vector<Shot> flying;
+    for (Shot& shot : shots_) {
+        std::string hit;
+        if (explodes(shot, hit)) impacts_.push_back({std::move(shot), std::move(hit)});
+        else if (!shot.spent()) flying.push_back(std::move(shot));
+    }
+    shots_ = std::move(flying);
+    for (auto& [name, a] : aircraft_)
+        for (Shot& shot : a->releaseShots(dt)) {
+            shot.id = ++shotId_;
+            shots_.push_back(std::move(shot));
+        }
+}
+
+std::vector<Impact> Fleet::takeImpacts() { return std::exchange(impacts_, {}); }
 
 void Fleet::findCrashes()
 {

@@ -42,6 +42,14 @@ public:
     // The flare that leaves the aircraft in this step, if one does.
     std::optional<Flare> releaseFlare(double dt);
 
+    static constexpr int kMostBullets = 50;
+    // Fires bullets straight ahead, one after the other.
+    Reply fireBullets(int count);
+    // Fires a missile that follows `target`, who has to exist.
+    Reply fireMissile(const std::string& target);
+    // What leaves the aircraft in this step.
+    std::vector<Shot> releaseShots(double dt);
+
 private:
     std::string name_;
     Model model_;
@@ -55,6 +63,9 @@ private:
     int flaresToDrop_ = 0;
     double untilFlare_ = 0; // s
     bool flareToTheRight_ = false;
+    int bulletsToFire_ = 0;
+    double untilBullet_ = 0; // s
+    std::string missileFor_; // the target of a missile that is about to leave, or empty
 };
 
 // Somebody whom others simulate: the pilots see it and can follow it, but it is not ours to move.
@@ -88,6 +99,10 @@ public:
 
     // The flares that are burning now.
     const std::vector<Flare>& flares() const { return flares_; }
+    // The missiles and bullets that are flying now.
+    const std::vector<Shot>& shots() const { return shots_; }
+    // The shots that exploded since the last call. Whoever they reached flies on.
+    std::vector<Impact> takeImpacts();
     // The crashes since the last call. The aircraft in them are no longer in the fleet.
     std::vector<Crash> takeCrashes();
 
@@ -98,6 +113,7 @@ public:
 
 private:
     void stepFlares();
+    void stepShots(const std::vector<Traffic>& traffic);
     void findCrashes();
 
     std::vector<Model> models_;
@@ -105,8 +121,11 @@ private:
     std::map<std::string, std::unique_ptr<Aircraft>> aircraft_;
     std::vector<Visitor> visitors_;
     std::vector<Flare> flares_;
+    std::vector<Shot> shots_;
+    std::vector<Impact> impacts_;
     std::vector<Crash> crashes_;
     std::uint32_t flareId_ = 0;
+    std::uint32_t shotId_ = 0;
     Weather weather_;
     double pending_ = 0; // s
     std::uint32_t seed_ = 0;

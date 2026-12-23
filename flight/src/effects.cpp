@@ -17,6 +17,13 @@ void Flare::step(const Vec3& wind, double dt)
     age += dt;
 }
 
+void Shot::step(const GeoPoint* target, double dt)
+{
+    if (target) velocity = normalized(offsetNed(position, *target), normalized(velocity)) * norm(velocity);
+    position = moved(position, velocity * dt);
+    age += dt;
+}
+
 double nearestWithin(const Vec3& offset, const Vec3& relativeVelocity, double dt)
 {
     const double speed2 = dot(relativeVelocity, relativeVelocity);

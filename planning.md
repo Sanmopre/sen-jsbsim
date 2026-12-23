@@ -61,6 +61,8 @@ keep flying their last task. The web page and the LLM use the same commands.
 - **Flares and explosions are simple on purpose.** A flare is a point that falls against the drag of the air for five seconds.
   A crash removes the aircraft and is told as a `munitionDetonation`; an explosion that is asked for harms nobody. The
   realism is in the aircraft.
+- **Missiles and bullets are video game effects.** A missile is a point that moves straight at its target at a fixed, made-up
+  speed; a bullet is a point that moves straight on. No motor, aerodynamics, guidance or damage, and it should stay that way.
 - **The simulation library first, sen second.** `flight/` runs hundreds of times faster than real time without sen, which
   makes it possible to fly every model through every manoeuvre in under a minute.
 - **The gains are computed, not guessed.** `tools/tune` flies each model many times and picks the gains, with limits on
@@ -92,13 +94,14 @@ keep flying their last task. The web page and the LLM use the same commands.
 - [x] 3. Manoeuvres: route, orbit, hard turn, formation, seven figures, avoiding others
 - [x] 4. Wind and turbulence
 - [x] 5. sen objects: fleet manager, aircraft, complete `rpr.Aircraft` with articulated parts
-- [x] 6. Chase, evade and mock fight. Flying only, without weapons
+- [x] 6. Chase, evade and mock fight. Flying only
 - [x] 7. Web page
 - [x] 8. LLM commander. Tested with a stand-in for Claude; not yet tried with the real one, which needs an account
 - [x] 9. Scenario over Huelva: 14 against 5 of mixed models, two aerobatic pilots, a transport and an airliner
 - [x] 10. End-to-end tests and automatic checks on GitHub
 - [x] 11. Flares, collisions and explosions
 - [x] 12. Orders about the platforms of other programs
+- [x] 13. Missiles and bullets, only to be seen
 
 Not done: take-off and landing, mountains (the pilots take the sea level as ground), failures, the sen package on Windows.
 
