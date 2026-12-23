@@ -8,7 +8,7 @@ here are of the aircraft that the configuration starts with, over the Alps, and 
 - **Left:** all aircraft with their speed, altitude and task. The colour is the team.
 - **Middle:** the view, with the path that each aircraft has flown.
 - **Right:** instruments and orders for the selected aircraft.
-- **Bottom left:** the conversation with the commander, and the news: figures finished, waypoints passed, answers of the pilots.
+- **Bottom left:** the radio, for orders in plain language, and the news: figures finished, waypoints passed, answers of the pilots.
 
 ## Looking around
 
@@ -239,7 +239,30 @@ who meet over the coast, a heart, and a bomb burst. It takes about 13 minutes.
 
 ![The display team](images/display.jpg)
 
-## Orders in plain language
+## Talking to the pilots
 
-With the [commander](../README.md#commander) running, write in the box at the bottom left, for example "blue team, climb to
-25,000 ft and circle over Huelva".
+Hold **Hold to talk** at the bottom left, or the key `T`, say an order, and let go. The pilot does it and answers aloud, each with a voice of
+their own. You can also write the order. Whoever you call by radio also reports what comes of it, such as a figure that is finished.
+
+![Three orders by radio at the bottom left, with the answers of the pilots](images/radio.jpg)
+
+Short orders in English are understood by the page itself, at once and without a commander. Say who, then what:
+
+| Say | For example |
+|---|---|
+| Who | "Viper one", "Vipers", "Blue team", "Viper one and Herky", "Everybody". Without a name it goes to those who are picked |
+| Where to | "turn left heading two seven zero", "turn right 30 degrees", "break left", "go north", "orbit" |
+| Height, speed | "climb to 25,000 feet", "descend to flight level one five zero", "climb to angels 20", "speed 350 knots" |
+| Figures | "do a barrel roll to the left", "Immelmann", "fly a zoom climb" |
+| With others | "join on Viper two", "follow Herky", "high yo-yo on Toro one", "attack the red team", "shake off Toro one", "fox two on Toro one" |
+| For show | "drop six flares", "smoke on", "guns" |
+| Questions | "status", "say fuel", "what's your position", "radio check" |
+
+A heading or a figure can go with a height and a speed: "Viper one, turn north, climb to 20,000 feet, speed 400 knots". What the page does not
+understand to the last word goes to the [commander](../README.md#commander), which also takes several steps, places by name and other
+languages: "blue team, climb to 25,000 ft and circle over Huelva".
+
+**Voices** switches the voices off and on. In **Settings** are the language that you speak, the crackle, and **Understand speech on this
+computer**. Without that the browser sends what you say to its own speech service, Google's for Chrome. Not every browser can do either: Chrome and
+Edge understand speech, and where one cannot, the button is grey. The microphone only works on `localhost` and `https` addresses, so not on
+the page of another computer.

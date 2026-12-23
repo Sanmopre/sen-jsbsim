@@ -23,6 +23,8 @@ before(async () => {
     page.setDefaultTimeout(5000);
     page.on('pageerror', error => problems.push(`${error.stack ?? error.message}\n  after ${done.slice(-5).join(', ')}`));
     page.on('dialog', dialog => dialog.accept());
+    // The browser that Playwright brings has no speech service, and crashes when it is asked for one.
+    await page.addInitScript(() => { globalThis.SpeechRecognition.available = async () => 'unavailable'; });
     await page.route(/amazonaws/, route => route.abort());
     await page.goto(sen.page);
     await page.waitForFunction(() => document.querySelectorAll('#list button').length === 5);

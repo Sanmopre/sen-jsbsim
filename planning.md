@@ -52,7 +52,7 @@ keep flying their last task. The web page and the LLM use the same commands.
 | `fleet/` | sen package: the STL interface and the objects that publish the library |
 | `web/` | The web page, plain JavaScript without a build step. `js/sen.js` and `js/fleet.js` also serve the commander and the tests |
 | `web/scenarios/` | The mock fight over Huelva |
-| `commander/` | The LLM commander, Node 22 |
+| `commander/` | The LLM commander, Node 22. `services/` has one file for each kind of language model |
 | `config/` | The sen configuration |
 | `tools/` | `tune` finds the gains of a model, `get-sen.sh` downloads sen, `play.js` plays the scenario without a browser |
 | `release/` | The release for Windows and Linux: what goes in, and the launcher that starts it all |
@@ -80,8 +80,14 @@ keep flying their last task. The web page and the LLM use the same commands.
   how hard they may be and on how fast a hand moves the stick. Without those limits the tuner finds jittery controls.
 - **Position goes out with dead reckoning.** A new position is sent only when a receiver that extrapolates would be more than
   2 cm or 0.06 degrees off. Twenty-three aircraft take well under one processor core.
-- **The commander uses the Claude Messages API directly**, with one tool for each command. Its tools check every input,
+- **The commander does not know which language model it has.** `commander/services.js` says what a model has to offer; there is one
+  file for the Claude API and one for the chat completions that Ollama, LM Studio, llama.cpp and others speak. `config/commander.json` chooses.
+- **One tool for each command.** The tools check every input, put right what small models write a little wrong,
   refusals of the pilots go back to the model, and a new order cuts a wait short.
+- **Short orders need no language model.** `web/js/phrases.js` takes the usual radio calls apart with fixed rules, and only when every word
+  makes sense. A model takes seconds, and a pilot told to break should not. Pilots answer with the reply of the command itself, so
+  what is heard is what happens.
+- **Ears and voices are those of the browser**, so there is nothing to install.
 - **Contacts are only seen, never touched.** The pilots get them as traffic, extrapolated to each of their steps, so every
   manoeuvre works with them unchanged. Who is too slow to fly with gets circled over, or low passes in a mock fight. The page
   and the commander read them as `fleet.Contact`, so that the dead reckoning is in one place.
@@ -123,7 +129,8 @@ keep flying their last task. The web page and the LLM use the same commands.
 - [x] 13. Missiles and bullets, only to be seen
 - [x] 14. Recording, and playing any recording of sen
 - [x] 15. The manoeuvres, tactics, formations and displays of the list of ideas, a glider on a rope, and a display team over Huelva
-- [x] 16. A person in the cockpit of an aircraft, and in the mock fights
+- [x] 16. Talking to the pilots, and a commander that works with any language model
+- [x] 17. A person in the cockpit of an aircraft, and in the mock fights
 
 Not done: take-off and landing, mountains (the pilots take the sea level as ground), failures. Of the manoeuvres and tactics:
 
@@ -146,7 +153,8 @@ request GitHub runs the first part of them on a build (`test.yml`), and every en
   Losing an aircraft in a crash fails any test but the one for crashes.
 - **Survival tests** (`survival/...`) fly the same dangers from other starts and in other weather each time: the fight over Huelva, fights with
   little height, and orders of every kind to every model, low over the ground. Nobody may be lost. A failure names the number that repeats it.
-- **Commander tests** (`commander`) play both the fleet and Claude with stand-ins, so they are repeatable and free.
+- **Commander tests** (`commander`) play both the fleet and the language model with stand-ins, so they are repeatable and free. They also
+  cover the short orders by radio.
 - **End-to-end tests** (`e2e/...`) start the real program with the real configuration and connect from outside:
   - `fleet`: every aircraft has a complete `rpr.Aircraft`, its parts move, and the published movement is smooth for a receiver
     that extrapolates it (less than half a metre off). Flares come and go, and explosions and collisions arrive as events.
@@ -156,6 +164,8 @@ request GitHub runs the first part of them on a build (`test.yml`), and every en
     network. The fleet finds them, flies with, over and against them, from the page too, and notices when they are gone.
   - `commander`: an order goes through sen, the commander program and its client library, and comes back. Only the
     Claude API is played by a local server.
+  - `radio`: a spoken order goes from the page to the aircraft and comes back as a voice, also through a stand-in for a model on this computer.
+    Microphone and loudspeaker are stand-ins too.
   - `web`: a real browser drives the page: orders to one and to several, a route on the map, adding, removing, weather.
   - `recordings`: records and plays from the page, and compares what is shown with what was flown. Also plays a recording that
     another program made, and damaged ones.

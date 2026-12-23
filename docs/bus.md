@@ -221,6 +221,12 @@ A refused command changes nothing.
 | `setWeather` | Wind and turbulence |
 | `detonate` | Shows an explosion |
 
+| On `commandManager` | What |
+|---|---|
+| `giveOrder` | An order in plain language, for the commander. Everything about it is in `conversation` |
+| `noteOrder`, `radio` | For who carries out an order without the commander, as the web page does with short ones: puts the order in the conversation, and what a pilot answers |
+| `ordered`, `answer`, `report` | For a commander of your own: the event with a new order, its answers, and that it is there, every few seconds |
+
 ### The tactics
 
 All of them are flying only: nobody fires, and who "wins" is who sits behind the other.

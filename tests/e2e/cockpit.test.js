@@ -180,8 +180,14 @@ test('two against two, with rounds, and the pilot fights on afterwards', async (
     await page.waitForFunction(() => fleetPage.app.cockpit.name === 'pilot1', null, { timeout: 30000 });
     assert.deepEqual([...fleet.aircraft.keys()].sort(), ['pilot1', 'rival1', 'rival2', 'wingman1']);
     assert.deepEqual(['rival1', 'rival2', 'wingman1'].map(task), Array(3).fill('mock fight'));
-    // T belongs to those who talk to the pilots.
-    assert.equal(await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyT', key: 't', bubbles: true, cancelable: true }))), true);
+    // T still reaches the radio, so that one can talk while flying.
+    assert.deepEqual(await page.evaluate(() => {
+        const { radio } = fleetPage, talk = radio.talk, heard = [];
+        radio.talk = on => heard.push(on);
+        for (const type of ['keydown', 'keyup']) document.body.dispatchEvent(new KeyboardEvent(type, { code: 'KeyT', key: 't', bubbles: true, cancelable: true }));
+        radio.talk = talk;
+        return heard;
+    }), [true, false]);
     await sleep(6);
     await shot('fight');
     await page.keyboard.press('Escape');

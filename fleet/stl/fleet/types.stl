@@ -301,7 +301,7 @@ sequence<PartPosition> PartList;
 struct Message
 {
   order    : u32,     // the order that this line belongs to
-  from     : string,  // "you" or "commander"
+  from     : string,  // "you", "commander", or the name of the aircraft whose pilot speaks
   text     : string,
   finished : bool     // the last line about this order
 }

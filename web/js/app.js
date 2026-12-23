@@ -8,6 +8,7 @@ import { gamepad, setTaste, taste } from './hand.js';
 import { panels } from './orders.js';
 import { flyPicture } from './picture.js';
 import { drawHorizon } from './horizon.js';
+import { Radio } from './radio.js';
 import * as display from '../scenarios/display.js';
 import { meet } from '../scenarios/duel.js';
 import * as huelva from '../scenarios/huelva.js';
@@ -572,33 +573,36 @@ function append(list, item, most) {
 }
 
 function showTalk() {
-    write($('commander'), fleet.online ? fleet.commander : 'not connected');
+    write($('commander'), fleet.online ? fleet.commander : 'short orders only');
     const lines = fleet.conversation, key = JSON.stringify(lines);
     if (key === showTalk.last) return;
     showTalk.last = key;
+    radio.follow(lines);
     const open = new Set(lines.map(l => l.order));
     for (const l of lines) if (l.finished) open.delete(l.order);
     $('talk').replaceChildren(...lines.map((line, i) => {
         const item = document.createElement('li');
-        item.className = line.from;
-        item.textContent = line.text;
+        item.className = ['you', 'commander'].includes(line.from) ? line.from : 'pilot';
+        if (item.className === 'pilot') {
+            const who = document.createElement('b');
+            who.textContent = `${line.from} `;
+            item.append(who);
+        }
+        item.append(line.text);
         if (open.has(line.order) && !lines.slice(i + 1).some(l => l.order === line.order)) item.classList.add('busy');
         return item;
     }));
     $('talk').scrollTop = $('talk').scrollHeight;
 }
 
+const radio = new Radio(app, $, tell);
+
 $('speak').onsubmit = async e => {
     e.preventDefault();
     const input = $('speak').elements.text, text = input.value.trim();
     if (!text) return;
     input.value = '';
-    try {
-        await fleet.giveOrder(text);
-    } catch (error) {
-        input.value = text;
-        tell('Commander', error.message);
-    }
+    if (!await radio.send([text])) input.value = text;
 };
 
 // ---- the life of the page ----
@@ -662,7 +666,7 @@ world.places(new URL('../data/places.json', import.meta.url));
     requestAnimationFrame(frame);
 })(0);
 
-globalThis.fleetPage = { ...app, app, cameras, select, setView, playScenario: (options, which = 'huelva') => playScenario(SCENARIOS[which], options) };
+globalThis.fleetPage = { ...app, app, cameras, radio, select, setView, playScenario: (options, which = 'huelva') => playScenario(SCENARIOS[which], options) };
 fleet.connect().then(() => {
     fleet.watchCameras().catch(error => tell('Cameras', `there is no cameraManager: ${error.message}`));
 }).catch(error => {
