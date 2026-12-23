@@ -97,8 +97,9 @@ Reply Recordings::recordImpl()
     std::error_code error;
     files::create_directories(folder_, error);
     if (error) return {false, "cannot write to " + files::absolute(folder_).string() + ": " + error.message()};
-    std::string name = timeAsName();
-    for (int i = 2; files::exists(files::path(folder_) / name); ++i) name = timeAsName() + "_" + std::to_string(i);
+    const std::string time = timeAsName();
+    std::string name = time;
+    for (int i = 2; names_.count(name) || files::exists(files::path(folder_) / name); ++i) name = time + "_" + std::to_string(i);
 
     sen::VarList selections;
     for (const std::string& bus : recordedBuses_) selections.emplace_back("SELECT * FROM " + bus);
@@ -114,10 +115,11 @@ Reply Recordings::recordImpl()
     arguments["settings"] = std::move(settings);
     try {
         if (!recorderType_) loadRecorder();
-        recorder_ = api_.getTypes().makeInstance(recorderType_, "recorder", arguments);
+        recorder_ = api_.getTypes().makeInstance(recorderType_, "recorder_" + std::to_string(names_.size() + 1), arguments);
     } catch (const std::exception& e) {
         return {false, e.what()};
     }
+    names_.insert(name);
     bus_->add(recorder_);
     began_ = now_;
     setNextPath(folderFrom((files::path(folder_) / name).string()).string());
@@ -131,6 +133,7 @@ Reply Recordings::playImpl(const std::string& path)
 {
     if (recorder_) return {false, "stop recording first"};
     if (playback_) return {false, "a recording is playing already"};
+    if (!finished_.empty()) return {false, "the last recording is still being written; try again in a moment"};
     const files::path folder = folderFrom(path);
     if (!isRecording(folder)) return {false, "there is no sen recording in " + folder.string()};
     try {
@@ -166,9 +169,8 @@ void Recordings::stopRecording()
     // It closes its files when it goes away, one step after it has stopped.
     sen::Object& recorder = *recorder_;
     recorder.invokeUntyped(recorder.getClass()->searchMethodByName("stop"), {});
-    finished_ = std::move(recorder_);
+    finished_.emplace_back(std::move(recorder_), now_.value_or(sen::TimeStamp {}));
     recorder_ = nullptr;
-    changed_ = now_;
     setNextState(RecordingState::idle);
     news("recorded " + lengthAsText(getNextSeconds()) + " in " + getNextPath());
 }
@@ -197,10 +199,10 @@ void Recordings::advance(sen::TimeStamp now)
             news("the recording failed; sen says why in its window");
         }
     }
-    if (finished_ && passed(changed_) >= kPause) {
-        bus_->remove(finished_);
-        finished_.reset();
-        listRecordings();
+    while (!finished_.empty() && passed(finished_.front().second) >= kPause) {
+        bus_->remove(finished_.front().first);
+        finished_.erase(finished_.begin());
+        if (finished_.empty() && !recorder_) listRecordings(); // only when all of them can be played
     }
     if (playback_ && passed(changed_) >= kPause) {
         try {
