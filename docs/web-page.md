@@ -69,6 +69,17 @@ Every moving part, as it is published on sen, while it moves.
 
 ![An F-16 in a hard turn, with the positions of its moving parts](images/parts.jpg)
 
+## Aircraft, vehicles and ships of other programs
+
+What [other programs](bus.md#flying-with-other-programs) publish is in the list below the aircraft, and in the view with a
+slanted label. It cannot be commanded, but it can be the target of an order: choose aircraft of yours, click on the contact, and
+**Chase** opens with it filled in. It is among the leaders in **Formation** and the rivals in **Chase** as well.
+
+Aircraft fly with the ones that are fast enough. Over vehicles, ships and other slow ones they circle, and in a mock fight they
+make low passes over them.
+
+![A ship of another program, with the panel for chasing it](images/contacts.jpg)
+
 ## Adding and removing aircraft
 
 **Add aircraft** puts one or several in the air in the middle of the view. **Remove** takes away the ones that are chosen.

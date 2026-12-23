@@ -1,7 +1,7 @@
 // The page: lists, instruments, orders and the conversation with the commander.
 import { Fleet } from './fleet.js';
 import { World } from './world.js';
-import { panels } from './orders.js';
+import { kindOf, panels } from './orders.js';
 import { drawHorizon } from './horizon.js';
 import * as huelva from '../scenarios/huelva.js';
 
@@ -14,6 +14,7 @@ const rows = new Map();
 const app = {
     fleet, world, selected,
     names: () => [...selected],
+    target: '',  // the contact that was picked last, proposed for orders that need somebody
     // Gives an order to every selected aircraft. `args` may be a function of the name and its place in the selection.
     async order(method, args = [], names = [...selected]) {
         const replies = await Promise.all(names.map(async (name, i) => {
@@ -73,7 +74,20 @@ function showSelection() {
     showInstruments();
 }
 
+// Somebody of another program cannot be commanded, only be the target of an order.
+function pickContact(name) {
+    app.target = name;
+    for (const [other, row] of contactRows) row.setAttribute('aria-pressed', other === name);
+    if (touring) setView('around', name);
+    if (world.view !== 'map') world.follow(name);
+    if (!selected.size) return app.hint(`${name} belongs to another program. Pick aircraft of yours to send after it.`);
+    if (tab !== 'Formation' && tab !== 'Chase') tab = 'Chase';
+    app.stopPlacing();
+    showTab();
+}
+
 world.onPick = (name, add) => {
+    if (name && !fleet.aircraft.has(name)) return pickContact(name);
     if (touring) setView('around', name);
     if (name) select([name], add);
     if (name && !add && world.view !== 'map') world.follow(name);
@@ -101,6 +115,42 @@ function addRow(name) {
     const after = [...$('list').children].find(li => li.dataset.key > item.dataset.key);
     $('list').insertBefore(item, after ?? null);
     rows.set(name, row);
+}
+
+const contactRows = new Map();
+
+function showContacts() {
+    const there = new Map(fleet.others.map(c => [c.name, c]));
+    for (const [name, row] of contactRows) {
+        if (there.has(name) && row.dataset.team === there.get(name).team) continue;
+        row.parentElement.remove();
+        contactRows.delete(name);
+        world.remove(name);
+        if (fleet.aircraft.has(name)) world.add(name); // it turned out to be one that we command
+        if (app.target === name && !there.has(name)) app.target = '';
+    }
+    if (!world.plane && there.size) {
+        const { latitudeDeg, longitudeDeg } = fleet.others[0].instruments;
+        world.begin(latitudeDeg, longitudeDeg);
+    }
+    for (const [name, contact] of there) {
+        if (contactRows.has(name)) continue;
+        const item = document.createElement('li'), row = document.createElement('button');
+        row.dataset.team = contact.team;
+        row.innerHTML = '<b></b><span class="num"></span><small></small>';
+        row.firstChild.textContent = name;
+        row.lastChild.textContent = [kindOf(contact), contact.source, contact.marking !== name && contact.marking].filter(Boolean).join(', ');
+        row.title = `DIS type ${contact.entityType}`;
+        row.setAttribute('aria-pressed', app.target === name);
+        row.onclick = () => pickContact(name);
+        row.ondblclick = () => setView('around', name);
+        item.append(row);
+        $('others').append(item);
+        contactRows.set(name, row);
+        world.add(name);
+    }
+    $('contacts').hidden = !there.size;
+    current?.renew?.();
 }
 
 // ---- instruments ----
@@ -136,6 +186,10 @@ function showInstruments() {
         const a = fleet.aircraft.get(name);
         write(row.children[1], `${a.instruments.speedKt.toFixed(0)} kt  ${(a.instruments.altitudeFt / 1000).toFixed(1)}k ft`);
         write(row.children[2], mission(a));
+    }
+    for (const [name, row] of contactRows) {
+        const i = fleet.contacts.get(name)?.instruments;
+        if (i) write(row.children[1], `${i.speedKt.toFixed(0)} kt  ${(i.altitudeFt / 1000).toFixed(1)}k ft`);
     }
     const a = fleet.aircraft.get([...selected][0]);
     if (!a) return;
@@ -353,13 +407,16 @@ fleet.addEventListener('added', ({ detail: name }) => {
         const { latitudeDeg, longitudeDeg } = fleet.aircraft.get(name).instruments;
         world.begin(latitudeDeg, longitudeDeg);
         $('credit').textContent = world.ground.credit;
+        for (const contact of contactRows.keys()) { world.remove(contact); world.add(contact); }
         // The others follow at once; wait for them before pointing the camera.
         setTimeout(() => { if (!stopScenario) { world.frame([...fleet.aircraft.keys()]); setView(world.view, null); } }, 300);
     }
-    world.add(name);
+    if (contactRows.has(name)) showContacts();
+    else world.add(name);
     addRow(name);
     showSelection();
 });
+for (const event of ['contactAdded', 'contactRemoved', 'contactChanged']) fleet.addEventListener(event, showContacts);
 fleet.addEventListener('removed', ({ detail: name }) => {
     world.remove(name);
     rows.get(name)?.parentElement.remove();

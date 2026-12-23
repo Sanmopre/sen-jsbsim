@@ -29,8 +29,8 @@ class SmartAircraft
   // Circle over a point.
   fn orbit(latitudeDeg : f64, longitudeDeg : f64, radiusKm : f64, clockwise : bool) -> Reply;
 
-  // Join another aircraft and keep a place next to it.
-  // @param leader name of the other aircraft
+  // Join another aircraft and keep a place next to it. Circles over it instead if it is too slow, such as a ship.
+  // @param leader name of the other aircraft, or of a contact
   // @param rightM metres to its right; negative is to its left
   // @param behindM metres behind it
   // @param aboveM metres above it; negative is below
@@ -43,8 +43,8 @@ class SmartAircraft
   // @param side the side to roll to, where the figure has one
   fn flyFigure(figure : Figure, side : Side) -> Reply;
 
-  // Get behind another aircraft and stay there, whatever it does.
-  // @param target name of the other aircraft
+  // Get behind another aircraft and stay there, whatever it does. Circles over it instead if it is too slow.
+  // @param target name of the other aircraft, or of a contact
   // @param distanceM how far behind it
   fn chase(target : string, distanceM : f64) -> Reply;
 
@@ -52,6 +52,7 @@ class SmartAircraft
   fn evade(rivals : NameList) -> Reply;
 
   // Chase one of the rivals, and shake off the ones that get behind. A contest of flying: nobody has weapons.
+  // Rivals that are too slow to stay behind, such as vehicles and ships, get low passes.
   fn mockFight(rivals : NameList) -> Reply;
 
   // Let go of burning flares, four a second. They only look good: nothing is fooled by them.
@@ -65,6 +66,20 @@ class SmartAircraft
   event news(text : string) [confirmed];
 }
 
+// A platform that another program simulates and publishes on the entity bus. Our aircraft can follow it, chase it and fly with
+// it like with each other. It has the same name here as on the entity bus, and that name goes wherever a command takes the name of another aircraft.
+class Contact
+{
+  var kind       : ContactKind [static_no_config];
+  // The program that publishes it.
+  var source     : string      [static_no_config];
+  var team       : Team   [confirmed];
+  // The DIS type, such as "1.1.225.1.1.3.0".
+  var entityType : string [confirmed];
+  var marking    : string [confirmed];
+  var track      : ContactTrack;
+}
+
 // Runs the simulation: makes and removes aircraft and sets the weather.
 class FleetManager
 {
@@ -74,7 +89,10 @@ class FleetManager
   var jsbsimFolder : string [static];
   // Bus where the aircraft appear as fleet.SmartAircraft.
   var aircraftBus  : string [static];
+  // Bus where the platforms of other programs appear as fleet.Contact.
+  var contactBus   : string [static];
   // Bus where the aircraft appear as rpr.Aircraft, the flares as rpr.Expendables, and the explosions as events.
+  // Other programs publish theirs here too.
   var entityBus    : string [static];
   // The aircraft to begin with.
   var scenario     : StartList [static];

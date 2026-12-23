@@ -17,7 +17,7 @@ class SmartAircraftImpl final : public SmartAircraftBase {
     SEN_NOCOPY_NOMOVE(SmartAircraftImpl)
 
 public:
-    // `isFlying` tells whether an aircraft with that name exists.
+    // `isFlying` tells whether an aircraft or a contact with that name exists.
     SmartAircraftImpl(flight::Aircraft& aircraft, Team team, std::uint16_t number,
                       std::function<bool(const std::string&)> isFlying);
     ~SmartAircraftImpl() override = default;

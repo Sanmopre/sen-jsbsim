@@ -8,6 +8,8 @@ throttle and gear. You say what to do, from a web page or in plain language, and
 - **Ten models:** F-16C, F-15C, A-4F, T-38A, P-51D, C-130H, Boeing 737, Airbus A320, Cessna 172 and 310.
 - **Commands:** heading, altitude, speed, routes, orbits, hard turns, formations, seven aerobatic figures, chasing,
   shaking off and mock fights. It is all about flying: there are no weapons.
+- **Other programs' platforms:** aircraft, vehicles, ships and every other `rpr.Platform` that another sen program publishes
+  can be followed, chased, evaded, and taken as leader or rival, like the aircraft of the fleet.
 - **Flares and explosions**, kept simple: flares that fall and burn out, and an explosion where aircraft collide or hit the
   ground, or wherever you ask for one. They are there to be seen and fool or harm nobody.
 - **Web page:** the whole fleet in 3D over real relief, or as a map, with instruments, trails and orders for one or many.
@@ -62,8 +64,9 @@ their last command.
 
 | Bus | What |
 |---|---|
-| `ig.result` | One `rpr.Aircraft` for each aircraft: position with dead reckoning, moving parts, engines, lights, team. One `rpr.Expendables` for each burning flare. The `base.MunitionEventSource` called `detonations`, whose `munitionDetonation` events are the explosions. For image generators such as Iris |
+| `ig.result` | One `rpr.Aircraft` for each aircraft: position with dead reckoning, moving parts, engines, lights, team. One `rpr.Expendables` for each burning flare. The `base.MunitionEventSource` called `detonations`, whose `munitionDetonation` events are the explosions. For image generators such as Iris. The platforms of other programs are found here |
 | `fleet.aircraft` | One [`fleet.SmartAircraft`](fleet/stl/fleet/fleet.stl) for each aircraft: instruments, task, and the commands |
+| `local.contacts` | One [`fleet.Contact`](fleet/stl/fleet/fleet.stl) for each platform of another program. Not sent over the network |
 | `fleet.control` | The fleet manager (add and remove aircraft, weather, explosions) and the command post (orders in plain language) |
 
 ## Another aircraft model
@@ -78,5 +81,7 @@ autopilot, and `build/tests/flight_tests` flies the model through everything tha
 - Aircraft that touch each other or the ground (the sea level) explode and are gone. The pilots look out for each other, so
   this is rare.
 - The pilots know the sea level as ground. They do not see mountains, so keep them high over the Alps.
+- The fleet meets other programs only when sen's `ether` transport is on, which it is not by default. See
+  [Flying with other programs](docs/bus.md#flying-with-other-programs).
 - The relief of the web page comes from the [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/). Without
   internet it shows land, sea and borders from [Natural Earth](https://www.naturalearthdata.com/).

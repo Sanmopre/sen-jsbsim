@@ -1,6 +1,6 @@
 // What the commander can do: the same commands that the web page has, but for several aircraft at a time.
-import { FORMATIONS, FIGURES } from '../web/js/orders.js';
-import { pointFrom } from '../web/js/fleet.js';
+import { FORMATIONS, FIGURES, kindOf } from '../web/js/orders.js';
+import { distanceBetween, pointFrom } from '../web/js/fleet.js';
 
 const text = description => ({ type: 'string', description });
 const num = (description, minimum, maximum) => ({ type: 'number', description, minimum, maximum });
@@ -13,9 +13,9 @@ const side = one(['shortest', 'left', 'right'], 'Which way round to turn. The sh
 const point = {
     latitude: num('Degrees north.', -89, 89),
     longitude: num('Degrees east.', -180, 180),
-    relative_to: text('Name of an aircraft. The point is then given by bearing_deg and distance_km from where it is now.'),
-    bearing_deg: num('True bearing from that aircraft.', 0, 360),
-    distance_km: num('Distance from that aircraft.', 0, 2000),
+    relative_to: text('Name of an aircraft or a contact. The point is then given by bearing_deg and distance_km from where it is now.'),
+    bearing_deg: num('True bearing from there.', 0, 360),
+    distance_km: num('Distance from there.', 0, 2000),
 };
 const altitude = num('Feet above the sea. Keeps the altitude when left out.', 500, 60000);
 const speed = num('Knots of calibrated airspeed. Keeps the speed when left out.', 40, 900);
@@ -30,15 +30,15 @@ export const TOOLS = [
         object({ aircraft, points: list(object({ ...point, altitude_ft: altitude, speed_kt: speed }), 'The points in order.'), repeat: { type: 'boolean' } }, ['aircraft', 'points'])),
     tool('orbit', 'Circles over a point. Several aircraft sent to the same point get altitudes 1000 ft apart.',
         object({ aircraft, ...point, radius_km: num('8 when left out.', 1, 100), anticlockwise: { type: 'boolean' } }, ['aircraft'])),
-    tool('form_up', 'Makes aircraft join a leader in a formation. The leader keeps its task; order it separately where to go.',
-        object({ leader: text('Name of the leader.'), followers: aircraft, shape: one(Object.keys(FORMATIONS), 'Vic when left out.'), spacing_m: num('60 when left out. Use 150 or more for airliners and transports.', 15, 2000) }, ['leader', 'followers'])),
+    tool('form_up', 'Makes aircraft join a leader in a formation. The leader keeps its task; order it separately where to go. It can be a contact; over one that is too slow, such as a vehicle or a ship, they circle.',
+        object({ leader: text('Name of the leader, an aircraft or a contact.'), followers: aircraft, shape: one(Object.keys(FORMATIONS), 'Vic when left out.'), spacing_m: num('60 when left out. Use 150 or more for airliners and transports.', 15, 2000) }, ['leader', 'followers'])),
     tool('fly_figure', 'Flies an aerobatic figure, then goes on straight and level. Only for models marked aerobatic.',
         object({ aircraft, figure: one(Object.keys(FIGURES)), side: one(['left', 'right'], 'Where to roll, for figures that roll.') }, ['aircraft', 'figure'])),
-    tool('chase', 'Gets behind another aircraft and stays there, whatever it does.',
-        object({ aircraft, target: text('Name of the aircraft to follow.'), distance_m: num('300 when left out.', 100, 5000) }, ['aircraft', 'target'])),
-    tool('evade', 'Shakes off these rivals whenever they come up from behind.', object({ aircraft, rivals: list({ type: 'string' }, 'Names.') }, ['aircraft', 'rivals'])),
-    tool('mock_fight', 'A contest of flying without weapons: each aircraft tries to get behind one of the rivals and shakes off those behind it. For a fight between two sides call it once for each side.',
-        object({ aircraft, rivals: list({ type: 'string' }, 'Names.') }, ['aircraft', 'rivals'])),
+    tool('chase', 'Gets behind another aircraft or a contact and stays there, whatever it does. Circles over what is too slow for that, such as a vehicle or a ship.',
+        object({ aircraft, target: text('Name of the aircraft or contact to follow.'), distance_m: num('300 when left out.', 100, 5000) }, ['aircraft', 'target'])),
+    tool('evade', 'Shakes off these rivals whenever they come up from behind.', object({ aircraft, rivals: list({ type: 'string' }, 'Names of aircraft or contacts.') }, ['aircraft', 'rivals'])),
+    tool('mock_fight', 'A contest of flying without weapons: each aircraft tries to get behind one of the rivals and shakes off those behind it. For a fight between two sides call it once for each side. Rivals can be contacts, which are not yours to command; vehicles and ships get low passes.',
+        object({ aircraft, rivals: list({ type: 'string' }, 'Names of aircraft or contacts.') }, ['aircraft', 'rivals'])),
     tool('drop_flares', 'Drops burning flares, four a second. They are only for show.', object({ aircraft, count: num('6 when left out.', 1, 20) }, ['aircraft'])),
     tool('level_off', 'Ends the task and flies straight and level.', object({ aircraft }, ['aircraft'])),
     tool('add_aircraft', 'Puts a new aircraft in the air, already flying.',
@@ -76,6 +76,7 @@ export function wrong(schema, value, where = 'input') {
     }
 }
 
+const MOST_CONTACTS = 100;
 const near = (value, digits = 0) => Number(value.toFixed(digits));
 
 // The fleet as text, short enough to send with every order.
@@ -89,7 +90,23 @@ export function picture(fleet) {
             task: m.phase ? `${m.task}, ${m.phase}` : m.task,
         });
     });
-    return `Weather: wind from ${near(windFromDeg)} at ${near(windKt)} kt, turbulence ${turbulence}\nAircraft (${lines.length}):\n${lines.join('\n')}`;
+    return `Weather: wind from ${near(windFromDeg)} at ${near(windKt)} kt, turbulence ${turbulence}\nAircraft (${lines.length}):\n${lines.join('\n')}${contactsText(fleet)}`;
+}
+
+// The platforms of other programs. If there are very many, the ones closest to our aircraft.
+function contactsText(fleet) {
+    if (!fleet.others.length) return '';
+    const at = ({ instruments: i }) => ({ lat: i.latitudeDeg, lon: i.longitudeDeg });
+    const ours = [...fleet.aircraft.values()].map(at);
+    const closest = fleet.others.map(c => [Math.min(...ours.map(a => distanceBetween(a, at(c)))), c]).sort(([a], [b]) => a - b).slice(0, MOST_CONTACTS);
+    const lines = closest.map(([, c]) => {
+        const i = c.instruments;
+        return JSON.stringify({
+            name: c.name, kind: kindOf(c), team: c.team, dis_type: c.entityType, marking: c.marking || undefined, lat: near(i.latitudeDeg, 4), lon: near(i.longitudeDeg, 4),
+            altitude_ft: near(i.altitudeFt), heading: near(i.headingDeg), ground_speed_kt: near(i.speedKt),
+        });
+    });
+    return `\nContacts of other programs (${lines.length} of ${fleet.others.length}):\n${lines.join('\n')}`;
 }
 
 export function modelsText(fleet) {
@@ -110,11 +127,17 @@ export async function carryOut(fleet, name, input, wait) {
         if (missing.length) throw new Mistake(`there is no aircraft ${missing.join(', ')}; there are ${[...fleet.aircraft.keys()].join(', ') || 'none'}`);
         return names;
     };
+    // For those who are followed or watched, which can be contacts too.
+    const seen = names => {
+        const missing = names.filter(n => !fleet.find(n));
+        if (missing.length) throw new Mistake(`there is no aircraft or contact ${missing.join(', ')}`);
+        return names;
+    };
     const place = p => {
         if (p.relative_to !== undefined) {
-            known([p.relative_to]);
+            seen([p.relative_to]);
             if (p.bearing_deg === undefined || p.distance_km === undefined) throw new Mistake('relative_to needs bearing_deg and distance_km');
-            const { latitudeDeg: lat, longitudeDeg: lon } = fleet.aircraft.get(p.relative_to).instruments;
+            const { latitudeDeg: lat, longitudeDeg: lon } = fleet.find(p.relative_to).instruments;
             return pointFrom({ lat, lon }, p.bearing_deg, p.distance_km * 1000);
         }
         if (p.latitude === undefined || p.longitude === undefined) throw new Mistake('a point needs latitude and longitude, or relative_to');
@@ -157,21 +180,22 @@ export async function carryOut(fleet, name, input, wait) {
         break;
     }
     case 'form_up':
-        known([input.leader, ...input.followers]);
+        seen([input.leader]);
+        known(input.followers);
         await tell(input.followers.filter(n => n !== input.leader), 'joinFormation', (_, i) => [input.leader, ...FORMATIONS[input.shape ?? 'Vic'](i, input.spacing_m ?? 60)]);
         break;
     case 'fly_figure':
         await tell(who, 'flyFigure', [input.figure, input.side ?? 'right']);
         break;
     case 'chase':
-        known([input.target]);
+        seen([input.target]);
         await tell(who, 'chase', [input.target, input.distance_m ?? 300]);
         break;
     case 'evade':
-        await tell(who, 'evade', [known(input.rivals)]);
+        await tell(who, 'evade', [seen(input.rivals)]);
         break;
     case 'mock_fight':
-        await tell(who, 'mockFight', [known(input.rivals)]);
+        await tell(who, 'mockFight', [seen(input.rivals)]);
         break;
     case 'drop_flares':
         await tell(who, 'dropFlares', [Math.round(input.count ?? 6)]);

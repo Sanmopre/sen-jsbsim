@@ -79,7 +79,7 @@ void Aircraft::step(const std::vector<Traffic>& traffic)
 Traffic Aircraft::seenByOthers() const
 {
     const State& s = airframe_.state();
-    return {name_, pilot_.leader(), pilot_.chasing(), s.position, s.velocity, s.acceleration, pilot_.settled()};
+    return {name_, pilot_.leader(), pilot_.chasing(), pilot_.circling(), s.position, s.velocity, s.acceleration, pilot_.settled()};
 }
 
 Fleet::Fleet(const std::filesystem::path& models, std::string jsbsimRoot)
@@ -135,6 +135,15 @@ void Fleet::advance(double seconds)
         pending_ -= Airframe::kStep;
         traffic.clear();
         for (const auto& [name, a] : aircraft_) traffic.push_back(a->seenByOthers());
+        const double early = pending_ + Airframe::kStep; // s from this step to the moment that the visitors were given for
+        for (const Visitor& v : visitors_) {
+            Traffic& t = traffic.emplace_back();
+            t.id = v.name;
+            t.position = moved(v.position, v.velocity * -early + v.acceleration * (0.5 * early * early));
+            t.velocity = v.velocity - v.acceleration * early;
+            t.acceleration = v.acceleration;
+            t.surface = v.surface;
+        }
         for (auto& [name, a] : aircraft_) a->step(traffic);
         stepFlares();
         findCrashes();

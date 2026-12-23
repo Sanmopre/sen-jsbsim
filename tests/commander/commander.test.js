@@ -13,6 +13,7 @@ class StandInFleet extends EventTarget {
         { id: 'c130', name: 'C-130H', category: 'transport', minSpeedKt: 115, maxSpeedKt: 280, cruiseSpeedKt: 220, cruiseAltitudeFt: 16000, ceilingFt: 33000, maxLoadG: 2.5, aerobatic: false },
     ];
     aircraft = new Map();
+    contacts = new Map();
     orders = [];
     answers = [];
 
@@ -26,6 +27,8 @@ class StandInFleet extends EventTarget {
             instruments: { latitudeDeg, longitudeDeg, altitudeFt: 20000, headingDeg: 90, speedKt: 350, verticalFpm: 0, fuelPercent: 60 },
         });
     }
+    find(name) { return this.aircraft.get(name) ?? this.contacts.get(name); }
+    get others() { return [...this.contacts.values()]; }
     async order(name, method, ...args) {
         this.orders.push([name, method, ...args]);
         if (method === 'flyFigure' && name === 'herky') return { accepted: false, message: 'this model is not made for aerobatics' };
@@ -173,6 +176,32 @@ test('every tool reaches the aircraft', async () => {
     assert.match(picture(fleet), /new1/);
     assert.match(await run('wait', { seconds: 5 }), /^5 s\n.*Weather|^5 s/);
     await assert.rejects(run('orbit', { aircraft: two }), /latitude/);
+});
+
+test('contacts can be targets but take no orders', async () => {
+    const fleet = new StandInFleet(), run = (name, input) => carryOut(fleet, name, input);
+    assert.doesNotMatch(picture(fleet), /Contacts/);
+    const add = (name, kind, latitudeDeg) => fleet.contacts.set(name, {
+        name, kind, team: 'red', source: 'other', entityType: '1.3.225.1.0.0.0', marking: 'F101',
+        instruments: { latitudeDeg, longitudeDeg: -7, altitudeFt: 0, headingDeg: 10, speedKt: 18 },
+    });
+    add('fragata', 'surfaceVessel', 36.9);
+    assert.match(picture(fleet), /Contacts of other programs \(1 of 1\):\n.*"name":"fragata","kind":"ship","team":"red"/);
+    await run('form_up', { leader: 'fragata', followers: ['viper1'] });
+    await run('chase', { aircraft: ['viper1'], target: 'fragata' });
+    await run('mock_fight', { aircraft: ['viper1'], rivals: ['fragata', 'viper2'] });
+    await run('evade', { aircraft: ['herky'], rivals: ['fragata'] });
+    await run('orbit', { aircraft: ['herky'], relative_to: 'fragata', bearing_deg: 0, distance_km: 0 });
+    assert.deepEqual(fleet.orders.map(o => o.slice(0, 3)).map(([n, m, x]) => [n, m, typeof x === 'number' ? Math.round(x) : x]), [
+        ['viper1', 'joinFormation', 'fragata'], ['viper1', 'chase', 'fragata'], ['viper1', 'mockFight', ['fragata', 'viper2']],
+        ['herky', 'evade', ['fragata']], ['herky', 'orbit', 37],
+    ]);
+    await assert.rejects(run('level_off', { aircraft: ['fragata'] }), /no aircraft fragata/);
+    await assert.rejects(run('form_up', { leader: 'viper1', followers: ['fragata'] }), /no aircraft fragata/);
+    await assert.rejects(run('chase', { aircraft: ['viper1'], target: 'nobody' }), /no aircraft or contact nobody/);
+    for (let i = 0; i < 150; ++i) add(`far${i}`, 'groundVehicle', 40 + i / 10);
+    assert.match(picture(fleet), /\(100 of 151\):\n.*fragata/, 'the closest come first');
+    assert.doesNotMatch(picture(fleet), /far149/);
 });
 
 test('the tool descriptions are complete', () => {

@@ -1,0 +1,25 @@
+# Another program with platforms over the Alps, near the aircraft of config/fleet.yaml. It talks over the network, like any other.
+load:
+  - name: ether
+    group: 2
+  - name: jsonrpc
+    address: 127.0.0.1
+    port: 8081
+
+build:
+  - name: traffic
+    freqHz: 30
+    imports: [rpr_fom, guests]
+    group: 3
+    objects:
+      - class: guests.GuestHostImpl
+        name: host
+        bus: local.guests
+        entityBus: ig.result
+        guests:
+          - {name: rafale, kind: aircraft, latitudeDeg: 47.12, longitudeDeg: 11.25, altitudeFt: 21000, headingDeg: 90, speedKt: 380, turnDegPerS: 0, force: 2, marking: RAFALE01}
+          - {name: dron, kind: multiDomainPlatform, latitudeDeg: 47.05, longitudeDeg: 11.30, altitudeFt: 9000, headingDeg: 0, speedKt: 60, turnDegPerS: 1, force: 5, marking: UAV}
+          - {name: leopard, kind: groundVehicle, latitudeDeg: 47.15, longitudeDeg: 11.40, altitudeFt: 1900, headingDeg: 45, speedKt: 25, turnDegPerS: 0.5, force: 5, marking: LEO 2}
+          - {name: fragata, kind: surfaceVessel, latitudeDeg: 47.20, longitudeDeg: 11.30, altitudeFt: 0, headingDeg: 270, speedKt: 18, turnDegPerS: 0, force: 3, marking: F101}
+          - {name: tritone, kind: submersibleVessel, latitudeDeg: 47.40, longitudeDeg: 11.30, altitudeFt: -300, headingDeg: 0, speedKt: 8, turnDegPerS: 0, force: 0, marking: S1}
+          - {name: pizarro, kind: amphibiousVehicle, latitudeDeg: 47.40, longitudeDeg: 11.50, altitudeFt: 1900, headingDeg: 0, speedKt: 0, turnDegPerS: 0, force: 4, marking: AAV}

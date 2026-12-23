@@ -1,7 +1,7 @@
 # The fleet with its web page: http://localhost:8080/fleet/
 # Run it from the root of this repository, because the folders below are relative to where sen starts.
 load:
-  # Lets programs outside of this one, such as Iris, see the fleet. It sends on the local network, so it is off by default.
+  # Lets programs outside of this one, such as Iris, see the fleet, and the fleet see theirs. It sends on the local network, so it is off by default.
   # - name: ether
   #   group: 5
   - name: jsonrpc
@@ -24,7 +24,8 @@ build:
         modelFolder: models
         jsbsimFolder: submodules/jsbsim
         aircraftBus: fleet.aircraft
-        entityBus: ig.result
+        entityBus: ig.result # Whatever else is a platform on this bus can be followed and chased too.
+        contactBus: local.contacts
         # Over the Alps near Innsbruck. More can be added from the web page.
         scenario:
           - {name: viper1, model: f16, latitudeDeg: 47.10, longitudeDeg: 11.20, altitudeFt: 20000, headingDeg: 90, speedKt: 0, team: blue}
