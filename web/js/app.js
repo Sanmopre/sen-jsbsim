@@ -427,7 +427,7 @@ fleet.addEventListener('removed', ({ detail: name }) => {
 fleet.addEventListener('news', ({ detail: { name, text } }) => tell(name, text));
 fleet.addEventListener('detonated', ({ detail: [lat, lon, altitudeFt, size, text] }) => {
     world.explode({ lat, lon, alt: altitudeFt * 0.3048, size });
-    tell('Explosion', text);
+    if (text) tell('Explosion', text);
 });
 fleet.addEventListener('control', () => {
     if (spawnForm.model.options.length !== fleet.models.length) {

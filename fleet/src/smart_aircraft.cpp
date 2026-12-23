@@ -138,6 +138,20 @@ Reply SmartAircraftImpl::dropFlaresImpl(u32 count)
     return toReply(aircraft_->dropFlares(static_cast<int>(std::min<u32>(count, 1000))));
 }
 
+Reply SmartAircraftImpl::fireMissileImpl(const std::string& target)
+{
+    if (!aircraft_) return {false, "this aircraft has left"};
+    if (target == getName()) return {false, "an aircraft cannot fire at itself"};
+    if (!isFlying_(target)) return {false, "there is nobody called " + target};
+    return toReply(aircraft_->fireMissile(target));
+}
+
+Reply SmartAircraftImpl::fireBulletsImpl(u32 count)
+{
+    if (!aircraft_) return {false, "this aircraft has left"};
+    return toReply(aircraft_->fireBullets(static_cast<int>(std::min<u32>(count, 1000))));
+}
+
 Reply SmartAircraftImpl::levelOffImpl()
 {
     return tell({}, [](flight::Pilot& p) { return p.levelOff(); });

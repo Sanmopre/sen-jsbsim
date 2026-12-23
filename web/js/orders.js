@@ -65,6 +65,7 @@ function fly(app, box) {
     form(box, '<div class="row"><label>Speed, kt <input name="v" type="number" step="10" min="50" required></label><button>Set speed</button></div>', e => app.order('setSpeed', [number(e.v)]))
         .elements.v.value = Math.round(first.mission.targetSpeedKt);
     form(box, '<div class="row"><label>Flares <input name="v" type="number" min="1" max="20" value="6" required></label><button>Drop flares</button></div>', e => app.order('dropFlares', [number(e.v)]));
+    form(box, '<div class="row"><label>Bullets <input name="v" type="number" min="1" max="50" value="20" required></label><button>Fire bullets</button></div>', e => app.order('fireBullets', [number(e.v)]));
     form(box, '<button>Level off and drop the task</button>', () => app.order('levelOff'));
 }
 
@@ -134,11 +135,14 @@ function chase(app, box) {
     const one = form(box, `
         <label>Get behind <select name="target"></select></label>
         <div class="row"><label>Distance, m <input name="distance" type="number" min="100" max="5000" value="300"></label><button>Chase</button></div>
-        <p class="note">What is too slow to stay behind, such as a vehicle or a ship, gets circled over.</p>`,
+        <p class="note">What is too slow to stay behind, such as a vehicle or a ship, gets circled over.</p>
+        <button type="button" class="missile">Fire missile</button>
+        <p class="note">It follows the aircraft above and explodes there. It is only for show and harms nobody.</p>`,
     e => app.order('chase', [e.target.value, number(e.distance, 300)]));
+    one.querySelector('.missile').onclick = () => app.order('fireMissile', [one.elements.target.value]);
     const renew = () => {
         fill(one.elements.target, others(app), app);
-        one.querySelector('button').disabled = !one.elements.target.options.length;
+        for (const b of one.querySelectorAll('button')) b.disabled = !one.elements.target.options.length;
     };
     renew();
     const rivals = side => side === 'one' ? [one.elements.target.value].filter(Boolean) : others(app).filter(a => side === 'all' || a.team === side).map(a => a.name);

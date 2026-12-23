@@ -93,6 +93,20 @@ test('flares and an explosion', async () => {
     assert.equal(await page.locator('#hint').isVisible(), false);
 });
 
+test('a missile and bullets', async () => {
+    await pick('viper1');
+    await tab('Fly');
+    await page.getByRole('button', { name: 'Fire bullets' }).click();
+    await page.waitForFunction(() => fleetPage.fleet.shots.size >= 3);
+    await tab('Chase');
+    await page.getByLabel('Get behind').selectOption('herky');
+    await page.getByRole('button', { name: 'Fire missile' }).click();
+    await page.waitForFunction(() => [...fleetPage.fleet.shots.values()].some(s => s.missile));
+    await sleep(1);
+    await shot('missile');
+    await page.waitForFunction(() => /a missile from viper1/.test(document.querySelector('#news').textContent), null, { timeout: 40000 });
+});
+
 test('a route marked on the ground', async () => {
     await pick('airbus');
     await page.getByRole('button', { name: 'Map' }).click();

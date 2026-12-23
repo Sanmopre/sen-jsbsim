@@ -66,12 +66,14 @@ public:
         fleet_->setVisitors(contacts_->visitors());
         fleet_->advance(std::clamp(passed, 0.0, kLongestStep));
         for (const flight::Crash& crash : fleet_->takeCrashes()) showCrash(crash);
+        for (const flight::Impact& impact : fleet_->takeImpacts()) showImpact(impact);
 
         // JSBSim runs in fixed steps, so what it shows is a moment behind the clock. Say so, and the movement is smooth.
         const sen::TimeStamp shown =
             now - sen::Duration(std::chrono::nanoseconds(static_cast<std::int64_t>(fleet_->pending() * 1e9)));
         for (auto& [name, aircraft] : aircraft_) aircraft->show(shown, instruments);
-        showFlares(shown);
+        showAll(flares_, fleet_->flares(), shown, [](const flight::Flare& f) { return std::make_shared<FlareEntity>(f.id); });
+        showAll(shots_, fleet_->shots(), shown, [](const flight::Shot& s) { return std::make_shared<ShotEntity>(s); });
     }
 
 protected:
@@ -150,21 +152,37 @@ private:
         detonated(crash.position.lat, crash.position.lon, crash.position.alt / flight::kFoot, BlastSize::large, text);
     }
 
-    // Every burning flare is on the entity bus, and no other.
-    void showFlares(sen::TimeStamp time)
+    void showImpact(const flight::Impact& impact)
     {
-        std::map<std::uint32_t, std::shared_ptr<FlareEntity>> burning;
-        for (const flight::Flare& flare : fleet_->flares()) {
-            const auto it = flares_.find(flare.id);
-            const bool fresh = it == flares_.end();
-            const auto entity = fresh ? std::make_shared<FlareEntity>(flare.id) : it->second;
-            entity->show(flare, time);
+        const flight::Shot& shot = impact.shot;
+        const bool missile = shot.kind == flight::Shot::Kind::missile;
+        detonations_->tell(impact);
+        const std::string text = !missile             ? std::string()
+                                 : impact.hit.empty() ? "a missile from " + shot.from + " reached nobody"
+                                                      : "a missile from " + shot.from + " reached " + impact.hit;
+        detonated(shot.position.lat, shot.position.lon, shot.position.alt / flight::kFoot,
+                  missile ? BlastSize::medium : BlastSize::small, text);
+    }
+
+    template <typename T>
+    using Shown = std::map<std::uint32_t, std::shared_ptr<T>>;
+
+    // Puts exactly these flares, or shots, on the entity bus. `make` makes the entity of a new one.
+    template <typename T, typename State, typename Make>
+    void showAll(Shown<T>& shown, const std::vector<State>& states, sen::TimeStamp time, const Make& make)
+    {
+        Shown<T> now;
+        for (const State& state : states) {
+            const auto it = shown.find(state.id);
+            const bool fresh = it == shown.end();
+            const std::shared_ptr<T> entity = fresh ? make(state) : it->second;
+            entity->show(state, time);
             if (fresh) entityBus_->add(entity);
-            else flares_.erase(it);
-            burning[flare.id] = entity;
+            else shown.erase(it);
+            now[state.id] = entity;
         }
-        for (const auto& [id, burnt] : flares_) entityBus_->remove(burnt);
-        flares_ = std::move(burning);
+        for (const auto& [id, gone] : shown) entityBus_->remove(gone);
+        shown = std::move(now);
     }
 
     std::shared_ptr<spdlog::logger> log_;
@@ -173,7 +191,8 @@ private:
     std::shared_ptr<sen::ObjectSource> aircraftBus_, entityBus_;
     std::shared_ptr<Detonations> detonations_;
     Flying aircraft_;
-    std::map<std::uint32_t, std::shared_ptr<FlareEntity>> flares_;
+    Shown<FlareEntity> flares_;
+    Shown<ShotEntity> shots_;
     std::optional<sen::TimeStamp> time_;
     double sinceInstruments_ = 0;
     std::uint16_t number_ = 0;

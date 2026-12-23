@@ -1,6 +1,6 @@
 // The view: aircraft, their trails and the ground in 3D, with a camera that also makes it a map.
 import {
-    BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, DynamicDrawUsage, Euler, Fog, HemisphereLight,
+    BufferAttribute, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Euler, Fog, HemisphereLight,
     Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, SphereGeometry, Vector3, WebGLRenderer,
 } from '../vendor/three.js';
 import { Ground, Plane } from './ground.js';
@@ -21,6 +21,8 @@ export class World {
     #planes = new Map();
     #points = [];
     #flares = new Map();  // name to its light
+    #shots = new Map();   // name to { body, trail, path } of a missile or bullet
+    #rod = new CylinderGeometry(1, 1, 1, 8).rotateX(Math.PI / 2); // along z
     #blasts = [];         // { mesh, size, begin }
     #ball = new SphereGeometry(1, 16, 12);
     #view = 'around';
@@ -180,6 +182,7 @@ export class World {
             this.#mast(plane);
         }
         this.#fires(eye);
+        this.#shooting(eye);
         this.#route();
         this.renderer.render(this.#scene, this.#camera);
         this.#write(w, h);
@@ -275,6 +278,39 @@ export class World {
             mesh.material.opacity = 0.9 * (1 - age);
             return true;
         });
+    }
+
+    // Missiles with a trail of smoke, and bullets as short streaks of light.
+    #shooting(eye) {
+        for (const [name, { body, trail }] of this.#shots) {
+            if (this.fleet.shots.has(name)) continue;
+            this.#scene.remove(body, trail);
+            body.material.dispose();
+            trail.geometry.dispose();
+            trail.material.dispose();
+            this.#shots.delete(name);
+        }
+        for (const [name, { lat, lon, alt, velocity: [north, east, down], time, missile }] of this.fleet.shots) {
+            let shot = this.#shots.get(name);
+            if (!shot) {
+                const body = new Mesh(this.#rod, new MeshBasicMaterial({ color: missile ? 0xffffff : 0xffd860 }));
+                const trail = new Line(new BufferGeometry(), new LineBasicMaterial({ color: 0xf4f4f0, transparent: true, opacity: 0.7 }));
+                trail.frustumCulled = false;
+                this.#scene.add(body, trail);
+                shot = { body, trail, path: [] };
+                this.#shots.set(name, shot);
+            }
+            const { body, trail, path } = shot, t = Math.max(0, Math.min(5, (Date.now() - time) / 1000));
+            body.position.set(this.plane.x(lon) + east * t, alt - down * t, this.plane.z(lat) - north * t);
+            body.lookAt(body.position.x + east, body.position.y - down, body.position.z - north);
+            const thick = Math.max(missile ? 0.15 : 0.08, eye.distanceTo(body.position) * 0.0012);
+            body.scale.set(thick, thick, Math.max(missile ? 3 : 12, thick * 12));
+            if (!missile) continue;
+            path.push(body.position.clone());
+            if (path.length > LONGEST) path.shift();
+            trail.geometry.dispose();
+            trail.geometry = new BufferGeometry().setFromPoints(path);
+        }
     }
 
     // A thin line down to the ground, to judge height and place.

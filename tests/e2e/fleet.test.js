@@ -135,6 +135,36 @@ test('flares fall from the aircraft and burn out', async () => {
     await fleet.until(() => [...seen.values()].every(f => f.removed) && fleet.flares.size === 0, 10);
 });
 
+test('missiles and bullets fly, explode and harm nobody', async () => {
+    const seen = new Map(), told = [];
+    blasts.length = 0;
+    fleet.addEventListener('detonated', ({ detail }) => told.push(detail.at(-1)));
+    await fleet.sen.watch('munition', 'SELECT rpr.Munition FROM ig.result', {
+        added: (name, values) => seen.set(name, { values, removed: false }),
+        removed: name => { seen.get(name).removed = true; },
+    });
+    const before = fleet.aircraft.size;
+    assert.equal((await fleet.order('viper1', 'fireBullets', 0)).accepted, false);
+    assert.equal((await fleet.order('viper1', 'fireMissile', 'viper1')).accepted, false);
+    assert.equal((await fleet.order('viper1', 'fireMissile', 'nobody')).accepted, false);
+    assert.ok((await fleet.order('viper1', 'fireBullets', 10)).accepted);
+    assert.ok((await fleet.order('viper1', 'fireMissile', 'viper2')).accepted);
+    await fleet.until(() => seen.size === 11, 5);
+    const missiles = [...seen].filter(([name]) => name.startsWith('missile_'));
+    assert.equal(missiles.length, 1);
+    for (const [name, { values }] of seen) {
+        const missile = name === missiles[0][0];
+        assert.deepEqual([values.entityType.entityKind, values.entityType.category], [2, missile ? 1 : 2]);
+        const { xVelocity: x, yVelocity: y, zVelocity: z } = values.spatial.value.velocityVector;
+        assert.ok(Math.abs(Math.hypot(x, y, z) - (missile ? 500 : 900)) < 1, name);
+    }
+    await fleet.until(() => [...seen.values()].every(s => s.removed) && fleet.shots.size === 0, 35);
+    const blast = blasts.find(b => b[7] === missiles[0][0]);
+    assert.deepEqual([blast[2], blast[4], blast[12]], ['heHitMedium', 'viper1', 'viper2']);
+    assert.ok(told.includes('a missile from viper1 reached viper2'));
+    assert.equal(fleet.aircraft.size, before);
+});
+
 test('an explosion that was asked for is on the entity bus', async () => {
     blasts.length = 0;
     const before = fleet.aircraft.size;

@@ -44,6 +44,8 @@ protected:
     Reply evadeImpl(const NameList& rivals) override;
     Reply mockFightImpl(const NameList& rivals) override;
     Reply dropFlaresImpl(u32 count) override;
+    Reply fireMissileImpl(const std::string& target) override;
+    Reply fireBulletsImpl(u32 count) override;
     Reply levelOffImpl() override;
 
 private:

@@ -7,11 +7,13 @@ throttle and gear. You say what to do, from a web page or in plain language, and
 
 - **Ten models:** F-16C, F-15C, A-4F, T-38A, P-51D, C-130H, Boeing 737, Airbus A320, Cessna 172 and 310.
 - **Commands:** heading, altitude, speed, routes, orbits, hard turns, formations, seven aerobatic figures, chasing,
-  shaking off and mock fights. It is all about flying: there are no weapons.
+  shaking off and mock fights. It is all about flying.
 - **Other programs' platforms:** aircraft, vehicles, ships and every other `rpr.Platform` that another sen program publishes
   can be followed, chased, evaded, and taken as leader or rival, like the aircraft of the fleet.
 - **Flares and explosions**, kept simple: flares that fall and burn out, and an explosion where aircraft collide or hit the
   ground, or wherever you ask for one. They are there to be seen and fool or harm nobody.
+- **Missiles and bullets**, as in a video game and only for the picture: a missile goes straight at its target at one made-up
+  speed, a bullet flies straight on, and whoever they reach flies on unharmed.
 - **Web page:** the whole fleet in 3D over real relief, or as a map, with instruments, trails and orders for one or many.
 - **Commander:** a program that turns orders in plain language into commands, with the help of Claude.
 - **A scenario over Huelva, Spain:** fourteen aircraft against five in a mock fight, with formations and aerobatics.
@@ -64,7 +66,7 @@ their last command.
 
 | Bus | What |
 |---|---|
-| `ig.result` | One `rpr.Aircraft` for each aircraft: position with dead reckoning, moving parts, engines, lights, team. One `rpr.Expendables` for each burning flare. The `base.MunitionEventSource` called `detonations`, whose `munitionDetonation` events are the explosions. For image generators such as Iris. The platforms of other programs are found here |
+| `ig.result` | One `rpr.Aircraft` for each aircraft: position with dead reckoning, moving parts, engines, lights, team. One `rpr.Expendables` for each burning flare, and one `rpr.Munition` for each missile or bullet in the air. The `base.MunitionEventSource` called `detonations`, whose `munitionDetonation` events are the explosions. For image generators such as Iris. The platforms of other programs are found here |
 | `fleet.aircraft` | One [`fleet.SmartAircraft`](fleet/stl/fleet/fleet.stl) for each aircraft: instruments, task, and the commands |
 | `local.contacts` | One [`fleet.Contact`](fleet/stl/fleet/fleet.stl) for each platform of another program. Not sent over the network |
 | `fleet.control` | The fleet manager (add and remove aircraft, weather, explosions) and the command post (orders in plain language) |

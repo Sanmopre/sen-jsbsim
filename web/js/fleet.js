@@ -1,6 +1,7 @@
 // The fleet as the web page, the scenarios, the tests and the commander see it.
 import { Sen } from './sen.js';
 
+const LAG = 130; // ms that the page draws behind, so that there is always a next position
 const KEEP = 4; // positions kept for each aircraft, to draw smoothly between them
 
 export class Fleet extends EventTarget {
@@ -9,11 +10,14 @@ export class Fleet extends EventTarget {
     models = [];
     weather = { windFromDeg: 0, windKt: 0, turbulence: 0 };
     flares = new Map();  // burning ones by name: { lat, lon, alt, velocity (m/s: north, east, down), time }
+    shots = new Map();   // missiles and bullets in the air, by name: the same as a flare, and missile (whether it is one)
     conversation = [];
     online = false;    // whether a commander is there
     commander = '';
     connected = false;
     clock = Infinity;  // our clock minus the one of the simulation, ms
+
+    #latest = NaN;     // time of the simulation in the last message about an aircraft, ms
 
     constructor(url, { rateHz = 15 } = {}) {
         super();
@@ -69,6 +73,12 @@ export class Fleet extends EventTarget {
             removed: name => this.flares.delete(name),
             // The last change of a flare can come after its removal.
             changed: (name, values) => { if (values.spatial && this.flares.has(name)) this.flares.set(name, flareFrom(values.spatial.value)); },
+        });
+        await this.sen.watch('shots', 'SELECT rpr.Munition FROM ig.result', {
+            properties: ['spatial', 'entityType'], events: false, rateHz: this.rateHz,
+            added: (name, { spatial, entityType }) => { if (spatial) this.shots.set(name, { ...flareFrom(spatial.value), time: this.#shownAt(this.#latest), missile: entityType?.category === 1 }); },
+            removed: name => this.shots.delete(name),
+            changed: (name, { spatial }, time) => { if (spatial && this.shots.has(name)) Object.assign(this.shots.get(name), flareFrom(spatial.value), { time: this.#shownAt(time) }); },
         });
         this.connected = true;
         this.#tell('connected');
@@ -158,6 +168,7 @@ export class Fleet extends EventTarget {
 
     #sample(a, instruments, time) {
         a.instruments = instruments;
+        this.#latest = time;
         this.clock = Math.min(this.clock + 0.02, Date.now() - time);
         a.samples.push({ time, ...instruments });
         if (a.samples.length > KEEP) a.samples.shift();
@@ -167,6 +178,12 @@ export class Fleet extends EventTarget {
             a.trail.push({ time, lat, lon, alt: altitudeFt * 0.3048, heading, pitch, roll });
             if (a.trail.length > 300) a.trail.shift();
         }
+    }
+
+    // When the page draws the aircraft as they were at `time`. Shots are so fast that they have to keep to the same moment.
+    #shownAt(time) {
+        const at = time + this.clock + LAG;
+        return Number.isFinite(at) ? at : Date.now();
     }
 
     #tell(type, detail) {
@@ -181,7 +198,7 @@ export function poseOf(aircraft, clock) {
         const i = aircraft.instruments;
         return i && { lat: i.latitudeDeg, lon: i.longitudeDeg, alt: i.altitudeFt * 0.3048, heading: i.headingDeg, pitch: i.pitchDeg, roll: i.rollDeg };
     }
-    const at = Date.now() - clock - 130;
+    const at = Date.now() - clock - LAG;
     let i = s.length - 1;
     while (i > 0 && s[i].time > at) --i;
     const a = s[i], b = s[Math.min(i + 1, s.length - 1)];

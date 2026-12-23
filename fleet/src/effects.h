@@ -28,6 +28,21 @@ private:
     sen::util::SettableDeadReckoner<rpr::BaseEntityBase<>> spatial_;
 };
 
+// A missile or a bullet on the entity bus, for as long as it flies.
+class ShotEntity final : public rpr::MunitionBase<> {
+    SEN_NOCOPY_NOMOVE(ShotEntity)
+
+public:
+    explicit ShotEntity(const flight::Shot& shot);
+    ~ShotEntity() override = default;
+
+    // Copies the state of the shot, which it had at `time`.
+    void show(const flight::Shot& shot, sen::TimeStamp time);
+
+private:
+    sen::util::SettableDeadReckoner<rpr::BaseEntityBase<>> spatial_;
+};
+
 // Tells the entity bus about explosions.
 class Detonations final : public base::MunitionEventSourceBase<> {
     SEN_NOCOPY_NOMOVE(Detonations)
@@ -38,12 +53,15 @@ public:
 
     // Aircraft that hit each other or the ground.
     void tell(const flight::Crash& crash);
+    // A missile or a bullet that exploded.
+    void tell(const flight::Impact& impact);
     // An explosion that somebody asked for.
     void tell(const flight::GeoPoint& position, BlastSize size);
 
 private:
     void tell(const flight::GeoPoint& position, const flight::Vec3& velocity, rpr::DetonationResultCodeEnum8 result,
-              const rpr::EntityTypeStruct& munition, const std::string& from, const std::string& target);
+              const rpr::EntityTypeStruct& munition, const std::string& from, const std::string& target,
+              const std::string& object = {});
 
     std::uint16_t count_ = 0;
 };
