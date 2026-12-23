@@ -89,7 +89,7 @@ Reply SmartAircraftImpl::orbitImpl(f64 latitudeDeg, f64 longitudeDeg, f64 radius
 Reply SmartAircraftImpl::joinFormationImpl(const std::string& leader, f64 rightM, f64 behindM, f64 aboveM)
 {
     if (leader == getName()) return {false, "an aircraft cannot follow itself"};
-    if (!isFlying_(leader)) return {false, "there is no aircraft called " + leader};
+    if (!isFlying_(leader)) return {false, "there is nobody called " + leader};
     return tell({rightM, behindM, aboveM},
                 [&](flight::Pilot& p) { return p.joinFormation(leader, rightM, behindM, aboveM); });
 }
@@ -109,7 +109,7 @@ std::string SmartAircraftImpl::wrongWith(const NameList& rivals) const
 {
     for (const std::string& name : rivals) {
         if (name == getName()) return "an aircraft cannot be its own rival";
-        if (!isFlying_(name)) return "there is no aircraft called " + name;
+        if (!isFlying_(name)) return "there is nobody called " + name;
     }
     return {};
 }

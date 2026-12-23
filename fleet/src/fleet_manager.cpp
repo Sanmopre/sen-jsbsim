@@ -1,3 +1,4 @@
+#include "contacts.h"
 #include "convert.h"
 #include "effects.h"
 #include "smart_aircraft.h"
@@ -41,6 +42,8 @@ public:
         detonations_ = std::make_shared<Detonations>("detonations");
         entityBus_->add(detonations_);
 
+        contacts_.emplace(api, getEntityBus(), getContactBus());
+
         ModelList models;
         for (const flight::Model& m : fleet_->models()) models.push_back(describe(m));
         setNextModels(models);
@@ -55,12 +58,15 @@ public:
         const double passed = time_ ? (now - *time_).toSeconds() : 0;
         time_ = now;
         if (passed > kLongestStep) log_->warn("the simulation lost {:.1f} s: this computer is too slow or was asleep", passed);
-        fleet_->advance(std::clamp(passed, 0.0, kLongestStep));
-        for (const flight::Crash& crash : fleet_->takeCrashes()) showCrash(crash);
-
         sinceInstruments_ += passed;
         const bool instruments = sinceInstruments_ >= kInstrumentPeriod - 1e-6;
         if (instruments) sinceInstruments_ = 0;
+
+        contacts_->update(api, now, instruments);
+        fleet_->setVisitors(contacts_->visitors());
+        fleet_->advance(std::clamp(passed, 0.0, kLongestStep));
+        for (const flight::Crash& crash : fleet_->takeCrashes()) showCrash(crash);
+
         // JSBSim runs in fixed steps, so what it shows is a moment behind the clock. Say so, and the movement is smooth.
         const sen::TimeStamp shown =
             now - sen::Duration(std::chrono::nanoseconds(static_cast<std::int64_t>(fleet_->pending() * 1e9)));
@@ -72,6 +78,7 @@ protected:
     Reply spawnImpl(const Start& start) override
     {
         if (aircraft_.count(start.name)) return {false, "there already is an aircraft called " + start.name};
+        if (contacts_->has(start.name)) return {false, "another program already has something called " + start.name};
         const flight::Model* model = fleet_->findModel(start.model);
         if (!model) return {false, "there is no aircraft model '" + start.model + "'"};
         for (const double n : {start.latitudeDeg, start.longitudeDeg, start.altitudeFt, start.headingDeg, start.speedKt})
@@ -79,7 +86,8 @@ protected:
         try {
             flight::Aircraft& flying = fleet_->spawn(start.name, start.model, toFlight(start, *model));
             auto aircraft = std::make_shared<SmartAircraftImpl>(
-                flying, start.team, ++number_, [this](const std::string& name) { return aircraft_.count(name) > 0; });
+                flying, start.team, ++number_,
+                [this](const std::string& name) { return aircraft_.count(name) > 0 || contacts_->has(name); });
             entityBus_->add(aircraft->entity());
             aircraftBus_->add(aircraft);
             aircraft_[start.name] = std::move(aircraft);
@@ -161,6 +169,7 @@ private:
 
     std::shared_ptr<spdlog::logger> log_;
     std::optional<flight::Fleet> fleet_;
+    std::optional<Contacts> contacts_;
     std::shared_ptr<sen::ObjectSource> aircraftBus_, entityBus_;
     std::shared_ptr<Detonations> detonations_;
     Flying aircraft_;

@@ -4,7 +4,7 @@ import {
     Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, SphereGeometry, Vector3, WebGLRenderer,
 } from '../vendor/three.js';
 import { Ground, Plane } from './ground.js';
-import { buildPlane } from './planes.js';
+import { buildContact, buildPlane } from './planes.js';
 import { poseOf } from './fleet.js';
 
 const RAD = Math.PI / 180;
@@ -113,8 +113,8 @@ export class World {
     }
 
     add(name) {
-        const aircraft = this.fleet.aircraft.get(name);
-        const { group, ...shape } = buildPlane(aircraft.model.id, aircraft.team);
+        const aircraft = this.fleet.find(name);
+        const { group, ...shape } = aircraft.model ? buildPlane(aircraft.model.id, aircraft.team) : buildContact(aircraft);
         group.rotation.order = 'YXZ';
         const colour = TEAMS[aircraft.team];
         const trail = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ vertexColors: true, transparent: true, side: DoubleSide, depthWrite: false }));
@@ -127,6 +127,7 @@ export class World {
         this.#scene.add(group, trail, mast);
         const label = this.#label('', 'plane');
         label.dataset.team = aircraft.team;
+        label.classList.toggle('contact', !aircraft.model);
         this.#planes.set(name, { group, shape, trail, mast, label, colour, ribbon: [] });
     }
 
@@ -169,7 +170,7 @@ export class World {
         this.#scene.fog.near = Math.max(60000, eye.y * 3);
         this.#scene.fog.far = Math.max(300000, eye.y * 9);
         for (const [name, plane] of this.#planes) {
-            const aircraft = this.fleet.aircraft.get(name);
+            const aircraft = this.fleet.find(name);
             const away = eye.distanceTo(plane.group.position);
             // Far away the shape is drawn larger than life, so that its attitude can still be seen.
             plane.zoom = Math.max(1, (away * 0.026) / plane.shape.length);
@@ -185,7 +186,7 @@ export class World {
     }
 
     #pose(name, plane) {
-        const pose = poseOf(this.fleet.aircraft.get(name), this.fleet.clock);
+        const pose = poseOf(this.fleet.find(name), this.fleet.clock);
         if (!pose) return;
         plane.group.position.set(this.plane.x(pose.lon), pose.alt, this.plane.z(pose.lat));
         plane.group.rotation.set(pose.pitch * RAD, -pose.heading * RAD, -pose.roll * RAD);
@@ -317,7 +318,7 @@ export class World {
         };
         const close = this.#planes.size > 12 && this.#look.away > 4000;
         for (const [name, plane] of this.#planes) {
-            const i = this.fleet.aircraft.get(name).instruments, on = this.selected.has(name);
+            const i = this.fleet.find(name).instruments, on = this.selected.has(name);
             const text = close && !on ? name : `${name}  ${Math.round(i.speedKt)} kt  ${Math.round(i.altitudeFt / 100) * 100} ft`;
             if (plane.label.textContent !== text) plane.label.textContent = text;
             plane.label.classList.toggle('on', on);

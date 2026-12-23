@@ -69,6 +69,9 @@ keep flying their last task. The web page and the LLM use the same commands.
   2 cm or 0.06 degrees off. Twenty-three aircraft take well under one processor core.
 - **The commander uses the Claude Messages API directly**, with one tool for each command. Its tools check every input,
   refusals of the pilots go back to the model, and a new order cuts a wait short.
+- **Contacts are only seen, never touched.** The pilots get them as traffic, extrapolated to each of their steps, so every
+  manoeuvre works with them unchanged. Who is too slow to fly with gets circled over, or low passes in a mock fight. The page
+  and the commander read them as `fleet.Contact`, so that the dead reckoning is in one place.
 - **The page works without internet.** Relief comes from open elevation tiles if there is a connection.
 - **Pilots differ a little.** In a mock fight some pull harder than others, always the same for the same name, and nobody can
   pull hard for long. Otherwise equal aircraft would circle for ever.
@@ -95,14 +98,15 @@ keep flying their last task. The web page and the LLM use the same commands.
 - [x] 9. Scenario over Huelva: 14 against 5 of mixed models, two aerobatic pilots, a transport and an airliner
 - [x] 10. End-to-end tests and automatic checks on GitHub
 - [x] 11. Flares, collisions and explosions
+- [x] 12. Orders about the platforms of other programs
 
 Not done: take-off and landing, mountains (the pilots take the sea level as ground), failures, the sen package on Windows.
 
 ## Tests
 
-`ctest --test-dir build -j 4 --output-on-failure` runs everything in about six minutes. GitHub runs it for each pull request.
+`ctest --test-dir build -j 4 --output-on-failure` runs everything in about ten minutes. GitHub runs it for each pull request.
 
-- **Flight tests** (`flight/...`, 154 flights, under a minute) run the real JSBSim models without graphics, faster than real
+- **Flight tests** (`flight/...`, 165 flights, a few minutes in all) run the real JSBSim models without graphics, faster than real
   time. In every step of every flight they check that nothing jumps: position against speed, speed against acceleration,
   attitude against rotation, and that load, angle of attack, speed and roll rate stay inside the limits of the model.
   On top of that each kind of flight has its own aims: does it hold heading, altitude and speed, also in rough air; does a
@@ -112,6 +116,8 @@ Not done: take-off and landing, mountains (the pilots take the sea level as grou
 - **End-to-end tests** (`e2e/...`) start the real program with the real configuration and connect from outside:
   - `fleet`: every aircraft has a complete `rpr.Aircraft`, its parts move, and the published movement is smooth for a receiver
     that extrapolates it (less than half a metre off). Flares come and go, and explosions and collisions arrive as events.
+  - `contacts`: a second program (`tests/guests`) publishes an aircraft, a drone, vehicles, a ship and a submarine over the
+    network. The fleet finds them, flies with, over and against them, from the page too, and notices when they are gone.
   - `commander`: an order goes through sen, the commander program and its client library, and comes back. Only the
     Claude API is played by a local server.
   - `web`: a real browser drives the page: orders to one and to several, a route on the map, adding, removing, weather.

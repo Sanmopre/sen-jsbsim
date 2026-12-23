@@ -10,6 +10,7 @@ What the fleet publishes, and how to command it from another program. The full i
 | `ig.result` | `flare_<n>` | `rpr.Expendables` | A burning flare, for as long as it burns |
 | `ig.result` | `detonations` | `base.MunitionEventSource` | Explosions, as events |
 | `fleet.aircraft` | one for each aircraft, with its name | `fleet.SmartAircraft` | Instruments, task and commands |
+| `local.contacts` | one for each platform of another program, with its name | `fleet.Contact` | What it is, who publishes it, and where it is. Only within this program |
 | `fleet.control` | `manager` | `fleet.FleetManager` | Adding and removing aircraft, weather, explosions |
 | `fleet.control` | `commandPost` | `fleet.CommandPost` | Orders in plain language |
 
@@ -51,12 +52,45 @@ aircraft cannot be hit.
 ## Showing it in Iris
 
 The fleet and Iris find each other through sen's `ether` transport, which Iris loads already. Take the comment signs from the
-two lines about it in [config/fleet.yaml](../config/fleet.yaml), and start both programs. The queries that Iris needs are in its
+lines about it in [config/fleet.yaml](../config/fleet.yaml), and start both programs. The queries that Iris needs are in its
 own configuration already:
 
 ```sql
 SELECT rpr.BaseEntity FROM ig.result
 SELECT base.MunitionEventSource FROM ig.result
+```
+
+## Flying with other programs
+
+Whatever is an `rpr.Platform` on the entity bus and comes from another program is a **contact**: `Aircraft`, `GroundVehicle`,
+`AmphibiousVehicle`, `SurfaceVessel`, `SubmersibleVessel`, `Spacecraft` and `MultiDomainPlatform`. Take the comment signs from
+the lines about `ether` in [config/fleet.yaml](../config/fleet.yaml), publish on `ig.result` in the other program, and it shows
+up by itself. The name of a contact goes wherever a command takes the name of another aircraft:
+
+| Command | A contact that flies fast enough | One that is too slow, or drives, sails or dives |
+|---|---|---|
+| `joinFormation` | Keeps its place next to it | Circles over it, about 1000 m higher, and moves along with it |
+| `chase` | Gets behind it and stays there | The same circle |
+| `mockFight` | Tries to get behind it | Low passes over it, one after the other |
+| `evade` | Shakes it off | Aircraft only: nobody runs from a vehicle or a ship |
+
+- **Too slow** means slower than the aircraft that gets the order can fly. A Cessna can fly next to a helicopter that an F-16
+  has to circle over.
+- Several aircraft over the same contact stay 300 m above each other. `setAltitude` and `setSpeed` still work.
+- Between two updates the position is extrapolated with the dead reckoning that the contact asks for in `spatial`, all nine
+  kinds. If the clocks of the two computers differ by more than a second, the time of arrival is used.
+- The team follows from `forceIdentifier`: friendly is blue, opposing is red, all else neutral.
+- When a contact leaves the bus, or its program ends, the pilots say so and fly on straight and level.
+- Pilots keep clear of aircraft of other programs, but nothing explodes if they touch: that would take both programs.
+- **Names have to be unique on the bus.** If two programs publish the same name, sen hides the later one from the other
+  program and writes a warning. Two fleets on one network therefore need different names for their aircraft. They then see each
+  other's aircraft as contacts, and each web page can command the aircraft of both.
+- Persons, munitions, flares and other things that are no `rpr.Platform` are not contacts.
+
+[tests/guests](../tests/guests) is a small program that publishes such platforms, to try it out. With a build that has the tests:
+
+```sh
+./run.sh tests/guests/guests.yaml   # in a second terminal, next to ./run.sh with ether switched on
 ```
 
 ## Commanding it
@@ -69,8 +103,8 @@ A refused command changes nothing.
 | `flyHeading`, `setAltitude`, `setSpeed` | Degrees true, feet, knots of calibrated airspeed |
 | `flyRoute`, `orbit` | Waypoints, or circles over a point |
 | `hardTurn`, `flyFigure` | A tight turn, or one of seven aerobatic figures |
-| `joinFormation` | Metres to the right, behind and above a leader |
-| `chase`, `evade`, `mockFight` | Contests of flying |
+| `joinFormation` | Metres to the right, behind and above a leader, which can be a contact |
+| `chase`, `evade`, `mockFight` | Contests of flying, also with contacts |
 | `dropFlares` | 1 to 20 flares, four a second |
 | `levelOff` | Drops the task |
 

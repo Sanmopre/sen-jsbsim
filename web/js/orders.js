@@ -35,11 +35,20 @@ const options = entries => Object.entries(entries).map(([value, text]) => `<opti
 const number = (input, or = 0) => (input.value === '' ? or : Number(input.value));
 
 function others(app) {
-    return [...app.fleet.aircraft.values()].filter(a => !app.selected.has(a.name));
+    return [...app.fleet.aircraft.values()].filter(a => !app.selected.has(a.name)).concat(app.fleet.others);
 }
 
-function fill(select, aircraft) {
-    select.replaceChildren(...aircraft.map(a => new Option(`${a.name} (${a.team})`, a.name)));
+const KINDS = {
+    aircraft: 'aircraft', groundVehicle: 'ground vehicle', amphibiousVehicle: 'amphibious vehicle', surfaceVessel: 'ship',
+    submersibleVessel: 'submarine', spacecraft: 'spacecraft', multiDomainPlatform: 'platform', other: 'platform',
+};
+export const kindOf = contact => KINDS[contact.kind];
+
+// Keeps the choice if it is still there; otherwise takes the contact that was picked last.
+function fill(select, aircraft, app) {
+    const wanted = select.value || app.target;
+    select.replaceChildren(...aircraft.map(a => new Option(a.kind ? `${a.name} (${a.team}, ${kindOf(a)} of ${a.source})` : `${a.name} (${a.team})`, a.name)));
+    if (aircraft.some(a => a.name === wanted)) select.value = wanted;
 }
 
 function fly(app, box) {
@@ -97,13 +106,17 @@ function formation(app, box) {
         <div class="row"><label>Shape <select name="shape">${options(Object.fromEntries(Object.keys(FORMATIONS).map(k => [k, k])))}</select></label>
             <label>Spacing, m <input name="space" type="number" min="15" max="2000" value="60"></label></div>
         <button>Join up</button>
-        <p class="note">${together ? 'The other selected aircraft take their places around the leader.' : 'Pick several aircraft to form up a whole group at once.'}</p>`,
+        <p class="note">${together ? 'The other selected aircraft take their places around the leader.' : 'Pick several aircraft to form up a whole group at once.'} Over a leader that is too slow, such as a ship, they circle.</p>`,
     e => {
         const leader = e.leader.value, followers = app.names().filter(n => n !== leader);
         app.order('joinFormation', (_, i) => [leader, ...FORMATIONS[e.shape.value](i, number(e.space, 60))], followers);
     });
-    fill(f.elements.leader, together ? names.map(n => app.fleet.aircraft.get(n)) : others(app));
-    if (!f.elements.leader.options.length) f.querySelector('button').disabled = true;
+    const renew = () => {
+        fill(f.elements.leader, together ? names.map(n => app.fleet.aircraft.get(n)).filter(Boolean).concat(app.fleet.others) : others(app), app);
+        f.querySelector('button').disabled = !f.elements.leader.options.length;
+    };
+    renew();
+    return { renew };
 }
 
 function aerobatics(app, box) {
@@ -120,21 +133,27 @@ function aerobatics(app, box) {
 function chase(app, box) {
     const one = form(box, `
         <label>Get behind <select name="target"></select></label>
-        <div class="row"><label>Distance, m <input name="distance" type="number" min="100" max="5000" value="300"></label><button>Chase</button></div>`,
+        <div class="row"><label>Distance, m <input name="distance" type="number" min="100" max="5000" value="300"></label><button>Chase</button></div>
+        <p class="note">What is too slow to stay behind, such as a vehicle or a ship, gets circled over.</p>`,
     e => app.order('chase', [e.target.value, number(e.distance, 300)]));
-    fill(one.elements.target, others(app));
-    const rivals = side => others(app).filter(a => side === 'all' || a.team === side).map(a => a.name);
+    const renew = () => {
+        fill(one.elements.target, others(app), app);
+        one.querySelector('button').disabled = !one.elements.target.options.length;
+    };
+    renew();
+    const rivals = side => side === 'one' ? [one.elements.target.value].filter(Boolean) : others(app).filter(a => side === 'all' || a.team === side).map(a => a.name);
     const many = form(box, `
-        <label>Rivals <select name="side"><option value="red">Red team</option><option value="blue">Blue team</option><option value="all">All the others</option></select></label>
+        <label>Rivals <select name="side"><option value="red">Red team</option><option value="blue">Blue team</option><option value="all">All the others</option><option value="one">Only the one above</option></select></label>
         <div class="row"><button value="mockFight">Mock fight</button><button value="evade">Shake them off</button></div>
-        <p class="note">In a mock fight each pilot tries to get behind a rival and stay there. It is a contest of flying only.</p>`,
+        <p class="note">In a mock fight each pilot tries to get behind a rival and stay there. It is a contest of flying only. Vehicles and ships get low passes.</p>`,
     (e, button) => {
         const list = rivals(e.side.value);
         if (list.length) app.order(button.value, [list]);
         else app.hint('There is nobody else on that side.');
     });
     const team = app.fleet.aircraft.get(app.names()[0]).team;
-    many.elements.side.value = { blue: 'red', red: 'blue' }[team] ?? 'all';
+    many.elements.side.value = app.target ? 'one' : { blue: 'red', red: 'blue' }[team] ?? 'all';
+    return { renew };
 }
 
 const FULL = { elevation: 0.6, azimuth: 0.6, position: 1 };

@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Fleet } from '../../web/js/fleet.js';
 
@@ -19,10 +19,13 @@ export const freePort = () => new Promise(resolve => {
 export const sleep = seconds => new Promise(resolve => setTimeout(resolve, seconds * 1000));
 
 // Needs SEN, the path of the sen program, and the packages of this repository on the library path.
-export async function startSen(config = 'config/fleet.yaml') {
+// `online` lets it see other programs, and them see it.
+export async function startSen(config = 'config/fleet.yaml', { online = false } = {}) {
     const folder = mkdtempSync(join(tmpdir(), 'fleet-')), port = await freePort();
-    const file = join(folder, 'test.yaml');
-    writeFileSync(file, readFileSync(join(root, config), 'utf8').replace(/port: \d+/, `port: ${port}`));
+    const file = join(folder, basename(config)); // sen names the program after it
+    let text = readFileSync(join(root, config), 'utf8').replace(/port: \d+/, `port: ${port}`);
+    if (online) text = text.replace(/# (- name: ether)\n  # (  group: 5)/, '$1\n  $2');
+    writeFileSync(file, text);
     const sen = spawn(process.env.SEN ?? 'sen', ['run', file], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '', ended = false;
     sen.stdout.on('data', d => { output += d; });
@@ -51,7 +54,7 @@ export async function startSen(config = 'config/fleet.yaml') {
         try {
             const answer = await fetch(it.page);
             await answer.text();
-            if (answer.ok) return it;
+            if (answer.ok || !text.includes('WebFolderImpl')) return it; // not everybody has a page
         } catch { /* not there yet */ }
         await sleep(0.2);
     }

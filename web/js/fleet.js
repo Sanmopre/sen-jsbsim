@@ -5,6 +5,7 @@ const KEEP = 4; // positions kept for each aircraft, to draw smoothly between th
 
 export class Fleet extends EventTarget {
     aircraft = new Map();
+    contacts = new Map(); // platforms of other programs: { name, kind, team, source, entityType, marking, instruments, ... }
     models = [];
     weather = { windFromDeg: 0, windKt: 0, turbulence: 0 };
     flares = new Map();  // burning ones by name: { lat, lon, alt, velocity (m/s: north, east, down), time }
@@ -44,6 +45,24 @@ export class Fleet extends EventTarget {
             changed: (name, values, time) => this.#moved(name, values, time),
             event: (name, event, [text]) => this.#tell('news', { name, text }),
         });
+        await this.sen.watch('contacts', 'SELECT fleet.Contact FROM local.contacts', {
+            rateHz: this.rateHz, events: false,
+            added: (name, { track, ...values }) => {
+                this.contacts.set(name, { name, samples: [], trail: [], parts: [], ...values, instruments: track });
+                this.#tell('contactAdded', name);
+            },
+            removed: name => {
+                this.contacts.delete(name);
+                this.#tell('contactRemoved', name);
+            },
+            changed: (name, { track, ...values }, time) => {
+                const contact = this.contacts.get(name);
+                if (!contact) return;
+                Object.assign(contact, values);
+                if (values.team) this.#tell('contactChanged', name);
+                if (track) this.#sample(contact, track, time);
+            },
+        });
         await this.sen.watch('flares', 'SELECT rpr.Expendables FROM ig.result', {
             properties: ['spatial'], events: false, rateHz: this.rateHz,
             added: (name, values) => { if (values.spatial) this.flares.set(name, flareFrom(values.spatial.value)); },
@@ -58,6 +77,16 @@ export class Fleet extends EventTarget {
 
     close() {
         this.sen.close();
+    }
+
+    // An aircraft or a contact.
+    find(name) {
+        return this.aircraft.get(name) ?? this.contacts.get(name);
+    }
+
+    // The contacts that are not commanded from here. The aircraft of another fleet are, so they are among the aircraft already.
+    get others() {
+        return [...this.contacts.values()].filter(c => !this.aircraft.has(c.name));
     }
 
     // Commands to one aircraft: flyHeading, setAltitude, flyRoute, ... Answers { accepted, message }.
@@ -124,13 +153,17 @@ export class Fleet extends EventTarget {
         if (!a) return;
         Object.assign(a, values);
         if (values.mission) this.#tell('mission', name);
-        if (!values.instruments) return;
+        if (values.instruments) this.#sample(a, values.instruments, time);
+    }
+
+    #sample(a, instruments, time) {
+        a.instruments = instruments;
         this.clock = Math.min(this.clock + 0.02, Date.now() - time);
-        a.samples.push({ time, ...values.instruments });
+        a.samples.push({ time, ...instruments });
         if (a.samples.length > KEEP) a.samples.shift();
         const last = a.trail.at(-1);
         if (!last || time - last.time > 400) {
-            const { latitudeDeg: lat, longitudeDeg: lon, altitudeFt, headingDeg: heading, pitchDeg: pitch, rollDeg: roll } = values.instruments;
+            const { latitudeDeg: lat, longitudeDeg: lon, altitudeFt, headingDeg: heading, pitchDeg: pitch, rollDeg: roll } = instruments;
             a.trail.push({ time, lat, lon, alt: altitudeFt * 0.3048, heading, pitch, roll });
             if (a.trail.length > 300) a.trail.shift();
         }

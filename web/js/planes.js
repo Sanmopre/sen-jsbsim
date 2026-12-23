@@ -158,6 +158,44 @@ export function buildPlane(id, team) {
     };
 }
 
+// The shape that comes closest to the category of a DIS type for the air: fighters, bombers, transports, trainers, civil ones.
+const LIKE = { 1: 'f16', 2: 'a4', 3: 'b737', 4: 'c130', 5: 'c130', 40: 't38', 84: 'c172', 85: 'c172', 86: 'a320', 87: 'a320' };
+
+// A platform of another program: { kind, team, entityType }.
+export function buildContact({ kind, team, entityType }) {
+    if (!['groundVehicle', 'amphibiousVehicle', 'surfaceVessel', 'submersibleVessel'].includes(kind))
+        return buildPlane(LIKE[entityType.split('.')[3]] ?? 'f16', team);
+    const group = new Group(), paint = new MeshLambertMaterial({ color: 0x8b9488 }), accent = new MeshLambertMaterial({ color: TEAM[team] });
+    const box = (material, w, h, l, y, z = 0) => {
+        const mesh = new Mesh(new CylinderGeometry(Math.SQRT1_2, Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4).scale(w, h, l), material);
+        mesh.position.set(0, y, z);
+        group.add(mesh);
+    };
+    const vehicle = kind === 'groundVehicle' || kind === 'amphibiousVehicle';
+    if (vehicle) {
+        box(paint, 3.2, 1.5, 7, 0.9);
+        box(accent, 2.2, 0.9, 3, 2.1);
+    } else {
+        const hull = new Mesh(new CylinderGeometry(6.5, 5, 90, 4, 1).rotateY(Math.PI / 4).rotateX(-Math.PI / 2), paint);
+        hull.scale.y = 0.7;
+        const bow = new Mesh(new ConeGeometry(6.5, 25, 4).rotateY(Math.PI / 4).rotateX(-Math.PI / 2), paint);
+        bow.scale.y = 0.7;
+        bow.position.z = -57.5;
+        group.add(hull, bow);
+        if (kind === 'surfaceVessel') {
+            box(accent, 7, 8, 20, 7, -8);
+            box(paint, 2, 9, 2, 14, -4);
+        } else box(accent, 3, 5, 9, 5, -8);
+    }
+    return {
+        group, length: vehicle ? 7 : 115, span: vehicle ? 3 : 13,
+        update() {},
+        dispose() {
+            group.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+        },
+    };
+}
+
 function fold(moving, name, leg) {
     leg.visible = false;
     moving[name] = [value => { leg.visible = value > 0.02; leg.scale.y = Math.max(0.05, value); }];

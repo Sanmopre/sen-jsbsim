@@ -25,6 +25,7 @@ h2 { font-size: 13px; font-weight: 600; }
 #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 #labels div { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 12px; text-shadow: 0 0 3px #000, 0 0 3px #000; will-change: transform; }
 #labels .plane { padding: 1px 6px; border-left: 3px solid var(--team); background: rgb(10 16 21 / .6); font-variant-numeric: tabular-nums; }
+#labels .plane.contact { border-left-style: dashed; font-style: italic; }
 #labels .plane.on { background: var(--team); color: #0d1419; text-shadow: none; font-weight: 600; }
 #labels .place { color: #fff; opacity: .85; font-size: 11px; translate: -50% 0; }
 #labels .point { translate: -50% -50%; width: 20px; height: 20px; line-height: 20px; text-align: center; border-radius: 50%; background: var(--amber); color: #111; text-shadow: none; font-weight: 600; }
@@ -48,13 +49,15 @@ button.quiet { background: none; color: var(--soft); }
 button:disabled { opacity: .45; cursor: default; }
 :focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
 
-#list { overflow: auto; padding: 0 6px 6px; }
-#list button { width: 100%; display: grid; grid-template-columns: 1fr auto; text-align: left; background: none; border: 0; border-left: 3px solid var(--team); border-radius: 0 5px 5px 0; padding: 4px 8px; margin-bottom: 3px; }
-#list button:hover { background: var(--well); }
-#list button[aria-pressed=true] { background: rgb(255 255 255 / .17); color: inherit; }
-#list b { font-weight: 600; }
-#list .num, #list small { color: var(--soft); font-variant-numeric: tabular-nums; }
-#list small { grid-column: 1 / -1; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#list, #others { overflow: auto; padding: 0 6px 6px; }
+#list { flex: 0 1 auto; min-height: 60px; }
+#contacts { border-top: 1px solid var(--line); display: flex; flex-direction: column; min-height: 90px; flex: 0 1 auto; }
+#list button, #others button { width: 100%; display: grid; grid-template-columns: 1fr auto; text-align: left; background: none; border: 0; border-left: 3px solid var(--team); border-radius: 0 5px 5px 0; padding: 4px 8px; margin-bottom: 3px; }
+#list button:hover, #others button:hover { background: var(--well); }
+#list button[aria-pressed=true], #others button[aria-pressed=true] { background: rgb(255 255 255 / .17); color: inherit; }
+#list b, #others b { font-weight: 600; }
+#list .num, #list small, #others .num, #others small { color: var(--soft); font-variant-numeric: tabular-nums; }
+#list small, #others small { grid-column: 1 / -1; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #picks button { min-height: 22px; padding: 0 7px; font-size: 12px; }
 
 #nobody { padding: 14px; color: var(--soft); }

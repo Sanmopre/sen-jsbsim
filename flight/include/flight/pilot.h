@@ -16,10 +16,12 @@ struct Traffic {
     std::string id;
     std::string leader; // whom it flies formation on, if anyone
     std::string chasing; // whom it is after in a mock fight, if anyone
+    std::string circling; // whom it circles over, if anyone
     GeoPoint position;
     Vec3 velocity;      // NED, m/s
     Vec3 acceleration;  // NED, m/s^2
     bool settled = true; // false in its first moments
+    bool surface = false; // drives or sails, so it can be watched from above but not flown next to
 };
 
 struct Waypoint {
@@ -50,7 +52,8 @@ public:
     Reply setSpeed(double calibrated);
     Reply flyRoute(std::vector<Waypoint> route, bool loop);
     Reply orbit(const GeoPoint& centre, double radius, bool clockwise);
-    // Hold a place relative to another aircraft: metres to its right, behind and above it.
+    // Hold a place relative to another aircraft: metres to its right, behind and above it. What is too slow for that, such as a
+    // ship, gets circled over instead; the same goes for chase().
     Reply joinFormation(const std::string& leader, double right, double behind, double above);
     // A tight turn at `load` g to a heading.
     Reply hardTurn(double heading, Side side, double load);
@@ -59,7 +62,7 @@ public:
     Reply chase(const std::string& target, double distance);
     // Shake off these aircraft when they come up from behind.
     Reply evade(std::vector<std::string> rivals);
-    // Both: chase one of the rivals, unless one of them is behind.
+    // Both: chase one of the rivals, unless one of them is behind. Passes low over the ones that are too slow to stay behind.
     Reply mockFight(std::vector<std::string> rivals);
     // Stop what you are doing and fly straight and level.
     Reply levelOff();
@@ -79,6 +82,7 @@ public:
     std::string phase() const { return phase_; }
     std::string leader() const;
     std::string chasing() const;
+    std::string circling() const { return overhead_.on ? overhead_.target : ""; }
     std::string avoiding() const { return avoiding_; }
     double targetAltitude() const { return altitude_; }
     double targetSpeed() const { return speed_; }
@@ -118,6 +122,15 @@ private:
         double defending = 0;  // s since the threat came up
         double chosen = 0;     // s since the target was chosen
         std::optional<GeoPoint> arena; // where it began, so that it does not drift away
+        bool leaving = false;  // flying on after a low pass, to have room for turning back
+    };
+    // Circling over somebody who is too slow to fly with.
+    struct Overhead {
+        std::string target;
+        bool on = false;
+        double doubt = 0;      // s since the target seems to have got faster or slower
+        int rank = 0;          // how many others circle below this one
+        double targetAltitude = 0;
     };
     using Task = std::variant<Cruise, Route, Orbit, Formation, HardTurn, Aerobatics, Duel>;
 
@@ -127,8 +140,13 @@ private:
     Sideways towards(const State& s, double course, double current, Side side, double bank) const;
     Sideways flyRoute(const State& s, Route& route);
     Sideways flyOrbit(const State& s, const Orbit& orbit) const;
-    std::optional<Demand> flyFormation(const State& s, Formation& f, const std::vector<Traffic>& traffic, const Autopilot& ap,
-                                       double dt);
+    std::optional<Demand> flyFormation(const State& s, Formation& f, const std::vector<Traffic>& traffic, const std::string& ownId,
+                                       const Autopilot& ap, double dt);
+    // Whether to circle over this one instead of flying with it.
+    bool tooSlow(const State& s, const Traffic& t) const;
+    bool staysOverhead(const State& s, const Traffic& t, double above, double dt);
+    Demand circleOver(const State& s, const Traffic& t, const std::vector<Traffic>& traffic, const std::string& ownId,
+                      const Autopilot& ap, double dt);
     Demand flyHardTurn(const State& s, const HardTurn& turn, const Autopilot& ap, double dt);
     Demand flyAerobatics(const State& s, Aerobatics& a, const Autopilot& ap, double dt);
     Demand flyDuel(const State& s, Duel& duel, const std::vector<Traffic>& traffic, const std::string& ownId,
@@ -147,6 +165,7 @@ private:
 
     Model model_;
     Task task_ = Cruise{};
+    Overhead overhead_;
     double altitude_ = 0;
     double speed_ = 0;
     double routeAltitude_ = 0;

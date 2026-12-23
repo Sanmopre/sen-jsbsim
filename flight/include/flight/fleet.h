@@ -57,6 +57,15 @@ private:
     bool flareToTheRight_ = false;
 };
 
+// Somebody whom others simulate: the pilots see it and can follow it, but it is not ours to move.
+struct Visitor {
+    std::string name;
+    GeoPoint position;
+    Vec3 velocity;     // NED, m/s
+    Vec3 acceleration; // NED, m/s^2
+    bool surface = false; // drives or sails
+};
+
 // All aircraft of the simulation, advancing together.
 class Fleet {
 public:
@@ -73,6 +82,9 @@ public:
 
     void setWeather(const Weather& weather);
     const Weather& weather() const { return weather_; }
+
+    // Everybody who is simulated elsewhere, as they are at the end of the next call of advance(), however long that is.
+    void setVisitors(std::vector<Visitor> visitors) { visitors_ = std::move(visitors); }
 
     // The flares that are burning now.
     const std::vector<Flare>& flares() const { return flares_; }
@@ -91,6 +103,7 @@ private:
     std::vector<Model> models_;
     std::string jsbsimRoot_;
     std::map<std::string, std::unique_ptr<Aircraft>> aircraft_;
+    std::vector<Visitor> visitors_;
     std::vector<Flare> flares_;
     std::vector<Crash> crashes_;
     std::uint32_t flareId_ = 0;

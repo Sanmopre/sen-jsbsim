@@ -1,0 +1,38 @@
+package guests;
+
+// The class of rpr.Platform to publish.
+enum Kind : u8
+{
+  aircraft,
+  groundVehicle,
+  amphibiousVehicle,
+  surfaceVessel,
+  submersibleVessel,
+  spacecraft,
+  multiDomainPlatform
+}
+
+// A platform of the other program. It keeps its speed, and turns at a constant rate.
+struct Guest
+{
+  name         : string,
+  kind         : Kind,
+  latitudeDeg  : f64,
+  longitudeDeg : f64,
+  altitudeFt   : f64,
+  headingDeg   : f64,
+  speedKt      : f64,
+  turnDegPerS  : f64,
+  force        : u8,     // ForceIdentifierEnum8
+  marking      : string
+}
+sequence<Guest> GuestList;
+
+// Another simulation, for the tests: publishes platforms of every kind as any program with the RPR FOM does.
+class GuestHost
+{
+  var entityBus : string    [static];
+  var guests    : GuestList [static];
+
+  fn leave(name : string);
+}

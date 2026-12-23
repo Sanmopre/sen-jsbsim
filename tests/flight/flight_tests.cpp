@@ -100,6 +100,7 @@ struct Sky {
     Fleet fleet{MODEL_FOLDER, JSBSIM_FOLDER};
     std::map<std::string, Watch> watches;
     std::vector<std::string> news;
+    std::vector<Visitor> visitors; // they go on as their velocity and acceleration say
     double time = 0;
 
     Aircraft& add(const std::string& name, const std::string& model, Vec3 offset = {}, double heading = 0, double speed = 0,
@@ -120,7 +121,13 @@ struct Sky {
     double fly(double seconds, const std::function<bool()>& until = {})
     {
         for (double t = 0; t < seconds; t += Airframe::kStep) {
-            fleet.advance(Airframe::kStep);
+            const double dt = Airframe::kStep;
+            for (Visitor& v : visitors) {
+                v.position = moved(v.position, v.velocity * dt + v.acceleration * (0.5 * dt * dt));
+                v.velocity = v.velocity + v.acceleration * dt;
+            }
+            if (!visitors.empty()) fleet.setVisitors(visitors);
+            fleet.advance(dt);
             // The other tests hold on to their aircraft, and none of them should lose one.
             for (const Crash& crash : fleet.takeCrashes()) throw std::runtime_error(crash.aircraft.front() + " crashed");
             time += Airframe::kStep;
@@ -576,6 +583,116 @@ void mockFight()
     measure("flown on the back, all together, s", inverted, 20, 1e9);
 }
 
+// Somebody simulated elsewhere: an aircraft to fly with, and things too slow for that.
+void visitors()
+{
+    {
+        // Formation, then a chase, on an aircraft that turns.
+        Sky sky;
+        Aircraft& wing = sky.add("wing", "f16", {-2500, 1500, 100}, 0.3, 0, 5000);
+        sky.visitors.push_back({"guest", {47, 11, 5000}, {180, 0, 0}, {}, false});
+        accept(wing.pilot().joinFormation("guest", 25, 20, 0));
+        const auto gap = [&] { return offsetNed(sky.visitors[0].position, wing.state().position); };
+        const auto turning = [&] { // to the right, at 1.5 deg/s
+            Vec3& v = sky.visitors[0].velocity;
+            sky.visitors[0].acceleration = Vec3{-v.y, v.x, 0} * (1.5 * kDeg);
+            return false;
+        };
+        sky.fly(150);
+        measure("off its place, m", norm(gap() - Vec3{-20, 25, 0}), 0, 5);
+        sky.fly(60, turning);
+        measure("distance in a turn, m", norm(gap()), 15, 60);
+        accept(wing.pilot().chase("guest", 400));
+        sky.fly(90, turning);
+        measure("distance in a chase, m", norm(gap()), 150, 1200);
+        check(sky.heard("on the tail of guest"), "never got behind");
+        accept(wing.pilot().mockFight({"guest"}));
+        sky.fly(30, turning);
+        sky.visitors.clear();
+        sky.fleet.setVisitors({});
+        sky.fly(5);
+        check(sky.heard("nobody left"), "did not notice that the guest is gone");
+    }
+    {
+        // Low passes, one after the other, without going near the hill that it is on.
+        Sky sky;
+        Aircraft& one = sky.add("one", "f16", {-15000, 0, 0}, 0, 0, 4500);
+        sky.visitors.push_back({"lorry", {47, 11, 900}, {0, 20, 0}, {}, true});
+        accept(one.pilot().mockFight({"lorry"}));
+        int passes = 0;
+        bool over = false;
+        double lowest = 1e9;
+        sky.fly(400, [&] {
+            const Vec3 gap = offsetNed(sky.visitors[0].position, one.state().position);
+            const bool now = std::hypot(gap.x, gap.y) < 500;
+            passes += now && !over;
+            over = now;
+            lowest = std::min(lowest, -gap.z);
+            return false;
+        });
+        measure("low passes", passes, 4, 30);
+        measure("lowest above the lorry, m", lowest, 200, 1200);
+        check(!sky.heard("is behind me"), "afraid of a lorry");
+    }
+    {
+        // Between two calls the visitors move on: the steps in between see them where they are at that time.
+        Fleet fleet{MODEL_FOLDER, JSBSIM_FOLDER};
+        const Model& m = *fleet.findModel("f16");
+        fleet.spawn("wing", "f16", {{47, 11, 5000}, 0, m.cruiseSpeed});
+        const State& wing = fleet.find("wing")->state();
+        Visitor guest{"guest", moved(wing.position, {20, -25, 0}), wing.velocity, {}, false};
+        accept(fleet.find("wing")->pilot().joinFormation("guest", 25, 20, 0));
+        double most = 0;
+        for (int i = 0; i < 300; ++i) {
+            guest.position = moved(guest.position, guest.velocity * 0.1);
+            fleet.setVisitors({guest});
+            fleet.advance(0.1);
+            const Vec3 gap = offsetNed(guest.position, moved(wing.position, guest.velocity * fleet.pending()));
+            if (i > 150) most = std::max(most, norm(gap - Vec3{-20, 25, 0}));
+        }
+        measure("off its place with rare updates, m", most, 0, 3);
+    }
+}
+
+// Circles over a lorry on a hill, a ship, a ship at anchor and a slow helicopter. Both orders come to the same.
+void circling(const std::string& model)
+{
+    struct Slow { const char* what; double altitude; Vec3 velocity; bool surface; };
+    for (const Slow& slow : {Slow{"lorry", 900, {15, 15, 0}, true}, Slow{"ship", 0, {-12, 0, 0}, true},
+                             Slow{"anchored", 0, {}, true}, Slow{"helicopter", 1500, {}, false}}) {
+        Sky sky;
+        Aircraft& one = sky.add("one", model, {-9000, 4000, 0}, 1, 0, 3000);
+        Aircraft& two = sky.add("two", model, {-9000, 6000, 0}, 1, 0, 3000);
+        // The helicopter is a bit slower than the slowest that this aircraft can fly.
+        const Vec3 velocity = slow.surface ? slow.velocity : Vec3{0, 0.8 * one.model().minSpeed, 0};
+        sky.visitors.push_back({slow.what, {47, 11, slow.altitude}, velocity, {}, slow.surface});
+        accept(one.pilot().joinFormation(slow.what, 60, 60, 0));
+        accept(two.pilot().chase(slow.what, 300));
+        sky.fly(420);
+        double nearest = 1e9, farthest = 0, apart = 1e9;
+        sky.fly(300, [&] {
+            for (const Aircraft* a : {&one, &two}) {
+                const Vec3 gap = offsetNed(sky.visitors[0].position, a->state().position);
+                nearest = std::min(nearest, std::hypot(gap.x, gap.y));
+                farthest = std::max(farthest, std::hypot(gap.x, gap.y));
+            }
+            apart = std::min(apart, norm(offsetNed(one.state().position, two.state().position)));
+            return false;
+        });
+        const std::string who = model + " over a " + slow.what;
+        measure(who + ": nearest, m", nearest, 500, 1e9);
+        // Seen from something that moves almost as fast, the aircraft goes round at nearly twice its speed: a wide circle.
+        measure(who + ": farthest, m", farthest, 0, one.model().maxLoad > 4 ? 7500 : 15000);
+        measure(who + ": to each other, m", apart, 200, 1e9);
+        measure(who + ": height, m", one.state().position.alt - slow.altitude, 950, 1050);
+        measure(who + ": height of the second, m", two.state().position.alt - slow.altitude, 1250, 1350);
+        check(one.pilot().circling() == slow.what && two.pilot().chasing() == slow.what, "wrong target");
+        accept(two.pilot().setAltitude(slow.altitude + 1500));
+        sky.fly(120);
+        measure(who + ": height after a command, m", two.state().position.alt - slow.altitude, 1450, 1550);
+    }
+}
+
 void avoidance()
 {
     // Head on, crossing and overtaking, at the same altitude.
@@ -752,7 +869,7 @@ int main(int argc, char** argv)
         for (const auto& [name, run] : std::vector<std::pair<std::string, void (*)(const std::string&)>>{
                  {"level", straightAndLevel}, {"turn", turn}, {"climb", climbAndDescend}, {"speed", changeSpeed},
                  {"rough-air", roughAir}, {"route", route}, {"orbit", orbit}, {"hard-turn", hardTurn}, {"pull-up", pullUp},
-                 {"parts", movingParts}})
+                 {"parts", movingParts}, {"circling", circling}})
             cases.emplace_back(name + "/" + id, [run = run, id] { run(id); });
         if (m.aerobatic) {
             const char* names[] = {"loop", "immelmann", "split-s", "barrel-roll", "aileron-roll", "half-cuban-eight", "wingover"};
@@ -768,6 +885,7 @@ int main(int argc, char** argv)
     cases.emplace_back("avoidance", avoidance);
     cases.emplace_back("chase", chase);
     cases.emplace_back("mock-fight", mockFight);
+    cases.emplace_back("visitors", visitors);
     cases.emplace_back("many", manyAircraft);
     cases.emplace_back("flares", flares);
     cases.emplace_back("crashes", crashes);

@@ -60,6 +60,7 @@ void Pilot::takeOver(const State& s)
 void Pilot::become(Task task)
 {
     task_ = std::move(task);
+    overhead_ = {};
     phase_.clear();
 }
 
@@ -311,7 +312,7 @@ Demand Pilot::fly(const State& s, const std::vector<Traffic>& traffic, const std
     }
     if (auto* d = std::get_if<Duel>(&task_)) return flyDuel(s, *d, traffic, ownId, ap, dt);
     if (auto* f = std::get_if<Formation>(&task_)) {
-        if (const auto d = flyFormation(s, *f, traffic, ap, dt)) return *d;
+        if (const auto d = flyFormation(s, *f, traffic, ownId, ap, dt)) return *d;
     }
     if (auto* r = std::get_if<Route>(&task_)) {
         const Sideways turn = flyRoute(s, *r);
@@ -491,8 +492,57 @@ Demand Pilot::flyHardTurn(const State& s, const HardTurn& t, const Autopilot& ap
     return d;
 }
 
-std::optional<Demand> Pilot::flyFormation(const State& s, Formation& f, const std::vector<Traffic>& traffic, const Autopilot& ap,
-                                          double dt)
+// ---------------------------------------------------------------------------------------------------- slow company
+
+bool Pilot::tooSlow(const State& s, const Traffic& t) const
+{
+    return t.surface || norm(t.velocity) < (overhead_.on ? 1.1 : 0.95) * tasFor(s, model_.minSpeed);
+}
+
+bool Pilot::staysOverhead(const State& s, const Traffic& t, double above, double dt)
+{
+    constexpr double kPatience = 10; // s, so that a moment at the top of a loop does not count
+    const bool slow = tooSlow(s, t), fresh = overhead_.target != t.id;
+    overhead_.doubt = slow == overhead_.on ? 0 : overhead_.doubt + dt;
+    if (slow == overhead_.on && !fresh) return slow;
+    if (!fresh && !t.surface && overhead_.doubt < kPatience) return overhead_.on;
+    overhead_ = {t.id, slow, 0, 0, t.position.alt};
+    if (slow) {
+        // A good look from above, slow enough for a small circle. Altitude and speed can still be changed by command.
+        altitude_ = std::max(t.position.alt, s.position.alt - s.heightAboveGround) + std::max(1000.0, above);
+        speed_ = std::min(1.5 * model_.minSpeed, model_.cruiseSpeed);
+        say((t.surface ? "circling over " : "too slow to fly with, circling over ") + t.id);
+    }
+    return slow;
+}
+
+Demand Pilot::circleOver(const State& s, const Traffic& t, const std::vector<Traffic>& traffic, const std::string& ownId,
+                         const Autopilot& ap, double dt)
+{
+    // Several over the same one stay 300 m above each other, in the order of their names.
+    int rank = 0;
+    for (const Traffic& other : traffic) rank += other.circling == t.id && other.id < ownId;
+    altitude_ += 300.0 * (rank - overhead_.rank) + t.position.alt - overhead_.targetAltitude;
+    altitude_ = clamp(altitude_, s.position.alt - s.heightAboveGround + 2 * floor_, model_.ceiling);
+    overhead_.rank = rank;
+    overhead_.targetAltitude = t.position.alt;
+
+    const Vec3 drift{t.velocity.x, t.velocity.y, 0};
+    const double radius = std::max(1000.0, 1.35 * turnRadius(tasFor(s, speed_) + norm(drift), model_.bank));
+    const double away = distance(s.position, t.position);
+    phase_ = away < 1.5 * radius ? "circling over " + t.id : text("%.1f km from %s", away / 1000, t.id.c_str());
+    // The circle moves along with the target.
+    State seen = s;
+    seen.velocity = s.velocity - drift;
+    const double keep = speed_;
+    if (away > 4 * radius) speed_ = std::max(speed_, model_.cruiseSpeed);
+    const Demand d = cruise(s, ap, flyOrbit(seen, {t.position, radius, true}), dt);
+    speed_ = keep;
+    return d;
+}
+
+std::optional<Demand> Pilot::flyFormation(const State& s, Formation& f, const std::vector<Traffic>& traffic,
+                                          const std::string& ownId, const Autopilot& ap, double dt)
 {
     const Traffic* leader = nullptr;
     for (const Traffic& t : traffic)
@@ -502,6 +552,10 @@ std::optional<Demand> Pilot::flyFormation(const State& s, Formation& f, const st
         altitude_ = clamp(s.position.alt, s.position.alt - s.heightAboveGround + 2 * floor_, model_.ceiling);
         become(Cruise{wrap2Pi(course(s.airVelocity)), Side::shortest});
         return {};
+    }
+    if (staysOverhead(s, *leader, f.above, dt)) {
+        f.close = false;
+        return circleOver(s, *leader, traffic, ownId, ap, dt);
     }
 
     // The place, and how it moves: it turns with the leader.
@@ -831,7 +885,7 @@ Demand Pilot::flyDuel(const State& s, Duel& duel, const std::vector<Traffic>& tr
         const double range = norm(gap);
         const double offMyNose = angle(gap, path), offItsNose = angle(-gap, t.velocity);
         const bool same = t.id == duel.threat;
-        if (duel.defend && (duel.onTail < 3 || same) && range < (same ? 2500 : 1500) && offItsNose < (same ? 0.8 : 0.45) && offMyNose > 1.4) {
+        if (duel.defend && !t.surface && (duel.onTail < 3 || same) && range < (same ? 2500 : 1500) && offItsNose < (same ? 0.8 : 0.45) && offMyNose > 1.4) {
             const double danger = 1 / (range + 300) / (0.3 + offItsNose);
             if (danger > worst) worst = danger, threat = &t;
         }
@@ -857,7 +911,10 @@ Demand Pilot::flyDuel(const State& s, Duel& duel, const std::vector<Traffic>& tr
     if (wanted != duel.target) {
         duel.target = wanted;
         duel.onTail = duel.chosen = 0;
+        duel.leaving = false;
     }
+    if (target && !duel.defend && staysOverhead(s, *target, 0, dt)) return circleOver(s, *target, traffic, ownId, ap, dt);
+    double height = s.heightAboveGround;
 
     const double cruiseTas = tasFor(s, model_.cruiseSpeed);
     const double fighting = model_.aerobatic ? std::max(model_.cruiseSpeed, 0.95 * model_.aerobaticSpeed) : 1.1 * model_.cruiseSpeed;
@@ -872,9 +929,24 @@ Demand Pilot::flyDuel(const State& s, Duel& duel, const std::vector<Traffic>& tr
         double side = dot(gap, right) >= 0 ? 1 : -1;
         const int beat = int(duel.defending / 7);
         if (beat % 3 == 2) side = -side;
-        const double height = beat % 2 == 0 ? -0.15 : 0.45;
+        const double climb = beat % 2 == 0 ? -0.15 : 0.45;
         const bool slow = s.calibrated < 1.5 * model_.minSpeed;
-        aim = normalized(right * side + path * 0.15 + kUp * (slow ? -0.35 : height));
+        aim = normalized(right * side + path * 0.15 + kUp * (slow ? -0.35 : climb));
+    } else if (target && tooSlow(s, *target)) {
+        // Nobody can stay behind this one: fly low over it, go on for a while, turn round and come back.
+        const Vec3 gap = offsetNed(s.position, target->position);
+        const double range = std::hypot(gap.x, gap.y), room = std::max(4000.0, 2.5 * turnRadius(v, 1.2));
+        if (target->surface) height = std::min(height, gap.z); // there may be a hill below it
+        if (!duel.leaving && (range < 400 || (range < 0.6 * room && angle({gap.x, gap.y, 0}, {path.x, path.y, 0}) > 1.0))) {
+            if (range < 400) say("passed over " + target->id);
+            duel.leaving = true;
+        } else if (duel.leaving && range > room) {
+            duel.leaving = false;
+        }
+        phase_ = (duel.leaving ? "turning back to " : "low pass over ") + target->id;
+        aim = duel.leaving ? normalized({path.x, path.y, 0}, path) + kUp * 0.15
+                           : normalized(gap + target->velocity * (range / std::max(v, 1.0)), path);
+        aim = normalized(aim, path);
     } else if (target) {
         const Vec3 gap = offsetNed(s.position, target->position);
         const double range = norm(gap);
@@ -917,7 +989,6 @@ Demand Pilot::flyDuel(const State& s, Duel& duel, const std::vector<Traffic>& tr
 
     // The deck and the top of the arena.
     const double deck = 4 * floor_, top = std::min(0.75 * model_.ceiling, duel.arena->alt + 2500);
-    const double height = s.heightAboveGround;
     const double soon = height - 5 * std::max(0.0, s.velocity.z); // where this descent leads
     if (soon < 3 * deck) aim.z = std::min(aim.z, clamp((soon - deck) / (3 * deck), -0.5, 1.0));
     if (s.position.alt > top - 500) aim.z = std::max(aim.z, clamp((s.position.alt - top) / 800, -0.4, 0.5));
@@ -958,6 +1029,8 @@ Demand Pilot::flyDuel(const State& s, Duel& duel, const std::vector<Traffic>& tr
         phase_ = "keeping clear of " + t.id;
     }
     if (norm(lift) > limit) lift = lift * (limit / norm(lift));
+    // What is not built for aerobatics never rolls on its back, not even to get out of the way.
+    if (!model_.aerobatic) lift = lift + upOf(path) * std::max(0.0, 0.6 * kGravity - dot(lift, upOf(path)));
 
     Demand d;
     d.lift = lift;
@@ -1007,7 +1080,7 @@ void Pilot::lookOut(const State& s, const std::vector<Traffic>& traffic, const s
 {
     constexpr double kAhead = 40, kAside = 600, kAbove = 150; // s, m, m
     const bool busy = std::holds_alternative<Aerobatics>(task_) || std::holds_alternative<HardTurn>(task_) ||
-                      std::holds_alternative<Duel>(task_);
+                      (std::holds_alternative<Duel>(task_) && !overhead_.on);
     // A formation is put in the air one by one: give each a moment to take its place before it counts as traffic.
     if (!settled()) {
         age_ += dt;
@@ -1017,9 +1090,9 @@ void Pilot::lookOut(const State& s, const std::vector<Traffic>& traffic, const s
     const Traffic* danger = nullptr;
     double soonest = kAhead;
     for (const Traffic& t : traffic) {
-        if (t.id == ownId || !t.settled) continue;
+        if (t.id == ownId || !t.settled || t.surface) continue;
         // Aircraft in the same formation look after each other by keeping their places.
-        if (t.id == flown || t.leader == ownId || (!flown.empty() && t.leader == flown)) continue;
+        if (!overhead_.on && (t.id == flown || t.leader == ownId || (!flown.empty() && t.leader == flown))) continue;
         const Vec3 gap = offsetNed(s.position, t.position);
         const Vec3 closing = t.velocity - s.velocity;
         const Vec3 flat{closing.x, closing.y, 0};

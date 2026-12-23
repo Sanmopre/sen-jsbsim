@@ -29,6 +29,32 @@ enum Figure : u8
   wingover
 }
 
+// What kind of rpr.Platform a contact is.
+enum ContactKind : u8
+{
+  other,
+  aircraft,
+  groundVehicle,
+  amphibiousVehicle,
+  surfaceVessel,
+  submersibleVessel,
+  spacecraft,
+  multiDomainPlatform
+}
+
+// Where a contact is now, worked out from the last position that it sent.
+struct ContactTrack
+{
+  latitudeDeg  : f64,
+  longitudeDeg : f64,
+  altitudeFt   : f64,
+  headingDeg   : f64,
+  pitchDeg     : f64,
+  rollDeg      : f64,
+  speedKt      : f64,  // over the ground
+  verticalFpm  : f64
+}
+
 // The answer of a pilot to a command. A refused command changes nothing.
 struct Reply
 {
