@@ -1,0 +1,23 @@
+Fleet @PROJECT_VERSION@
+===========
+
+A fleet of remote-controlled aircraft, flown by JSBSim and published on sen.
+Nothing has to be installed: sen, JSBSim, Node and all libraries are in this folder.
+
+Start
+  @START_HINT@
+  The page opens in the browser: http://127.0.0.1:8080/fleet/ (another port if 8080 is taken; the window says which).
+  "Scenario > Play" starts the mock fight over Huelva.
+  Closing the window stops the fleet.
+
+Orders in plain language (optional)
+  Set the environment variable ANTHROPIC_API_KEY before you start. The orders are billed to that account.
+
+Show the fleet in Iris or other sen programs
+  Remove the # in front of the two "ether" lines in config/fleet.yaml.
+
+Good to know
+  The relief of the ground comes from the internet. Without it the page shows land, sea and borders only.
+  The licences of everything included are in the folder licenses.
+
+Documentation and source: https://github.com/Sanmopre/sen-jsbsim

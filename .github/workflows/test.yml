@@ -28,7 +28,7 @@ jobs:
         if: always()
         with: { name: page, path: "${{ runner.temp }}/*.png" }
   windows:
-    # The flight library with its tests. The sen package is not built here.
+    # The flight library with its tests. release.yml builds the sen package and tests all of it.
     runs-on: windows-latest
     timeout-minutes: 45
     steps:

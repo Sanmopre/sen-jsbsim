@@ -26,6 +26,19 @@ throttle and gear. You say what to do, from a web page or in plain language, and
 - [On the sen bus](docs/bus.md): what is published, how to show it in Iris, and how to command it from another program.
 - [Plan and design](planning.md): how it works inside, what is where, the decisions, and how it is tested.
 
+## Download and play
+
+Take the file for your computer from the [releases](https://github.com/Sanmopre/sen-jsbsim/releases). Everything is inside:
+sen, JSBSim, Node and all libraries.
+
+- **Windows:** extract `fleet-<version>-windows-x64.zip` and double-click `Play.bat`. The program is not signed, so Windows may
+  warn about an unknown publisher: *More info > Run anyway*.
+- **Linux** (glibc 2.35 or later, such as Ubuntu 22.04): extract `fleet-<version>-linux-x64.tar.gz` and run `./play`, or
+  right-click it and choose *Run as a Program*.
+
+The page opens in the browser, with five aircraft over the Alps. **Scenario > Play** starts the mock fight over Huelva. Closing
+the window stops it all. With `ANTHROPIC_API_KEY` set, the [commander](#commander) starts too.
+
 ## Build and run (Linux)
 
 You need CMake 3.22 or later, Ninja, a C++17 compiler, and Node 22 for the commander and the tests.
@@ -41,9 +54,20 @@ cmake --build build
 Then open <http://localhost:8080/fleet/>. **Scenario > Play** starts the mock fight over Huelva, and **Tour** lets the camera
 follow the action by itself. Without a browser: `node tools/play.js`.
 
-On **Windows**, take the zip of sen 0.7.2 from its [releases](https://github.com/airbus/sen/releases/tag/0.7.2), pass its
-`cmake/sen` folder as `sen_DIR`, put its `bin` and `build/bin` on the `PATH` and start `sen run config/fleet.yaml` from this
-folder. Only the flight library is tested there so far.
+On **Windows** you need Visual Studio 2022 with C++ and CMake, and Git Bash for `tools/get-sen.sh`. Build with
+`cmake -S . -B build -Dsen_DIR=<sen>/cmake/sen` and `cmake --build build --config Release`, then make a release folder as below
+and start `Play.bat` in it.
+
+### Make a release
+
+```sh
+npm ci --omit=dev --prefix commander
+cmake --install build --prefix <folder>      # everything in one folder
+cpack --config build/CPackConfig.cmake       # the zip or tar.gz
+```
+
+GitHub does this for every pull request, tests the unpacked result on both systems, and publishes it when a tag is pushed. The
+tag has to be the version in [CMakeLists.txt](CMakeLists.txt), such as `0.0.1`.
 
 The page is served on this computer only. To reach it from others set `address: 0.0.0.0` in
 [config/fleet.yaml](config/fleet.yaml), and mind that there is no password.
