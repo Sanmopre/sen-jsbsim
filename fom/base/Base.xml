@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!--
+  Iris event sources: HLA object classes that carry RPR interactions as Sen events.
+
+  RPR FOM 2.0 sends shots, detonations and collisions as interactions, which Sen has no direct equivalent for. This
+  module declares one object class per kind of event; mapping/mapping.xml attaches the RPR interactions to them as
+  events. A host publishes one object of a class (for example base.MunitionEventSource on ig.result) and emits its
+  events; Iris subscribes to it.
+
+  Written for Iris (https://github.com/Sanmopre/Iris). The module name (Base, Sen package "base") and the class names
+  are kept as they were so hosts and recordings made with earlier Iris versions still match.
+-->
+<objectModel xsi:schemaLocation="http://standards.ieee.org/IEEE1516-2010 http://standards.ieee.org/downloads/1516/1516.2-2010/IEEE1516-DIF-2010.xsd" xmlns="http://standards.ieee.org/IEEE1516-2010" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <modelIdentification>
+        <name>Base</name>
+        <type>FOM</type>
+        <version>1.0</version>
+        <modificationDate>2026-12-14</modificationDate>
+        <securityClassification>unclassified</securityClassification>
+        <purpose>Event sources for the RPR FOM 2.0 interactions Iris uses.</purpose>
+        <applicationDomain>Real-time simulation, image generation</applicationDomain>
+        <description>Object classes that publish munition and collision interactions as Sen events.</description>
+        <useLimitation></useLimitation>
+        <useHistory>1.0 - Written for Iris: munition and collision event sources.</useHistory>
+        <reference>
+            <type>Dependency</type>
+            <identification>SISO-STD-001.1-2015 - Real-time Platform Reference Warfare FOM Module</identification>
+        </reference>
+        <reference>
+            <type>Dependency</type>
+            <identification>SISO-STD-001.1-2015 - Real-time Platform Reference Physical FOM Module</identification>
+        </reference>
+        <other>Part of Iris (https://github.com/Sanmopre/Iris).</other>
+    </modelIdentification>
+    <objects>
+        <objectClass>
+            <name>HLAobjectRoot</name>
+            <objectClass>
+                <name>MunitionEventSource</name>
+                <sharing>PublishSubscribe</sharing>
+                <semantics>Publishes weapon fire and munition detonation interactions as events.</semantics>
+            </objectClass>
+            <objectClass>
+                <name>CollisionEventSource</name>
+                <sharing>PublishSubscribe</sharing>
+                <semantics>Publishes collision interactions (inelastic and elastic) as events.</semantics>
+            </objectClass>
+        </objectClass>
+    </objects>
+</objectModel>

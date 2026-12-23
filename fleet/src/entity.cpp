@@ -31,15 +31,6 @@ rpr::EntityTypeStruct typeOf(const flight::Model& model)
     return t;
 }
 
-rpr::EntityIdentifierStruct identifier(std::uint16_t number)
-{
-    rpr::EntityIdentifierStruct id;
-    id.federateIdentifier.siteID = 1;
-    id.federateIdentifier.applicationID = 1;
-    id.entityNumber = number;
-    return id;
-}
-
 // The value of an enum by the name that it has in the FOM.
 template <typename T>
 T byName(const std::string& name)

@@ -256,6 +256,12 @@ $('weather').onclose = async () => {
     tell('Weather', reply.message);
 };
 
+$('blast').onclick = () => app.place('Click on the ground to set off an explosion there. It harms nobody.', async ([at]) => {
+    app.stopPlacing();
+    const reply = await fleet.detonate(at.lat, at.lon, world.heightAt(at) / 0.3048);
+    if (!reply.accepted) tell('Explosion', reply.message);
+});
+
 // ---- scenario ----
 
 let stopScenario = null;
@@ -362,6 +368,10 @@ fleet.addEventListener('removed', ({ detail: name }) => {
     showSelection();
 });
 fleet.addEventListener('news', ({ detail: { name, text } }) => tell(name, text));
+fleet.addEventListener('detonated', ({ detail: [lat, lon, altitudeFt, size, text] }) => {
+    world.explode({ lat, lon, alt: altitudeFt * 0.3048, size });
+    tell('Explosion', text);
+});
 fleet.addEventListener('control', () => {
     if (spawnForm.model.options.length !== fleet.models.length) {
         spawnForm.model.replaceChildren(...fleet.models.map(m => new Option(m.name, m.id)));

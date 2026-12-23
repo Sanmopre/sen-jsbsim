@@ -4,8 +4,12 @@
 
 #include "flight/fleet.h"
 
+#include "rpr/rpr-physical_v2.0.xml.h"
+
 #include "sen/core/base/timestamp.h"
 #include "sen/util/dr/algorithms.h"
+
+#include <cstdint>
 
 // From the units of the flight library (SI, radians) to the ones on the bus, and back.
 namespace fleet {
@@ -26,5 +30,6 @@ Mission readMission(const flight::Pilot& pilot);
 Reply toReply(const flight::Reply& reply);
 
 sen::util::GeodeticSituation situationOf(const flight::State& state, sen::TimeStamp time);
+rpr::EntityIdentifierStruct identifier(std::uint16_t number);
 
 } // namespace fleet

@@ -39,6 +39,7 @@ export const TOOLS = [
     tool('evade', 'Shakes off these rivals whenever they come up from behind.', object({ aircraft, rivals: list({ type: 'string' }, 'Names.') }, ['aircraft', 'rivals'])),
     tool('mock_fight', 'A contest of flying without weapons: each aircraft tries to get behind one of the rivals and shakes off those behind it. For a fight between two sides call it once for each side.',
         object({ aircraft, rivals: list({ type: 'string' }, 'Names.') }, ['aircraft', 'rivals'])),
+    tool('drop_flares', 'Drops burning flares, four a second. They are only for show.', object({ aircraft, count: num('6 when left out.', 1, 20) }, ['aircraft'])),
     tool('level_off', 'Ends the task and flies straight and level.', object({ aircraft }, ['aircraft'])),
     tool('add_aircraft', 'Puts a new aircraft in the air, already flying.',
         object({ name: text('Unique, letters, digits and _, starting with a letter.'), model: text('One of the model ids in the picture.'), ...point, altitude_ft: altitude, heading_deg: num('True heading. 0 when left out.', 0, 360), team: one(['neutral', 'blue', 'red'], 'neutral when left out.') }, ['name', 'model'])),
@@ -171,6 +172,9 @@ export async function carryOut(fleet, name, input, wait) {
         break;
     case 'mock_fight':
         await tell(who, 'mockFight', [known(input.rivals)]);
+        break;
+    case 'drop_flares':
+        await tell(who, 'dropFlares', [Math.round(input.count ?? 6)]);
         break;
     case 'level_off':
         await tell(who, 'levelOff', []);

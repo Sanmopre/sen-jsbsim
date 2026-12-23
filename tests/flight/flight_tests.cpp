@@ -121,6 +121,8 @@ struct Sky {
     {
         for (double t = 0; t < seconds; t += Airframe::kStep) {
             fleet.advance(Airframe::kStep);
+            // The other tests hold on to their aircraft, and none of them should lose one.
+            for (const Crash& crash : fleet.takeCrashes()) throw std::runtime_error(crash.aircraft.front() + " crashed");
             time += Airframe::kStep;
             for (auto& [name, watch] : watches) watch.look();
             for (const auto& [name, a] : fleet.aircraft())
@@ -622,6 +624,82 @@ void manyAircraft()
     if (verbose) std::printf("      %d aircraft, %.0f s\n", i, sky.time);
 }
 
+void flares()
+{
+    Sky sky;
+    Aircraft& a = sky.add("one", "f16");
+    refuse(a.dropFlares(0));
+    refuse(a.dropFlares(Aircraft::kMostFlares + 1));
+    accept(a.dropFlares(4));
+    refuse(a.dropFlares(1));
+    std::map<std::uint32_t, Flare> last;
+    std::size_t most = 0;
+    double steepest = 0;
+    sky.fly(8, [&] {
+        const auto& now = sky.fleet.flares();
+        most = std::max(most, now.size());
+        for (const Flare& f : now) {
+            if (last.count(f.id)) {
+                const Vec3 moved = offsetNed(last[f.id].position, f.position);
+                check(norm(moved - f.velocity * Airframe::kStep) < 0.02, "a flare jumped");
+            }
+            steepest = std::max(steepest, f.velocity.z / std::max(1.0, norm(f.velocity)));
+            last[f.id] = f;
+        }
+        return false;
+    });
+    measure("flares seen", double(last.size()), 4, 4);
+    measure("flares burning at once", double(most), 4, 4);
+    check(sky.fleet.flares().empty(), "the flares never burn out");
+    for (const auto& [id, f] : last) {
+        measure("burnt for, s", f.age, Flare::kBurnTime - 0.02, Flare::kBurnTime);
+        measure("fell below the aircraft, m", a.state().position.alt - f.position.alt, 50, 250);
+        measure("behind the aircraft, m", offsetNed(f.position, a.state().position).x, 300, 5000);
+    }
+    measure("falls as steeply as, sine", steepest, 0.7, 1);
+    measure("aircraft kept its altitude, m off", a.state().position.alt - a.pilot().targetAltitude(), -10, 10);
+}
+
+void crashes()
+{
+    const auto start = [](Fleet& fleet, const std::string& name, const std::string& model, Vec3 offset, double altitude) {
+        const Model& m = *fleet.findModel(model);
+        fleet.spawn(name, model, {moved({47, 11, altitude}, offset), 0, m.cruiseSpeed});
+    };
+    {
+        // Two airliners in the same place, too big to get out of each other's way in time, and one well clear of them.
+        Fleet fleet{MODEL_FOLDER, JSBSIM_FOLDER};
+        start(fleet, "one", "a320", {}, 5000);
+        start(fleet, "two", "a320", {}, 5000);
+        start(fleet, "near", "a320", {0, 300, 0}, 5000);
+        fleet.advance(1.5);
+        check(fleet.takeCrashes().empty() && fleet.aircraft().size() == 3, "crashed as soon as they appeared");
+        fleet.advance(1);
+        const std::vector<Crash> seen = fleet.takeCrashes();
+        check(seen.size() == 1 && seen[0].aircraft == std::vector<std::string>{"one", "two"}, "one and two did not crash");
+        if (!seen.empty()) measure("altitude of the crash, m", seen[0].position.alt, 4900, 5100);
+        check(fleet.aircraft().size() == 1 && fleet.find("near"), "the wrong ones are gone");
+        check(fleet.takeCrashes().empty(), "a crash was told twice");
+        fleet.advance(10);
+        check(fleet.takeCrashes().empty() && fleet.find("near"), "the third one crashed too");
+    }
+    {
+        // Into the ground, with a pilot who has been told not to mind it.
+        Fleet fleet{MODEL_FOLDER, JSBSIM_FOLDER};
+        start(fleet, "low", "a4", {}, 400);
+        Pilot& pilot = fleet.find("low")->pilot();
+        pilot.setFloor(-3000);
+        accept(pilot.setAltitude(-1000));
+        for (int i = 0; i < 120 && fleet.find("low"); ++i) fleet.advance(0.5);
+        const std::vector<Crash> seen = fleet.takeCrashes();
+        check(seen.size() == 1 && seen[0].aircraft == std::vector<std::string>{"low"}, "it did not hit the ground");
+        if (!seen.empty()) measure("altitude of the crash, m", seen[0].position.alt, -20, 20);
+    }
+    // Fast ones do not slip through each other between two steps.
+    measure("nearest, head on, m", nearestWithin({4, 1, 0}, {-1000, 0, 0}, Airframe::kStep), 0.99, 1.01);
+    measure("nearest, going apart, m", nearestWithin({4, 0, 0}, {1000, 0, 0}, Airframe::kStep), 3.99, 4.01);
+}
+
 void refusals()
 {
     Sky sky;
@@ -679,6 +757,8 @@ int main(int argc, char** argv)
     cases.emplace_back("chase", chase);
     cases.emplace_back("mock-fight", mockFight);
     cases.emplace_back("many", manyAircraft);
+    cases.emplace_back("flares", flares);
+    cases.emplace_back("crashes", crashes);
     cases.emplace_back("refusals", refusals);
 
     std::vector<std::string> wanted;

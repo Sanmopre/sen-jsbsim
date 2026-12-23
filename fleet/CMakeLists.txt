@@ -3,7 +3,7 @@ add_sen_package(
   DESCRIPTION "Smart aircraft flown by JSBSim"
   STL_FILES stl/fleet/types.stl stl/fleet/fleet.stl
   SOURCES 
-    src/command_post.cpp src/convert.cpp src/entity.cpp src/fleet_manager.cpp src/smart_aircraft.cpp src/web_folder.cpp
+    src/command_post.cpp src/convert.cpp src/effects.cpp src/entity.cpp src/fleet_manager.cpp src/smart_aircraft.cpp src/web_folder.cpp
   DEPS rpr_fom
   PRIVATE_DEPS sen::util sen::kernel flight
   SCHEMA_PATH ${CMAKE_CURRENT_BINARY_DIR}

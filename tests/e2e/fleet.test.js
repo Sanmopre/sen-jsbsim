@@ -2,8 +2,10 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sleep, startSen } from './harness.js';
+import { placeOf } from '../../web/js/fleet.js';
 
 let sen, fleet;
+const blasts = []; // arguments of munitionDetonation, in the order of the FOM
 const twins = new Map(); // rpr.Aircraft by name: { values, track: [{ time, spatial }] }
 
 before(async () => {
@@ -18,6 +20,9 @@ before(async () => {
         added: (name, values) => { twins.set(name, { values: {}, track: [] }); keep(name, values); },
         changed: keep,
         removed: name => twins.delete(name),
+    });
+    await fleet.sen.watch('munitions', 'SELECT base.MunitionEventSource FROM ig.result', {
+        event: (name, event, args) => { if (event === 'munitionDetonation') blasts.push(args); },
     });
     await fleet.until(() => fleet.aircraft.size === 5 && twins.size === 5);
 });
@@ -110,6 +115,53 @@ test('aircraft come and go', async () => {
     assert.ok((await fleet.remove('extra')).accepted);
     await fleet.until(() => !fleet.aircraft.has('extra') && !twins.has('extra'));
     assert.equal((await fleet.remove('extra')).accepted, false);
+});
+
+test('flares fall from the aircraft and burn out', async () => {
+    const seen = new Map();
+    await fleet.sen.watch('expendables', 'SELECT rpr.Expendables FROM ig.result', {
+        added: (name, values) => seen.set(name, { values, removed: false }),
+        removed: name => { seen.get(name).removed = true; },
+    });
+    assert.equal((await fleet.order('viper1', 'dropFlares', 0)).accepted, false);
+    assert.ok((await fleet.order('viper1', 'dropFlares', 4)).accepted);
+    await fleet.until(() => seen.size === 4 && fleet.flares.size === 4, 5);
+    const { latitudeDeg, longitudeDeg, altitudeFt } = fleet.aircraft.get('viper1').instruments;
+    for (const { values } of seen.values()) {
+        assert.deepEqual([values.entityType.entityKind, values.entityType.domain, values.entityType.category], [8, 2, 2]);
+        const at = placeOf(values.spatial.value.worldLocation);
+        assert.ok(Math.abs(at.lat - latitudeDeg) < 0.05 && Math.abs(at.lon - longitudeDeg) < 0.05 && Math.abs(at.alt - altitudeFt * 0.3048) < 400, JSON.stringify(at));
+    }
+    await fleet.until(() => [...seen.values()].every(f => f.removed) && fleet.flares.size === 0, 10);
+});
+
+test('an explosion that was asked for is on the entity bus', async () => {
+    blasts.length = 0;
+    const before = fleet.aircraft.size;
+    assert.equal((await fleet.detonate(95, 0, 0)).accepted, false);
+    assert.ok((await fleet.detonate(37.26, -6.95, 1000, 'large')).accepted);
+    await fleet.until(() => blasts.length === 1, 5);
+    const [, location, result, event, , , , , munition] = blasts[0], at = placeOf(location);
+    assert.ok(Math.abs(at.lat - 37.26) < 1e-6 && Math.abs(at.lon + 6.95) < 1e-6 && Math.abs(at.alt - 304.8) < 0.01, JSON.stringify(at));
+    assert.equal(result, 'heHitLarge');
+    assert.equal(munition.entityKind, 2);
+    assert.equal(event.issuingObjectIdentifier, 'detonations');
+    assert.equal(fleet.aircraft.size, before);
+});
+
+test('two aircraft that collide explode and are gone', async () => {
+    blasts.length = 0;
+    const told = [];
+    fleet.addEventListener('detonated', ({ detail }) => told.push(detail.at(-1)));
+    // Airliners in the same place are too big to get out of each other's way in time.
+    const start = { model: 'a320', latitudeDeg: 46.5, longitudeDeg: 12, team: 'red' };
+    await Promise.all(['crash1', 'crash2'].map(name => fleet.spawn({ ...start, name })));
+    await fleet.until(() => blasts.length === 1 && !twins.has('crash1') && !twins.has('crash2') && !fleet.aircraft.has('crash1') && !fleet.aircraft.has('crash2'), 15);
+    assert.equal(blasts[0][2], 'entityImpact');
+    assert.deepEqual([blasts[0][4], blasts[0][12]], ['crash1', 'crash2']);
+    assert.ok(Math.abs(placeOf(blasts[0][1]).lat - 46.5) < 0.1);
+    assert.deepEqual(told, ['crash1 and crash2 collided']);
+    assert.ok(sen.running);
 });
 
 test('the weather changes for everyone', async () => {

@@ -2,6 +2,7 @@
 add_library(flight STATIC
   src/airframe.cpp
   src/autopilot.cpp
+  src/effects.cpp
   src/math.cpp
   src/fleet.cpp
   src/model.cpp

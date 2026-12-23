@@ -47,7 +47,7 @@ keep flying their last task. The web page and the LLM use the same commands.
 |---|---|
 | `flight/` | C++ library: JSBSim aircraft, autopilot, pilot. Knows nothing about sen, so it is tested alone |
 | `models/` | One file per aircraft model: limits, cruise, gains, DIS code, moving parts. `models/jsbsim/` has two corrected JSBSim aircraft |
-| `fom/` | The RPR FOM 2.0 as a sen package |
+| `fom/` | The RPR FOM 2.0 as a sen package, and the event sources of Iris |
 | `fleet/` | sen package: the STL interface and the objects that publish the library |
 | `web/` | The web page, plain JavaScript without a build step. `js/sen.js` and `js/fleet.js` also serve the commander and the tests |
 | `web/scenarios/` | The mock fight over Huelva |
@@ -58,6 +58,9 @@ keep flying their last task. The web page and the LLM use the same commands.
 
 ## Decisions
 
+- **Flares and explosions are simple on purpose.** A flare is a point that falls against the drag of the air for five seconds.
+  A crash removes the aircraft and is told as a `munitionDetonation`; an explosion that is asked for harms nobody. The
+  realism is in the aircraft.
 - **The simulation library first, sen second.** `flight/` runs hundreds of times faster than real time without sen, which
   makes it possible to fly every model through every manoeuvre in under a minute.
 - **The gains are computed, not guessed.** `tools/tune` flies each model many times and picks the gains, with limits on
@@ -91,6 +94,7 @@ keep flying their last task. The web page and the LLM use the same commands.
 - [x] 8. LLM commander. Tested with a stand-in for Claude; not yet tried with the real one, which needs an account
 - [x] 9. Scenario over Huelva: 14 against 5 of mixed models, two aerobatic pilots, a transport and an airliner
 - [x] 10. End-to-end tests and automatic checks on GitHub
+- [x] 11. Flares, collisions and explosions
 
 Not done: take-off and landing, mountains (the pilots take the sea level as ground), failures, the sen package on Windows.
 
@@ -98,15 +102,16 @@ Not done: take-off and landing, mountains (the pilots take the sea level as grou
 
 `ctest --test-dir build -j 4 --output-on-failure` runs everything in about six minutes. GitHub runs it for each pull request.
 
-- **Flight tests** (`flight/...`, 150 flights, under a minute) run the real JSBSim models without graphics, faster than real
+- **Flight tests** (`flight/...`, 152 flights, under a minute) run the real JSBSim models without graphics, faster than real
   time. In every step of every flight they check that nothing jumps: position against speed, speed against acceleration,
   attitude against rotation, and that load, angle of attack, speed and roll rate stay inside the limits of the model.
   On top of that each kind of flight has its own aims: does it hold heading, altitude and speed, also in rough air; does a
   loop come out where it began; does a formation keep its places in a turn; does nobody touch in a mock fight.
+  Losing an aircraft in a crash fails any test but the one for crashes.
 - **Commander tests** (`commander`) play both the fleet and Claude with stand-ins, so they are repeatable and free.
 - **End-to-end tests** (`e2e/...`) start the real program with the real configuration and connect from outside:
   - `fleet`: every aircraft has a complete `rpr.Aircraft`, its parts move, and the published movement is smooth for a receiver
-    that extrapolates it (less than half a metre off).
+    that extrapolates it (less than half a metre off). Flares come and go, and explosions and collisions arrive as events.
   - `commander`: an order goes through sen, the commander program and its client library, and comes back. Only the
     Claude API is played by a local server.
   - `web`: a real browser drives the page: orders to one and to several, a route on the map, adding, removing, weather.

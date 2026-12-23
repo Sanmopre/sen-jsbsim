@@ -1,6 +1,6 @@
 // Huelva: fourteen aircraft of the blue team meet five of the red team over the coast of Huelva, Spain.
 // Formations fly in, two pilots show aerobatics over the city, both sides try to get behind each other for a few minutes,
-// and then everybody forms up again and flies past. There are no weapons in it: it is all flying.
+// and then everybody forms up again and flies past, dropping flares. There are no weapons in it: it is all flying.
 import { FORMATIONS } from '../js/orders.js';
 import { bearingTo, distanceBetween, pointFrom } from '../js/fleet.js';
 
@@ -110,7 +110,9 @@ export async function play(fleet, say, pause, { fightSeconds = 200, flyPastSecon
         ], true);
         await each(wing, (name, i) => order(name, 'joinFormation', leader, ...FORMATIONS[f.shape](i, f.space)));
     }
-    await pause(flyPastSeconds);
+    await pause(flyPastSeconds / 2);
+    for (const f of FLIGHTS) await order(members(f)[0], 'dropFlares', 8);
+    await pause(flyPastSeconds / 2);
     say('That was Huelva. The aircraft go on along the coast');
     return refused;
 }

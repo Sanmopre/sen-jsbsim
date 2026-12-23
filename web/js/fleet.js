@@ -7,6 +7,7 @@ export class Fleet extends EventTarget {
     aircraft = new Map();
     models = [];
     weather = { windFromDeg: 0, windKt: 0, turbulence: 0 };
+    flares = new Map();  // burning ones by name: { lat, lon, alt, velocity (m/s: north, east, down), time }
     conversation = [];
     online = false;    // whether a commander is there
     commander = '';
@@ -43,6 +44,12 @@ export class Fleet extends EventTarget {
             changed: (name, values, time) => this.#moved(name, values, time),
             event: (name, event, [text]) => this.#tell('news', { name, text }),
         });
+        await this.sen.watch('flares', 'SELECT rpr.Expendables FROM ig.result', {
+            properties: ['spatial'], events: false, rateHz: this.rateHz,
+            added: (name, values) => { if (values.spatial) this.flares.set(name, flareFrom(values.spatial.value)); },
+            removed: name => this.flares.delete(name),
+            changed: (name, values) => { if (values.spatial) this.flares.set(name, flareFrom(values.spatial.value)); },
+        });
         this.connected = true;
         this.#tell('connected');
         return this;
@@ -64,6 +71,11 @@ export class Fleet extends EventTarget {
 
     remove(name) {
         return this.sen.invoke('control', 'manager', 'remove', name);
+    }
+
+    // An explosion that harms nobody. size: small, medium or large
+    detonate(latitudeDeg, longitudeDeg, altitudeFt, size = 'medium') {
+        return this.sen.invoke('control', 'manager', 'detonate', latitudeDeg, longitudeDeg, altitudeFt, size);
     }
 
     setWeather(weather) {
@@ -158,6 +170,28 @@ function straightUp(a, b, f, turn, mix) {
 }
 
 const EARTH = 6371000, RAD = Math.PI / 180;
+
+// From metres along the axes of the earth, as on the entity bus, to a place on the map.
+export function placeOf({ x, y, z }) {
+    const a = 6378137, e2 = 6.69437999014e-3, p = Math.hypot(x, y);
+    let lat = Math.atan2(z, p * (1 - e2)), alt = 0;
+    for (let i = 0; i < 5; ++i) {
+        const n = a / Math.sqrt(1 - e2 * Math.sin(lat) ** 2);
+        alt = p / Math.cos(lat) - n;
+        lat = Math.atan2(z, p * (1 - (e2 * n) / (n + alt)));
+    }
+    return { lat: lat / RAD, lon: Math.atan2(y, x) / RAD, alt };
+}
+
+function flareFrom({ worldLocation, velocityVector }) {
+    const at = placeOf(worldLocation), p = at.lat * RAD, l = at.lon * RAD;
+    const { xVelocity: x = 0, yVelocity: y = 0, zVelocity: z = 0 } = velocityVector ?? {};
+    const out = x * Math.cos(l) + y * Math.sin(l);
+    return {
+        ...at, time: Date.now(),
+        velocity: [z * Math.cos(p) - out * Math.sin(p), y * Math.cos(l) - x * Math.sin(l), -out * Math.cos(p) - z * Math.sin(p)],
+    };
+}
 
 // The point at `distance` metres in direction `bearing` (degrees) from here.
 export function pointFrom({ lat, lon }, bearing, distance) {

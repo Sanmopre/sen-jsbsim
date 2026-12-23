@@ -55,6 +55,7 @@ function fly(app, box) {
         .elements.v.value = Math.round(first.mission.targetAltitudeFt / 100) * 100;
     form(box, '<div class="row"><label>Speed, kt <input name="v" type="number" step="10" min="50" required></label><button>Set speed</button></div>', e => app.order('setSpeed', [number(e.v)]))
         .elements.v.value = Math.round(first.mission.targetSpeedKt);
+    form(box, '<div class="row"><label>Flares <input name="v" type="number" min="1" max="20" value="6" required></label><button>Drop flares</button></div>', e => app.order('dropFlares', [number(e.v)]));
     form(box, '<button>Level off and drop the task</button>', () => app.order('levelOff'));
 }
 
