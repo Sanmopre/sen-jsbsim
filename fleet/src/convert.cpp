@@ -34,18 +34,30 @@ flight::Side toFlight(Side side)
     return flight::Side::shortest;
 }
 
-flight::Figure toFlight(Figure figure)
+// These lists are the same on both sides, in the same order.
+static_assert(static_cast<int>(Figure::cobra) + 1 == flight::kFigures);
+static_assert(static_cast<int>(Exercise::highAlphaPass) + 1 == flight::kExercises);
+static_assert(static_cast<int>(Tactic::identify) + 1 == flight::kTactics);
+static_assert(static_cast<int>(TeamTactic::skyWriting) + 1 == flight::kTeamTactics);
+static_assert(static_cast<int>(SearchPattern::sector) == static_cast<int>(flight::Search::sector));
+
+flight::Figure toFlight(Figure figure) { return static_cast<flight::Figure>(figure); }
+flight::Exercise toFlight(Exercise exercise) { return static_cast<flight::Exercise>(exercise); }
+flight::Search toFlight(SearchPattern pattern) { return static_cast<flight::Search>(pattern); }
+flight::Tactic toFlight(Tactic tactic) { return static_cast<flight::Tactic>(tactic); }
+
+flight::TeamOrder toFlight(const TeamOrder& order)
 {
-    switch (figure) {
-    case Figure::loop: break;
-    case Figure::immelmann: return flight::Figure::immelmann;
-    case Figure::splitS: return flight::Figure::splitS;
-    case Figure::barrelRoll: return flight::Figure::barrelRoll;
-    case Figure::aileronRoll: return flight::Figure::aileronRoll;
-    case Figure::halfCubanEight: return flight::Figure::halfCubanEight;
-    case Figure::wingover: return flight::Figure::wingover;
-    }
-    return flight::Figure::loop;
+    flight::TeamOrder o;
+    o.tactic = static_cast<flight::TeamTactic>(order.tactic);
+    o.members.assign(order.members.begin(), order.members.end());
+    o.rivals.assign(order.rivals.begin(), order.rivals.end());
+    o.charge = order.charge;
+    if (order.hasPoint) o.point = flight::GeoPoint{order.latitudeDeg, order.longitudeDeg, 0};
+    o.heading = toRadians(order.headingDeg);
+    if (order.sizeKm > 0) o.size = order.sizeKm * 1000;
+    o.text = order.text;
+    return o;
 }
 
 flight::Weather toFlight(const Weather& weather)

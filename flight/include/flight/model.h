@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -30,7 +31,8 @@ struct YawGains {
 struct Model {
     std::string id;       // "f16"
     std::string name;     // "F-16C Fighting Falcon"
-    std::string category; // fighter, trainer, transport, warbird or light
+    std::string category; // fighter, trainer, transport, warbird, light or glider
+    bool glider = false;  // no engine
     std::string jsbsim;   // JSBSim aircraft folder and file
     std::string folder;   // where that aircraft is; empty for the ones that come with JSBSim
     std::array<int, 7> dis{}; // kind, domain, country, category, subcategory, specific, extra
@@ -60,6 +62,17 @@ struct Model {
     bool aerobatic = false;
     double aerobaticSpeed = 0;           // calibrated airspeed to enter a loop, m/s
     double aerobaticLoad = 4;            // g pulled at the bottom of a loop
+
+    // Figures past the stall that JSBSim flies believably with this model.
+    bool spins = false, snaps = false, leaves = false, slides = false, pivots = false;
+    bool bunts = true;                   // whether it comes out of a hard push without a jerk
+
+    // What it does best, measured with tools/measure.
+    double climbSpeed = 0;               // calibrated airspeed of the fastest climb, m/s
+    double glideSpeed = 0;               // of the longest glide, m/s
+    double glideRatio = 0;               // metres forward for each metre down in it
+    double turnSpeed = 0, turnLoad = 1;  // the fastest turn that it can keep up: m/s and g
+    double turnRate() const { return turnSpeed > 0 ? 9.80665 * std::sqrt(turnLoad * turnLoad - 1) / turnSpeed : 0; } // rad/s
 
     // Hands of the pilot, tuned with tools/tune against the JSBSim model.
     double tuneQbar = 5000;              // Pa, dynamic pressure at which the gains hold as written

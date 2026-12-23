@@ -5,7 +5,9 @@
   <cruise speed-kt="330" altitude-ft="20000" bank-deg="50" load-change-g="0.6" climb-fpm="6000" descent-fpm="5000"
           course-gain="0.45"/>
   <engine dry-throttle="0.5"/>
-  <aerobatics entry-speed-kt="450" entry-load-g="4.5"/>
+  <aerobatics entry-speed-kt="450" entry-load-g="4.5" past-the-stall="leaf slide"/>
+  <!-- Written by tools/measure. -->
+  <performance climb-speed-kt="394" glide-speed-kt="226" glide-ratio="10.4" turn-speed-kt="298" turn-load-g="3.4"/>
   <!-- Written by tools/tune. -->
   <gains qbar-pa="16942" lift-slope-g-rad="14.3" roll-scaling="0.233" pitch-scaling="0.243"
          roll-p="0.5504" roll-i="0.007474" roll-ff="0.07848"

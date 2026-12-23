@@ -43,6 +43,57 @@ class SmartAircraft
   // @param side the side to roll to, where the figure has one
   fn flyFigure(figure : Figure, side : Side) -> Reply;
 
+  // Fly up to twelve figures without a break. Refused if the height does not last for all of them.
+  fn flyFigures(figures : FigureList, side : Side) -> Reply;
+
+  // Fly something that test pilots do, then go on straight and level.
+  fn flyExercise(exercise : Exercise) -> Reply;
+
+  // Wait on a racetrack over a point, entering it the way that the rules say.
+  // @param inboundDeg true course of the leg towards the point
+  // @param side which way to turn
+  fn holdOver(latitudeDeg : f64, longitudeDeg : f64, inboundDeg : f64, legKm : f64, side : Side) -> Reply;
+
+  // Climb as fast as this model can: at full power and at its best speed for it.
+  fn climbBest(altitudeFt : f64) -> Reply;
+
+  // Be over a point at a given moment.
+  // @param seconds from now
+  fn arriveAt(latitudeDeg : f64, longitudeDeg : f64, seconds : f64) -> Reply;
+
+  // Look over an area, line by line.
+  // @param headingDeg of the first line
+  // @param sizeKm how wide the area is
+  // @param spacingKm from one line to the next
+  fn searchArea(pattern : SearchPattern, latitudeDeg : f64, longitudeDeg : f64, headingDeg : f64, sizeKm : f64, spacingKm : f64) -> Reply;
+
+  // Follow a smooth line through these points in space, each with its altitude, as well as the model can. The speeds do not count.
+  fn flyLine(points : Route) -> Reply;
+
+  // Move the stick yourself. Has to come at least once a second; otherwise, or when it gets too low, the pilot takes over.
+  // @param roll -1 left .. 1 right
+  // @param pull -1 push .. 1 pull
+  // @param rudder -1 left .. 1 right
+  // @param throttle 0 .. 1
+  fn takeStick(roll : f64, pull : f64, rudder : f64, throttle : f64) -> Reply;
+
+  // Fly one particular way against a rival, or meet it.
+  // @param rival name of the other aircraft, or of a contact
+  fn useTactic(tactic : Tactic, rival : string) -> Reply;
+
+  // Do something together with others. Give the same order to every member.
+  fn flyTogether(order : TeamOrder) -> Reply;
+
+  // Make smoke, or stop it.
+  fn setSmoke(smoke : Smoke) -> Reply;
+
+  // Tow a glider. It appears behind this aircraft, with the rope on, as soon as that flies straight and slowly enough.
+  // Only light aircraft can.
+  fn towGlider() -> Reply;
+
+  // Let go of the rope, from either end.
+  fn releaseRope() -> Reply;
+
   // Get behind another aircraft and stay there, whatever it does. Circles over it instead if it is too slow.
   // @param target name of the other aircraft, or of a contact
   // @param distanceM how far behind it

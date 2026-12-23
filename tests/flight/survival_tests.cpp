@@ -1,6 +1,6 @@
 // Many fights and many careless orders, each different: nobody may be lost, whatever the start, the weather or the order.
 //
-//   survival_tests <kind> <first seed> <last seed>      kind: huelva, low or orders. A failure tells the seed that repeats it.
+//   survival_tests <kind> <first seed> <last seed>      kind: huelva, low, orders, tactics or teams. A failure tells the seed that repeats it.
 #include "flight/fleet.h"
 
 #include <cstdio>
@@ -29,6 +29,7 @@ struct Result {
     double lowest = 1e9, nearest = 1e9; // m
     std::string low, pair;              // who and when
     std::vector<std::string> lost;
+    int asked = 0, accepted = 0;        // orders
 };
 
 std::string at(double time) { return " at " + std::to_string(int(time)) + " s"; }
@@ -66,6 +67,9 @@ public:
         }
     }
 };
+
+// Notes whether an order was accepted.
+void note(Sky& sky, const Reply& reply) { ++sky.result.asked, sky.result.accepted += reply.accepted; }
 
 struct Flight {
     const char* name;
@@ -117,8 +121,8 @@ void low(Sky& sky, Dice& dice)
         (isBlue ? blue : red).push_back(name);
     }
     sky.fleet.setWeather({{dice.between(-10, 10), dice.between(-10, 10), 0}, dice.between(0, 3)});
-    for (const std::string& name : blue) sky.fleet.find(name)->pilot().mockFight(red);
-    for (const std::string& name : red) sky.fleet.find(name)->pilot().mockFight(blue);
+    for (const std::string& name : blue) note(sky, sky.fleet.find(name)->pilot().mockFight(red));
+    for (const std::string& name : red) note(sky, sky.fleet.find(name)->pilot().mockFight(blue));
     sky.fly(150);
 }
 
@@ -142,23 +146,96 @@ void orders(Sky& sky, Dice& dice)
             const Side side = Side(dice.below(3));
             const double angle = dice.between(-1, 7);
             const GeoPoint place = moved(a.state().position, {dice.between(-20000, 20000), dice.between(-20000, 20000), 0});
-            switch (dice.below(14)) {
-            case 0: p.setHeading(angle, side); break;
-            case 1: p.setAltitude(dice.between(-500, 13000)); break;
-            case 2: p.setSpeed(dice.between(0, 400)); break;
-            case 3: case 4: case 5: p.flyFigure(Figure(dice.below(7)), dice.below(2) == 0); break;
-            case 6: p.hardTurn(angle, side, dice.between(0, 9)); break;
-            case 7: p.orbit(place, dice.between(0, 20000), dice.below(2) == 0); break;
-            case 8: p.flyRoute({{place, true, dice.between(50, 300)}, {moved(place, {5000, 5000, 0}), false, {}}}, dice.below(2) == 0); break;
-            case 9: if (name != other) p.joinFormation(other, dice.between(-300, 300), dice.between(-300, 300), dice.between(-100, 100)); break;
-            case 10: if (name != other) p.chase(other, dice.between(0, 2000)); break;
-            case 11: if (name != other) p.mockFight({other}); break;
-            case 12: if (name != other) p.evade({other}); break;
-            case 13: p.levelOff(); break;
+            switch (dice.below(24)) {
+            case 0: note(sky, p.setHeading(angle, side)); break;
+            case 1: note(sky, p.setAltitude(dice.between(-500, 13000))); break;
+            case 2: note(sky, p.setSpeed(dice.between(0, 400))); break;
+            case 3: case 4: case 5: note(sky, p.flyFigure(Figure(dice.below(kFigures)), dice.below(2) == 0)); break;
+            case 6: note(sky, p.hardTurn(angle, side, dice.between(0, 9))); break;
+            case 7: note(sky, p.orbit(place, dice.between(0, 20000), dice.below(2) == 0)); break;
+            case 8: note(sky, p.flyRoute({{place, true, dice.between(50, 300)}, {moved(place, {5000, 5000, 0}), false, {}}}, dice.below(2) == 0)); break;
+            case 9: if (name != other) note(sky, p.joinFormation(other, dice.between(-300, 300), dice.between(-300, 300), dice.between(-100, 100))); break;
+            case 10: if (name != other) note(sky, p.chase(other, dice.between(0, 2000))); break;
+            case 11: if (name != other) note(sky, p.mockFight({other})); break;
+            case 12: if (name != other) note(sky, p.evade({other})); break;
+            case 13: note(sky, p.levelOff()); break;
+            case 14: case 15: {
+                std::vector<Figure> figures;
+                for (unsigned n = 1 + dice.below(4); n > 0; --n) figures.push_back(Figure(dice.below(kFigures)));
+                note(sky, p.flyFigures(figures, dice.below(2) == 0));
+                break;
+            }
+            case 16: case 17: note(sky, p.flyExercise(Exercise(dice.below(kExercises)))); break;
+            case 18: note(sky, p.holdOver(place, angle, dice.between(0, 20000), dice.below(2) == 0)); break;
+            case 19: note(sky, p.climbBest(dice.between(0, 14000))); break;
+            case 20: note(sky, p.arriveAt(place, dice.between(0, 600))); break;
+            case 21: note(sky, p.search(Search(dice.below(3)), place, angle, dice.between(0, 30000), dice.between(0, 5000))); break;
+            case 22: {
+                std::vector<GeoPoint> line;
+                for (unsigned n = dice.below(8); n > 0; --n)
+                    line.push_back(moved(a.state().position, {dice.between(-6000, 6000), dice.between(-6000, 6000), dice.between(-1500, 1500)}));
+                note(sky, p.flyLine(line));
+                break;
+            }
+            // The stick anywhere, and then nobody holds it.
+            case 23: note(sky, p.takeStick(dice.between(-1, 1), dice.between(-1, 1), dice.between(-1, 1), dice.between(0, 1))); break;
             }
             if (!sky.result.lost.empty()) return; // the names would be wrong from here on
         }
         sky.fly(dice.between(1, 8));
+        if (!sky.result.lost.empty()) return;
+    }
+}
+
+const std::vector<std::string> kTeams[2] = {{"blue1", "blue2", "blue3", "blue4"}, {"red1", "red2", "red3"}};
+
+// Two teams of mixed models, near each other.
+void takeSides(Sky& sky, Dice& dice, double least, double most)
+{
+    for (int side = 0; side < 2; ++side) {
+        double along = 0;
+        for (const std::string& name : kTeams[side]) {
+            const GeoPoint p = moved({37, -7, dice.between(least, most)}, {along += 500, side ? 3500.0 : -3500.0, 0});
+            sky.add(name, kFighters[dice.below(5)], p, side ? 1.5 * kPi : kPi / 2);
+        }
+    }
+    sky.fleet.setWeather({{dice.between(-10, 10), dice.between(-10, 10), 0}, dice.between(0, 2)});
+}
+
+// Every way to fly against a rival, changed for another one at any moment.
+void tactics(Sky& sky, Dice& dice)
+{
+    takeSides(sky, dice, 1500, 5000);
+    for (int k = 0; k < 15; ++k) {
+        for (int side = 0; side < 2; ++side)
+            for (const std::string& name : kTeams[side])
+                if (Aircraft* a = sky.fleet.find(name); a && dice.below(2) == 0) {
+                    const std::vector<std::string>& rivals = kTeams[1 - side];
+                    note(sky, a->pilot().useTactic(Tactic(dice.below(kTactics)), rivals[dice.below(unsigned(rivals.size()))]));
+                }
+        sky.fly(dice.between(5, 20));
+        if (!sky.result.lost.empty()) return;
+    }
+}
+
+// Every order to a team, one after the other, also in the middle of the last one.
+void teams(Sky& sky, Dice& dice)
+{
+    takeSides(sky, dice, 2500, 5500);
+    for (int k = 0; k < 10; ++k) {
+        for (int side = 0; side < 2; ++side) {
+            TeamOrder order;
+            order.tactic = TeamTactic(dice.below(kTeamTactics));
+            order.members = kTeams[side];
+            order.rivals = kTeams[1 - side];
+            if (order.tactic == TeamTactic::escort) order.charge = kTeams[side].back(), order.members.pop_back();
+            order.point = moved({37, -7, 4000}, {dice.between(-8000, 8000), dice.between(-8000, 8000), 0});
+            order.heading = dice.between(0, 6.28);
+            order.text = "OLE";
+            order.size = dice.between(3000, 20000);
+            for (const std::string& name : order.members) note(sky, sky.fleet.find(name)->pilot().flyTogether(order));
+        }
+        sky.fly(dice.between(10, 40));
         if (!sky.result.lost.empty()) return;
     }
 }
@@ -172,10 +249,10 @@ struct Kind {
 
 int main(int argc, char** argv)
 {
-    const std::map<std::string, Kind> kinds = {{"huelva", {huelva, 60, 15}}, {"low", {low, 30, 15}}, {"orders", {orders, 30, 10}}};
+    const std::map<std::string, Kind> kinds = {{"huelva", {huelva, 60, 15}}, {"low", {low, 30, 15}}, {"orders", {orders, 30, 10}}, {"tactics", {tactics, 30, 10}}, {"teams", {teams, 30, 10}}};
     const auto kind = argc == 4 ? kinds.find(argv[1]) : kinds.end();
     if (kind == kinds.end()) {
-        std::printf("survival_tests huelva|low|orders <first seed> <last seed>\n");
+        std::printf("survival_tests huelva|low|orders|tactics|teams <first seed> <last seed>\n");
         return 2;
     }
     int failed = 0;
@@ -188,9 +265,10 @@ int main(int argc, char** argv)
             sky.result.lost.push_back(e.what());
         }
         const Result& r = sky.result;
-        const bool ok = r.lost.empty() && r.lowest > kind->second.lowest && r.nearest > kind->second.nearest;
-        std::printf("%s %s %d: lowest %.0f m (%s), nearest %.0f m (%s)\n", ok ? "ok  " : "FAIL", argv[1], seed, r.lowest, r.low.c_str(),
-                    r.nearest, r.pair.c_str());
+        // If most orders were refused there would be nothing to survive.
+        const bool ok = r.lost.empty() && r.accepted * 4 >= r.asked && r.lowest > kind->second.lowest && r.nearest > kind->second.nearest;
+        std::printf("%s %s %d: lowest %.0f m (%s), nearest %.0f m (%s), %d of %d orders accepted\n", ok ? "ok  " : "FAIL", argv[1], seed, r.lowest, r.low.c_str(),
+                    r.nearest, r.pair.c_str(), r.accepted, r.asked);
         for (const std::string& lost : r.lost) std::printf("       lost %s\n", lost.c_str());
         std::fflush(stdout);
         failed += !ok;

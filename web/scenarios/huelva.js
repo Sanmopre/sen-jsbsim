@@ -1,7 +1,7 @@
 // Huelva: fourteen aircraft of the blue team meet five of the red team over the coast of Huelva, Spain.
 // Formations fly in, two pilots show aerobatics over the city, both sides try to get behind each other for a few minutes,
 // and then everybody forms up again and flies past, dropping flares. There are no weapons in it: it is all flying.
-import { FORMATIONS } from '../js/orders.js';
+import { FORMATIONS } from '../js/catalog.js';
 import { bearingTo, distanceBetween, pointFrom } from '../js/fleet.js';
 
 export const title = 'Huelva: the big mock fight';

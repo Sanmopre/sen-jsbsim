@@ -54,6 +54,7 @@ Model loadModel(const std::filesystem::path& file)
     m.id = file.stem().string();
     m.name = text(root, "name", where);
     m.category = text(root, "category", where);
+    m.glider = m.category == "glider";
     m.jsbsim = text(root, "jsbsim", where);
     // An aircraft kept in this repository wins over the one that comes with JSBSim.
     const auto own = std::filesystem::absolute(file).parent_path() / "jsbsim";
@@ -96,6 +97,19 @@ Model loadModel(const std::filesystem::path& file)
         m.aerobatic = true;
         m.aerobaticSpeed = Reader(e, where + " <aerobatics>").required("entry-speed-kt", kKnot);
         m.aerobaticLoad = Reader(e, where + " <aerobatics>").required("entry-load-g");
+        const std::string stalls = e->GetAttributeValue("past-the-stall");
+        const auto can = [&](const char* what) { return stalls.find(what) != std::string::npos; };
+        m.spins = can("spin"), m.snaps = can("snap"), m.leaves = can("leaf"), m.slides = can("slide"), m.pivots = can("hammerhead");
+        m.bunts = e->GetAttributeValue("avoid") != "bunt";
+    }
+    m.climbSpeed = m.glideSpeed = m.turnSpeed = m.cruiseSpeed;
+    if (auto* e = root->FindElement("performance")) {
+        const Reader best(e, where + " <performance>");
+        best.number("climb-speed-kt", m.climbSpeed, kKnot);
+        best.number("glide-speed-kt", m.glideSpeed, kKnot);
+        best.number("glide-ratio", m.glideRatio);
+        best.number("turn-speed-kt", m.turnSpeed, kKnot);
+        best.number("turn-load-g", m.turnLoad);
     }
 
     if (auto* e = root->FindElement("gains")) {

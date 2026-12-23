@@ -75,6 +75,10 @@ public:
 
     void start(const Start& start, const Weather& weather);
     void setWeather(const Weather& weather);
+    // Where a rope is made fast: under the tail of the aircraft that tows, or under the nose of a glider. NED from its middle, m.
+    Vec3 hook() const;
+    // Pulls there with this force, N, NED, from the next step on.
+    void pull(const Vec3& force);
     // Advances one kStep with these controls.
     void step(const Controls& controls);
 

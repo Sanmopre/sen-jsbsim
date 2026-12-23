@@ -26,7 +26,109 @@ enum Figure : u8
   barrelRoll,
   aileronRoll,
   halfCubanEight,
-  wingover
+  wingover,
+  cubanEight,
+  reverseHalfCubanEight,
+  lazyEight,
+  chandelle,
+  slowRoll,
+  fourPointRoll,
+  eightPointRoll,
+  knifeEdge,
+  invertedFlight,
+  verticalRoll,
+  hammerhead,
+  humptyBump,
+  squareLoop,
+  cloverLeaf,
+  outsideLoop,
+  bunt,
+  snapRoll,
+  spin,
+  tailslide,
+  fallingLeaf,
+  cobra
+}
+sequence<Figure> FigureList;
+
+// What test pilots and research aircraft fly.
+enum Exercise : u8
+{
+  zoomClimb,
+  emergencyDescent,
+  slowFlight,
+  supersonicDash,
+  weightless,
+  lowPass,
+  glide,
+  highAlphaPass
+}
+
+enum SearchPattern : u8
+{
+  ladder,
+  expandingSquare,
+  sector
+}
+
+// What one pilot does about one rival. All of it is flying.
+enum Tactic : u8
+{
+  purePursuit,
+  leadPursuit,
+  lagPursuit,
+  highYoYo,
+  lowYoYo,
+  lagRoll,
+  displacementRoll,
+  flatScissors,
+  rollingScissors,
+  breakTurn,
+  defensiveSpiral,
+  extend,
+  energyFight,
+  anglesFight,
+  intercept,
+  identify
+}
+
+// What several aircraft do together. From pitchOut on they are for displays.
+enum TeamTactic : u8
+{
+  wingman,
+  bracket,
+  dragAndBag,
+  weave,
+  split,
+  sandwich,
+  lufbery,
+  shareRivals,
+  regroup,
+  patrol,
+  escort,
+  sweep,
+  pincer,
+  highLow,
+  decoy,
+  pitchOut,
+  tacticalTurn,
+  bombBurst,
+  oppositionPass,
+  crossoverBreak,
+  heart,
+  missingMan,
+  skyWriting
+}
+
+// Smoke for displays. The colour is only seen on the web page: the standard knows no colour.
+enum Smoke : u8
+{
+  off,
+  white,
+  red,
+  yellow,
+  green,
+  blue
 }
 
 // What kind of rpr.Platform a contact is.
@@ -104,6 +206,21 @@ struct Waypoint
 sequence<Waypoint> Route;
 sequence<string> NameList;
 
+// Goes to every member in the same words. Each finds its own part from its place in the list; the first one leads.
+struct TeamOrder
+{
+  tactic       : TeamTactic,
+  members      : NameList,
+  rivals       : NameList,  // empty if the tactic has none
+  charge       : string,    // whom to escort, or empty
+  hasPoint     : bool,      // whether the next two count
+  latitudeDeg  : f64,
+  longitudeDeg : f64,
+  headingDeg   : f64,       // where the threat is, or which way to fly
+  sizeKm       : f64,       // legs of a patrol, way of a sweep, width of a circle
+  text         : string     // what to write in the sky, or empty
+}
+
 // Where an aircraft starts.
 struct Start
 {
@@ -151,7 +268,8 @@ struct Instruments
   stickPitch      : f64,  // -1 push .. 1 pull
   rudder          : f64,  // -1 left .. 1 right
   throttle        : f64,  // 0 .. 1
-  speedbrake      : f64   // 0 .. 1
+  speedbrake      : f64,  // 0 .. 1
+  smoke           : Smoke
 }
 
 // What the pilot is busy with.
@@ -161,6 +279,7 @@ struct Mission
   phase            : string,
   leader           : string,  // whom it flies formation on, or empty
   chasing          : string,  // whom it is trying to get behind, or empty
+  towing           : string,  // the glider on its rope, or empty
   avoiding         : string,  // the aircraft it is getting out of the way of, or empty
   targetAltitudeFt : f64,
   targetSpeedKt    : f64,

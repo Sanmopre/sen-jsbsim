@@ -78,6 +78,7 @@ void Entity::show(const flight::Aircraft& aircraft, sen::TimeStamp time)
     spatial_.setSpatial(situationOf(s, time));
     showParts(aircraft);
     showEngines(s);
+    setNextEngineSmokeOn(aircraft.pilot().smoke());
     setNextLandingLightsOn(aircraft.controls().gearDown);
 }
 

@@ -5,9 +5,14 @@ A fleet of remote-controlled aircraft that fly like aircraft. Each one has a ful
 throttle and gear. You say what to do, from a web page or in plain language, and every aircraft is published on
 [sen](https://github.com/airbus/sen) as an `rpr.Aircraft` with all its moving parts.
 
-- **Ten models:** F-16C, F-15C, A-4F, T-38A, P-51D, C-130H, Boeing 737, Airbus A320, Cessna 172 and 310.
-- **Commands:** heading, altitude, speed, routes, orbits, hard turns, formations, seven aerobatic figures, chasing,
-  shaking off and mock fights. It is all about flying.
+- **Eleven models:** F-16C, F-15C, A-4F, T-38A, P-51D, C-130H, Boeing 737, Airbus A320, Cessna 172 and 310, and a glider that
+  a light aircraft tows.
+- **Commands:** heading, altitude, speed, routes, orbits, holding patterns, searches, arriving on time, a line drawn in the sky,
+  27 aerobatic figures and any sequence of them, what test pilots do, and flying by hand with a gamepad or the keyboard.
+- **Tactics**, flying only: 16 for one aircraft, such as yo-yos, scissors and intercepts, and 15 for a team, such as bracket,
+  sandwich, Thach weave, patrol and escort.
+- **Formations and displays:** 14 shapes that change without crossing, loops flown together, and with smoke: bomb burst,
+  opposition pass, a heart, writing in the sky.
 - **Other programs' platforms:** aircraft, vehicles, ships and every other `rpr.Platform` that another sen program publishes
   can be followed, chased, evaded, and taken as leader or rival, like the aircraft of the fleet.
 - **Flares and explosions**, kept simple: flares that fall and burn out, and an explosion where aircraft collide or hit the
@@ -18,7 +23,7 @@ throttle and gear. You say what to do, from a web page or in plain language, and
 - **Cameras for Iris:** free ones, attached ones and ones on a gimbal, with daylight and infrared sensors, made on the web page.
 - **Recordings:** record what happens with one button, and play any recording of sen, also those of other programs.
 - **Commander:** a program that turns orders in plain language into commands, with the help of Claude.
-- **A scenario over Huelva, Spain:** fourteen aircraft against five in a mock fight, with formations and aerobatics.
+- **Two scenarios over Huelva, Spain:** fourteen aircraft against five in a mock fight, and a display team of seven with smoke.
 
 ![The web page: an F-16 over the Alps with its instruments and orders](docs/images/overview.jpg)
 
@@ -54,7 +59,7 @@ cmake --build build
 ```
 
 Then open <http://localhost:8080/fleet/>. **Scenario > Play** starts the mock fight over Huelva, and **Tour** lets the camera
-follow the action by itself. Without a browser: `node tools/play.js`.
+follow the action by itself. Without a browser: `node tools/play.js`, or `node tools/play.js display`.
 
 On **Windows** you need Visual Studio 2022 with C++ and CMake, and Git Bash for `tools/get-sen.sh`. Build with
 `cmake -S . -B build -Dsen_DIR=<sen>/cmake/sen` and `cmake --build build --config Release`, then make a release folder as below
@@ -108,7 +113,7 @@ autopilot, and `build/tests/flight_tests` flies the model through everything tha
 
 ## Know before you fly
 
-- Aircraft start in the air. There is no take-off or landing.
+- Aircraft start in the air. There is no take-off or landing. Only a glider comes down gently, and is gone then.
 - Aircraft that touch each other or the ground (the sea level) explode and are gone. The pilots look out for each other, so
   this is rare.
 - The pilots know the sea level as ground. They do not see mountains, so keep them high over the Alps.

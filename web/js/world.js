@@ -1,7 +1,7 @@
 // The view: aircraft, their trails and the ground in 3D, with a camera that also makes it a map.
 import {
     BufferAttribute, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Euler, Fog, Group, HemisphereLight,
-    Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, SphereGeometry, Vector3, WebGLRenderer,
+    CanvasTexture, Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, Points, PointsMaterial, Scene, SphereGeometry, Vector3, WebGLRenderer,
 } from '../vendor/three.js';
 import { Ground, Plane } from './ground.js';
 import { buildContact, buildPlane } from './planes.js';
@@ -11,6 +11,9 @@ const RAD = Math.PI / 180;
 const TEAMS = { blue: new Color(0x4fa3ff), red: new Color(0xff5a47), neutral: new Color(0xf0dca0) };
 const LONGEST = 300; // points of a trail
 const HAZE = 0x9db4c2;
+const SMOKES = { white: [0.96, 0.96, 0.96], red: [0.86, 0.1, 0.1], yellow: [0.98, 0.8, 0.12], green: [0.15, 0.62, 0.25], blue: [0.2, 0.4, 0.9] };
+const SMOKE_TIME = 240; // s that smoke hangs in the air
+const PUFFS = 40000; // at most
 const BLASTS = { small: 15, medium: 40, large: 90 }; // m, how far the fire of an explosion reaches
 const BLAST_TIME = 2.5; // s
 
@@ -60,6 +63,11 @@ export class World {
         this.route = new Line(new BufferGeometry(), new LineBasicMaterial({ color: 0xf2b84b }));
         this.route.frustumCulled = false;
         this.#scene.add(this.route);
+        this.smoke = smoke();
+        this.#scene.add(this.smoke);
+        this.ropes = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ color: 0x20262b }));
+        this.ropes.frustumCulled = false;
+        this.#scene.add(this.ropes);
         this.#listen();
     }
 
@@ -215,6 +223,8 @@ export class World {
             this.#ribbon(aircraft, plane, eye);
             this.#mast(plane);
         }
+        this.#ropes();
+        this.#smoke();
         this.#fires(eye);
         this.#shooting(eye);
         this.#showCameras(eye);
@@ -356,6 +366,42 @@ export class World {
         put(group.position, new Vector3(1, 0, 0).applyEuler(group.rotation), 0);
         trail.geometry.attributes.position.needsUpdate = trail.geometry.attributes.color.needsUpdate = true;
         trail.geometry.setDrawRange(0, Math.max(0, (n / 2 - 1) * 6));
+    }
+
+    // From the tail of whoever tows to the nose of the glider.
+    #ropes() {
+        const end = ({ group, shape }, side) => group.localToWorld(new Vector3(0, 0, side * shape.length * 0.45)).toArray();
+        const flat = [...this.#planes].flatMap(([name, tug]) => {
+            const glider = this.#planes.get(this.fleet.find(name)?.mission?.towing);
+            if (!glider) return [];
+            tug.group.updateMatrixWorld();
+            glider.group.updateMatrixWorld();
+            return [...end(tug, 1), ...end(glider, -1)];
+        });
+        this.ropes.visible = flat.length > 0;
+        if (!flat.length) return;
+        this.ropes.geometry.dispose();
+        this.ropes.geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(flat), 3));
+    }
+
+    // The smoke of a display drifts away with the wind and gets thinner.
+    #smoke() {
+        const p = this.smoke.geometry.attributes.position.array, c = this.smoke.geometry.attributes.color.array;
+        const now = Date.now() - this.fleet.clock - 130, { windKt, windFromDeg } = this.fleet.weather;
+        const drift = -windKt * 0.514, east = Math.sin(windFromDeg * RAD) * drift, south = -Math.cos(windFromDeg * RAD) * drift;
+        let n = 0;
+        for (const name of this.#planes.keys()) {
+            for (const s of this.fleet.find(name)?.smoke ?? []) {
+                const age = (now - s.time) / 1000;
+                if (age < 0 || age > SMOKE_TIME || n >= PUFFS) continue;
+                p.set([this.plane.x(s.lon) + east * age, s.alt, this.plane.z(s.lat) + south * age], 3 * n);
+                c.set([...SMOKES[s.colour], 0.8 * (1 - age / SMOKE_TIME)], 4 * n);
+                ++n;
+            }
+        }
+        this.smoke.visible = n > 0;
+        this.smoke.geometry.setDrawRange(0, n);
+        this.smoke.geometry.attributes.position.needsUpdate = this.smoke.geometry.attributes.color.needsUpdate = true;
     }
 
     // Flares and explosions. Like the aircraft they are drawn larger than life when they are far away.
@@ -550,4 +596,25 @@ export class World {
         canvas.addEventListener('pointerup', up);
         canvas.addEventListener('pointercancel', up);
     }
+}
+
+// Puffs of smoke: soft round dots, at least a few pixels wide so that they show from far away.
+function smoke() {
+    const disc = document.createElement('canvas');
+    disc.width = disc.height = 64;
+    const c = disc.getContext('2d'), fade = c.createRadialGradient(32, 32, 4, 32, 32, 32);
+    fade.addColorStop(0, 'rgba(255,255,255,1)');
+    fade.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = fade;
+    c.fillRect(0, 0, 64, 64);
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(PUFFS * 3), 3).setUsage(DynamicDrawUsage));
+    geometry.setAttribute('color', new BufferAttribute(new Float32Array(PUFFS * 4), 4).setUsage(DynamicDrawUsage));
+    const material = new PointsMaterial({ size: 26, map: new CanvasTexture(disc), vertexColors: true, transparent: true, depthWrite: false });
+    material.onBeforeCompile = shader => {
+        shader.vertexShader = shader.vertexShader.replace('#include <logdepthbuf_vertex>', 'gl_PointSize = max(gl_PointSize, 4.0);\n#include <logdepthbuf_vertex>');
+    };
+    const points = new Points(geometry, material);
+    points.frustumCulled = false;
+    return points;
 }

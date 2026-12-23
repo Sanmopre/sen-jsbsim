@@ -60,6 +60,13 @@ keep flying their last task. The web page and the LLM use the same commands.
 
 ## Decisions
 
+- **Every manoeuvre is flown.** A figure is a list of steps such as "pull until the nose is up" with a goal for each, and the pilot
+  moves the controls until it is reached. Who cannot do it (too little height, wrong model) refuses first. Before a dive the
+  pilot works out the height that it takes to come out of it, by flying it ahead in thought.
+- **A team has no brain of its own.** Every member gets the same order with the same list, and works out its part from what it
+  sees. So nothing is lost when one of them leaves, and it works across programs.
+- **The rope to the glider is a force** at the tail of the one and the nose of the other, inside JSBSim: a spring with a damper that
+  can only pull, and that breaks.
 - **Flares and explosions are simple on purpose.** A flare is a point that falls against the drag of the air for five seconds.
   A crash removes the aircraft and is told as a `munitionDetonation`; an explosion that is asked for harms nobody. The
   realism is in the aircraft.
@@ -100,7 +107,7 @@ keep flying their last task. The web page and the LLM use the same commands.
 
 - [x] 0. Build sen 0.7.2 (the version Iris uses) and JSBSim 1.3.1
 - [x] 1. Flight library: spawn in the air, hold bank, load factor, altitude, heading, speed
-- [x] 2. Handling tuned for each of the ten models
+- [x] 2. Handling tuned for each of the eleven models
 - [x] 3. Manoeuvres: route, orbit, hard turn, formation, seven figures, avoiding others
 - [x] 4. Wind and turbulence
 - [x] 5. sen objects: fleet manager, aircraft, complete `rpr.Aircraft` with articulated parts
@@ -113,8 +120,14 @@ keep flying their last task. The web page and the LLM use the same commands.
 - [x] 12. Orders about the platforms of other programs
 - [x] 13. Missiles and bullets, only to be seen
 - [x] 14. Recording, and playing any recording of sen
+- [x] 15. The manoeuvres, tactics, formations and displays of the list of ideas, a glider on a rope, and a display team over Huelva
 
-Not done: take-off and landing, mountains (the pilots take the sea level as ground), failures.
+Not done: take-off and landing, mountains (the pilots take the sea level as ground), failures. Of the manoeuvres and tactics:
+
+- **Cobra:** it needs an engine whose thrust can be turned, and none of the models has one. Pilots refuse it and say so.
+- **Hiding behind mountains or in clouds:** there is no terrain and there are no clouds in the simulation yet. For the same reason
+  the low pass is flown at 150 m above the sea level.
+- **Smoke in colour in Iris:** the RPR FOM has no colour for it. Only the web page shows the colours.
 
 ## Tests
 
@@ -122,7 +135,7 @@ Not done: take-off and landing, mountains (the pilots take the sea level as grou
 request GitHub runs the first part of them on a build (`test.yml`), and every end-to-end test on the unpacked releases for Windows and Linux
 (`release.yml`). Both find new test files by themselves.
 
-- **Flight tests** (`flight/...`, 165 flights, a few minutes in all) run the real JSBSim models without graphics, faster than real
+- **Flight tests** (`flight/...`, about 350 flights) run the real JSBSim models without graphics, faster than real
   time. In every step of every flight they check that nothing jumps: position against speed, speed against acceleration,
   attitude against rotation, and that load, angle of attack, speed and roll rate stay inside the limits of the model.
   On top of that each kind of flight has its own aims: does it hold heading, altitude and speed, also in rough air; does a
@@ -144,12 +157,13 @@ request GitHub runs the first part of them on a build (`test.yml`), and every en
   - `recordings`: records and plays from the page, and compares what is shown with what was flown. Also plays a recording that
     another program made, and damaged ones.
   - `play`: starts a release the way a person does, also when the port is taken. Only runs on releases (`APP=<folder>`).
-    The other end-to-end tests, except `contacts` and `cameras`, run on the releases too, on Windows and Linux.
   - `interface`: calls every method in the interface files with values that make no sense. Nothing changes and nobody falls.
   - `camera_settings`: cameras and sensors with random settings, all read back from the bus that Iris listens to.
   - `recording_faults`: a recording gives other programs the same objects and events at the same pace; odd paths, damaged files and buttons
     pressed at the wrong time are refused or end well.
   - `together`: a fight against the guests, watched by cameras and recorded, then played while guests and Iris stay.
+  - `manoeuvres`: every figure by every model, every tactic, also against a guest, every display of a team with smoke, and a towed glider that is recorded and played.
   - `monkey`: 900 presses of anything on the page. `MONKEY=<number>` gives another order.
+  - `display`: plays the show of the display team and watches that all seven stay close, fly on their back together, and never touch.
   - `huelva`: plays the scenario in about four minutes and watches all 23 aircraft: nobody gets closer than 15 m or
     lower than 60 m, no order is refused, the flying is as wild as it should be, and the simulation keeps up with the clock.

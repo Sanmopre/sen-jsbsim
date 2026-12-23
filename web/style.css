@@ -88,6 +88,14 @@ dialog .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
 #orders .check { display: flex; align-items: center; gap: 6px; flex: none; }
 #orders .check input { width: auto; min-height: 0; }
 #orders .figures { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#orders h3 { margin: 6px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 600; }
+#orders .smokes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.smokes [data-smoke]:not([data-smoke=off]) { border-bottom: 3px solid var(--smoke); }
+[data-smoke=white] { --smoke: #f4f4f4; } [data-smoke=red] { --smoke: #db1a1a; } [data-smoke=yellow] { --smoke: #facc1f; } [data-smoke=green] { --smoke: #269e40; } [data-smoke=blue] { --smoke: #3366e6; }
+.profile { width: 100%; background: var(--well); border-radius: 5px; touch-action: none; }
+.profile polyline { fill: none; stroke: var(--amber); stroke-width: 2; }
+.profile circle { fill: var(--amber); cursor: ns-resize; }
+.profile text { fill: var(--soft); font-size: 9px; }
 .parts { display: grid; grid-template-columns: 1fr 62px 58px; gap: 3px 8px; font-size: 12px; align-items: center; }
 .parts span:nth-child(3n) { text-align: right; font-variant-numeric: tabular-nums; }
 .parts i { height: 6px; background: var(--well); position: relative; border-radius: 3px; overflow: hidden; }

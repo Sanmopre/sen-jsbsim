@@ -28,7 +28,7 @@ after(async () => {
 
 const shot = async name => { if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `${name}.png`) }); };
 const mission = name => fleet.aircraft.get(name).mission;
-const pick = (name, options) => page.locator('#list button', { hasText: name }).click(options);
+const pick = (name, options) => page.locator('#list button').filter({ has: page.locator('b', { hasText: new RegExp(`^${name}$`) }) }).click(options);
 const tab = name => page.getByRole('tab', { name }).click();
 
 test('it lists the aircraft and shows the instruments', async () => {
@@ -142,6 +142,124 @@ test('adding a group, a mock fight against another team, and removing it', async
     await page.waitForFunction(() => document.querySelectorAll('#list button').length === 5);
 });
 
+test('several figures in a row, a test pilot\'s exercise, and what an airliner may do', async () => {
+    await pick('viper1');
+    await tab('Aerobatics');
+    await page.getByLabel('Put several in a row').check();
+    await page.getByRole('button', { name: 'Slow roll' }).click();
+    await page.getByRole('button', { name: 'Loop', exact: true }).click();
+    assert.equal(await page.locator('.sequence .note').textContent(), 'Slow roll, Loop');
+    await page.getByRole('button', { name: 'Fly them' }).click();
+    await fleet.until(() => /slow roll, then 1 more/.test(mission('viper1').task), 5);
+    await pick('viper2');
+    await page.getByRole('button', { name: 'Slow flight' }).click();
+    await fleet.until(() => /slow flight/.test(mission('viper2').task), 5);
+    await pick('airbus');
+    assert.ok(await page.getByRole('button', { name: 'Spin' }).isDisabled());
+    assert.ok(await page.getByRole('button', { name: 'Chandelle' }).isEnabled());
+});
+
+test('a holding pattern, a search, an appointment and a line in the sky', async () => {
+    await pick('airbus');
+    await page.getByRole('button', { name: 'Map' }).click();
+    await tab('Route');
+    const mark = async name => { await page.getByRole('button', { name, exact: true }).first().click(); await page.mouse.click(620, 420); };
+    await mark('Mark the point');
+    await page.getByRole('button', { name: 'Hold there' }).click();
+    await fleet.until(() => /holding pattern/.test(mission('airbus').task), 5);
+    await mark('Mark the middle');
+    await page.getByLabel('Width, km').fill('60');
+    await page.getByLabel('Between lines, km').fill('15');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await fleet.until(() => mission('airbus').route.length > 4, 5);
+    await page.getByRole('button', { name: 'Mark the point', exact: true }).last().click();
+    await page.mouse.click(620, 420);
+    await page.getByLabel('In, s').fill('1500');
+    await page.getByRole('button', { name: 'Arrive then' }).click();
+    await fleet.until(() => /due over a point/.test(mission('airbus').task), 5);
+    await page.getByRole('button', { name: 'Draw', exact: true }).click();
+    for (const [x, y] of [[560, 300], [640, 340], [740, 320]]) await page.mouse.click(x, y);
+    await page.waitForFunction(() => document.querySelectorAll('.profile circle').length === 3);
+    const dot = page.locator('.profile circle').nth(1);
+    await dot.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await dot.boundingBox();
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2, y + height / 2 - 20);
+    await page.mouse.up();
+    assert.ok(await dot.evaluate(c => c.cy.baseVal.value < c.parentNode.querySelector('circle').cy.baseVal.value - 5), 'the point went up');
+    await shot('line');
+    await page.getByRole('button', { name: 'Follow the line' }).click();
+    await fleet.until(() => /drawn line/.test(mission('airbus').task), 5);
+});
+
+test('flying by hand with the keyboard', async () => {
+    await pick('viper2');
+    await tab('Fly');
+    await page.getByRole('button', { name: 'Fly it by hand' }).click();
+    await fleet.until(() => /by hand/.test(mission('viper2').task), 5);
+    const before = fleet.aircraft.get('viper2').instruments.rollDeg;
+    await page.keyboard.down('ArrowRight');
+    await sleep(1);
+    await page.keyboard.up('ArrowRight');
+    assert.ok(Math.abs(fleet.aircraft.get('viper2').instruments.rollDeg - before) > 5, 'it rolls');
+    await page.keyboard.press('Escape');
+    await fleet.until(() => !/by hand/.test(mission('viper2').task), 5);
+    assert.equal(await page.getByRole('button', { name: 'Fly it by hand' }).count(), 1);
+});
+
+test('tactics for one and for a team, a display and smoke', async () => {
+    await pick('viper1');
+    await tab('Chase');
+    await page.getByLabel('Get behind').selectOption('herky');
+    await page.getByLabel('Way to do it').selectOption('identify');
+    await page.getByRole('button', { name: 'Use it' }).click();
+    await fleet.until(() => /identification pass, herky/.test(mission('viper1').task), 5);
+    await pick('viper2', { modifiers: ['Control'] });
+    await tab('Team');
+    await page.getByLabel('What').selectOption('patrol');
+    const go = page.getByRole('button', { name: 'Go', exact: true });
+    assert.ok(await go.isDisabled(), 'not without a place');
+    await page.getByRole('button', { name: 'Mark the place' }).click();
+    await page.mouse.click(620, 420);
+    await go.click();
+    await fleet.until(() => ['viper1', 'viper2'].every(n => /patrol, 2 aircraft/.test(mission(n).task)), 5);
+    await shot('team');
+    await tab('Display');
+    await page.getByLabel('What').selectOption('skyWriting');
+    assert.ok(await go.isDisabled(), 'writing takes five');
+    await page.getByLabel('What').selectOption('crossoverBreak');
+    await page.locator('[data-smoke=red]').click();
+    await fleet.until(() => fleet.aircraft.get('viper2').instruments.smoke === 'red', 5);
+    await go.click();
+    await fleet.until(() => /crossover break/.test(mission('viper1').task), 5);
+    await page.locator('[data-view=behind]').click();
+    await sleep(3);
+    await shot('smoke');
+});
+
+test('a light aircraft tows a glider', async () => {
+    const start = { name: 'tug', model: 'c172', team: 'neutral', latitudeDeg: 47.2, longitudeDeg: 11.3, altitudeFt: 9000, headingDeg: 90, speedKt: 70 };
+    assert.ok((await fleet.spawn(start)).accepted);
+    await fleet.until(() => fleet.aircraft.has('tug'), 5);
+    await pick('tug');
+    await tab('Fly');
+    await page.getByRole('button', { name: 'Tow a glider' }).click();
+    await fleet.until(() => mission('tug').towing === 'tug_glider' && /on the rope/.test(mission('tug_glider')?.phase), 60);
+    await sleep(8);
+    assert.equal(mission('tug').towing, 'tug_glider', 'the rope holds');
+    assert.ok(await page.evaluate(() => fleetPage.world.ropes.visible));
+    await page.locator('[data-view=behind]').click();
+    await sleep(3);
+    await shot('tow');
+    assert.equal((await fleet.order('viper1', 'towGlider')).accepted, false, 'a fighter is too fast');
+    await page.getByRole('button', { name: 'Let go of the rope' }).click();
+    await fleet.until(() => mission('tug').towing === '' && /gliding/.test(mission('tug_glider').phase), 40);
+    for (const name of ['tug', 'tug_glider']) await fleet.remove(name);
+    await fleet.until(() => !fleet.aircraft.has('tug_glider'), 5);
+    await pick('viper1');
+});
+
 test('weather and the conversation with the commander', async () => {
     await page.getByRole('button', { name: 'Weather' }).click();
     await page.locator('#weather').getByLabel('Wind, kt').fill('35');
@@ -156,6 +274,7 @@ test('weather and the conversation with the commander', async () => {
 
 test('the scenario starts from the page', async () => {
     await page.getByRole('button', { name: 'Scenario' }).click();
+    assert.deepEqual(await page.locator('#play_which option').allTextContents(), ['Huelva: the big mock fight', 'Display team: seven with smoke']);
     await page.locator('#scenario').getByRole('button', { name: 'Play' }).click();
     await fleet.until(() => fleet.aircraft.size === 23, 40);
     await page.getByRole('button', { name: 'Tour' }).click();

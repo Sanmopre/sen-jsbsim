@@ -7,7 +7,8 @@ target_compile_definitions(flight_tests PRIVATE
 foreach(kind level high turn climb speed rough-air route orbit hard-turn pull-up dive parts loop immelmann split-s barrel-roll
         aileron-roll half-cuban-eight wingover formation avoidance chase mock-fight visitors many flares shots crashes refusals
         circling/a320 circling/a4 circling/b737 circling/c130 circling/c172 circling/c310 circling/f15 circling/f16 circling/p51d
-        circling/t38)
+        circling/t38 figures/a4 figures/f15 figures/f16 figures/p51d figures/t38 sequence holding search arrival drawn-line
+        exercise by-hand tactic team together shapes display tow)
   add_test(NAME flight/${kind} COMMAND flight_tests ${kind})
 endforeach()
 
@@ -16,7 +17,7 @@ add_executable(survival_tests flight/survival_tests.cpp)
 target_link_libraries(survival_tests PRIVATE flight)
 target_compile_definitions(survival_tests PRIVATE
   MODEL_FOLDER="${CMAKE_SOURCE_DIR}/models" JSBSIM_FOLDER="${CMAKE_SOURCE_DIR}/submodules/jsbsim")
-foreach(kind huelva low orders)
+foreach(kind huelva low orders tactics teams)
   foreach(first 1 5 9 13)
     math(EXPR last "${first} + 3")
     add_test(NAME survival/${kind}-${first} COMMAND survival_tests ${kind} ${first} ${last})
@@ -38,7 +39,7 @@ if(NODE)
       string(REPLACE ".test.js" "" kind ${file})
       add_test(NAME e2e/${kind} COMMAND ${NODE} --test e2e/${file} WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
       # They need the computer to themselves: they check that the simulation keeps up, or draw without a graphics card.
-      set_tests_properties(e2e/${kind} PROPERTIES LABELS e2e RUN_SERIAL TRUE TIMEOUT 900 ENVIRONMENT
+      set_tests_properties(e2e/${kind} PROPERTIES LABELS e2e RUN_SERIAL TRUE TIMEOUT 1200 ENVIRONMENT
         "SEN=${sen_root}/bin/sen;LD_LIBRARY_PATH=${sen_root}/lib:${CMAKE_BINARY_DIR}/lib")
     endforeach()
   endif()

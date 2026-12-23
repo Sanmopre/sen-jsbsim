@@ -10,6 +10,12 @@ namespace {
 
 constexpr double kSettleTime = 20; // s flown before the aircraft is shown to anybody
 
+// A rope as gliders are towed with: it gives a little, and breaks before anything else does.
+constexpr double kRope = 50;            // m
+constexpr double kRopeStiffness = 900;  // N/m
+constexpr double kRopeDamping = 700;    // N s/m
+constexpr double kRopeBreaks = 5000;    // N
+
 constexpr double kFlarePeriod = 0.25; // s between two flares
 constexpr double kFlareSideways = 12, kFlareDown = 8; // m/s, away from the aircraft
 
@@ -38,12 +44,17 @@ Aircraft::Aircraft(std::string name, const Model& model, const std::string& jsbs
     : name_(std::move(name)), model_(model), airframe_(model, jsbsimRoot, seed), autopilot_(model), pilot_(model)
 {
     airframe_.start(start, weather);
-    airframe_.start(before(start, norm(airframe_.state().velocity)), weather);
-    pilot_.takeOver(airframe_.state());
-    pilot_.setHeading(start.heading, Side::shortest);
-    pilot_.setAltitude(start.position.alt);
-    pilot_.setSpeed(start.calibrated);
-    for (int i = 0; i < int(kSettleTime / Airframe::kStep); ++i) step({});
+    Start early = before(start, norm(airframe_.state().velocity));
+    // Without an engine it goes down and slows meanwhile: see where that leads, and start again from the right place.
+    for (int again = model.glider ? 2 : 0; again >= 0; --again) {
+        airframe_.start(early, weather);
+        pilot_.takeOver(airframe_.state());
+        pilot_.setHeading(start.heading, Side::shortest);
+        pilot_.setAltitude(start.position.alt);
+        pilot_.setSpeed(start.calibrated);
+        for (int i = 0; i < int(kSettleTime / Airframe::kStep); ++i) step({});
+        if (again) early.position = moved(early.position, offsetNed(airframe_.state().position, start.position));
+    }
     pilot_.takeNews();
     shown_ = 0;
     span_ = airframe_.property("metrics/bw-ft") * kFoot;
@@ -136,7 +147,10 @@ void Aircraft::step(const std::vector<Traffic>& traffic)
 Traffic Aircraft::seenByOthers() const
 {
     const State& s = airframe_.state();
-    return {name_, pilot_.leader(), pilot_.chasing(), pilot_.circling(), s.position, s.velocity, s.acceleration, pilot_.settled()};
+    const Vec3 ahead = normalized(s.velocity, s.forward);
+    const Vec3 spin = cross(ahead, s.acceleration) * (1 / std::max(30.0, norm(s.velocity))) + ahead * (s.rates.x * std::cos(s.alpha) + s.rates.z * std::sin(s.alpha));
+    return {name_, pilot_.leader(), pilot_.chasing(), pilot_.circling(), s.position, s.velocity, s.acceleration, pilot_.settled(), false,
+            pilot_.group(), pilot_.asks(), model_.turnRate(), pilot_.lowFuel(), -s.down, spin, pilot_.figure(), pilot_.shift(), pilot_.onRope()};
 }
 
 Fleet::Fleet(const std::filesystem::path& models, std::string jsbsimRoot)
@@ -184,6 +198,74 @@ void Fleet::setWeather(const Weather& weather)
     for (auto& [name, a] : aircraft_) a->airframe().setWeather(weather);
 }
 
+std::optional<Start> Fleet::behindTug(const std::string& name, const Model& glider, std::string& why)
+{
+    Aircraft* tug = find(name);
+    const double most = 0.72 * glider.maxSpeed;
+    why.clear();
+    if (!tug) why = "there is nobody called " + name;
+    else if (tug->model().glider) why = "a glider cannot tow";
+    else if (tug->model().minSpeed > most / 1.15) why = "this aircraft is too fast for a glider: only light ones can tow";
+    else if (!towedBy(name).empty()) why = "it has a glider behind it already";
+    else if (weather_.turbulence > 3) why = "the air is too rough to tow a glider: the rope would break";
+    if (!why.empty()) return {};
+    tug->pilot().takeTow(most);
+    const State& s = tug->state();
+    if (s.calibrated > 1.04 * most || std::abs(s.roll) > 0.1 || std::abs(s.velocity.z) > 1 || norm(s.acceleration) > 0.15 + 0.4 * weather_.turbulence || s.position.alt > 0.95 * glider.ceiling) return {};
+    const Vec3 back = normalized(Vec3{s.velocity.x, s.velocity.y, 0}) * -(kRope + norm(tug->airframe().hook()) + 1);
+    return Start{moved(s.position, back + Vec3{0, 0, -3}), s.heading, std::min(s.calibrated, glider.maxSpeed)};
+}
+
+void Fleet::startTow(const std::string& tug, const std::string& glider)
+{
+    find(glider)->pilot().hookOn(tug);
+    ropes_.push_back({tug, glider});
+}
+
+Reply Fleet::release(const std::string& name, const std::string& news)
+{
+    const auto it = std::find_if(ropes_.begin(), ropes_.end(), [&](const Rope& r) { return r.tug == name || r.glider == name; });
+    if (it == ropes_.end()) {
+        if (Aircraft* a = find(name)) a->pilot().unhook(news);
+        return {false, "there is no rope"};
+    }
+    for (const std::string& end : {it->tug, it->glider})
+        if (Aircraft* a = find(end)) a->airframe().pull({}), a->pilot().unhook(news);
+    ropes_.erase(it);
+    return {true, "the rope is off"};
+}
+
+std::string Fleet::towedBy(const std::string& tug) const
+{
+    for (const Rope& r : ropes_)
+        if (r.tug == tug) return r.glider;
+    return {};
+}
+
+void Fleet::stepRopes()
+{
+    std::vector<std::pair<std::string, std::string>> off; // who, and the news
+    for (const Rope& r : ropes_) {
+        Aircraft *tug = find(r.tug), *glider = find(r.glider);
+        if (!tug || !glider || !glider->pilot().onRope()) {
+            off.emplace_back(tug ? r.tug : r.glider, "the rope is off");
+            continue;
+        }
+        const Vec3 way = offsetNed(glider->state().position, tug->state().position) + tug->airframe().hook() - glider->airframe().hook();
+        const double length = norm(way);
+        const Vec3 along = way * (1 / std::max(1.0, length));
+        const double opening = dot(tug->state().velocity - glider->state().velocity, along);
+        const double force = length > kRope ? std::max(0.0, kRopeStiffness * (length - kRope) + kRopeDamping * std::min(1.0, length - kRope) * opening) : 0;
+        if (force > kRopeBreaks) {
+            off.emplace_back(r.tug, "the rope broke");
+            continue;
+        }
+        glider->airframe().pull(along * force);
+        tug->airframe().pull(along * -force);
+    }
+    for (const auto& [name, news] : off) release(name, news);
+}
+
 void Fleet::advance(double seconds)
 {
     pending_ += seconds;
@@ -201,6 +283,7 @@ void Fleet::advance(double seconds)
             t.acceleration = v.acceleration;
             t.surface = v.surface;
         }
+        stepRopes();
         for (auto& [name, a] : aircraft_) a->step(traffic);
         stepFlares();
         stepShots(traffic);
@@ -270,7 +353,11 @@ void Fleet::findCrashes()
     std::vector<Crash> found;
     for (const auto& [name, a] : aircraft_) {
         const State& s = a->state();
-        if (s.heightAboveGround < kTouch) found.push_back({{name}, s.position, s.velocity});
+        if (s.heightAboveGround < kTouch) {
+            const bool gently = a->model().glider && s.velocity.z < 5 && std::abs(s.roll) < 0.4;
+            if (gently) landings_.push_back(name);
+            else found.push_back({{name}, s.position, s.velocity});
+        }
         else if (a->solid()) flying.push_back(a.get());
     }
     for (std::size_t i = 0; i < flying.size(); ++i) {
@@ -289,6 +376,7 @@ void Fleet::findCrashes()
         }
     }
     for (Crash& crash : found) lose(std::move(crash));
+    for (const std::string& name : landings_) aircraft_.erase(name);
 }
 
 std::vector<Crash> Fleet::takeCrashes() { return std::exchange(crashes_, {}); }

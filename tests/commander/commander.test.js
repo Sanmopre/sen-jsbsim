@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Commander } from '../../commander/commander.js';
 import { TOOLS, carryOut, picture, wrong } from '../../commander/tools.js';
+import { DISPLAYS, FORMATIONS, TEAM_TACTICS, places } from '../../web/js/catalog.js';
+import { dots, formationOf } from '../../web/js/picture.js';
 import { bearingTo, distanceBetween, pointFrom } from '../../web/js/fleet.js';
 
 class StandInFleet extends EventTarget {
@@ -31,7 +33,7 @@ class StandInFleet extends EventTarget {
     get others() { return [...this.contacts.values()]; }
     async order(name, method, ...args) {
         this.orders.push([name, method, ...args]);
-        if (method === 'flyFigure' && name === 'herky') return { accepted: false, message: 'this model is not made for aerobatics' };
+        if (method === 'flyFigures' && name === 'herky') return { accepted: false, message: 'this model is not made for aerobatics' };
         return { accepted: true, message: `doing ${method}` };
     }
     async spawn(start) {
@@ -106,7 +108,7 @@ test('the conversation only grows, so that it can be cached', async () => {
 test('mistakes and refusals go back to the model', async () => {
     const fleet = new StandInFleet();
     const client = standInClient(
-        uses(['fly', { aircraft: ['viper9'], heading_deg: 10 }], ['fly', { aircraft: ['viper1'], heading_deg: 400 }], ['fly_figure', { aircraft: ['herky'], figure: 'loop' }], ['land', {}]),
+        uses(['fly', { aircraft: ['viper9'], heading_deg: 10 }], ['fly', { aircraft: ['viper1'], heading_deg: 400 }], ['fly_figure', { aircraft: ['herky'], figures: ['loop'] }], ['land', {}]),
         says('herky cannot do that.'));
     new Commander(fleet, client);
     fleet.give(1, 'nonsense');
@@ -178,6 +180,69 @@ test('every tool reaches the aircraft', async () => {
     assert.match(picture(fleet), /new1/);
     assert.match(await run('wait', { seconds: 5 }), /^5 s\n.*Weather|^5 s/);
     await assert.rejects(run('orbit', { aircraft: two }), /latitude/);
+});
+
+test('figures, patterns, tactics and displays reach the aircraft', async () => {
+    const fleet = new StandInFleet(), two = ['viper1', 'viper2'];
+    const last = async (name, input) => { fleet.orders = []; await carryOut(fleet, name, input); return fleet.orders; };
+    const here = { latitude: 37, longitude: -7 };
+    assert.deepEqual(await last('fly_figure', { aircraft: ['viper1'], figures: ['loop', 'slowRoll'], side: 'left' }), [['viper1', 'flyFigures', ['loop', 'slowRoll'], 'left']]);
+    await assert.rejects(last('fly_figure', { aircraft: ['viper1'], figures: Array(13).fill('loop') }), /more than 12/);
+    assert.deepEqual(await last('fly_exercise', { aircraft: ['viper1'], exercise: 'glide' }), [['viper1', 'flyExercise', 'glide']]);
+    assert.deepEqual(await last('best_climb', { aircraft: ['herky'], altitude_ft: 24000 }), [['herky', 'climbBest', 24000]]);
+    assert.deepEqual((await last('hold', { aircraft: two, ...here, inbound_deg: 90 })).slice(1), [['viper2', 'holdOver', 37, -7, 90, 8, 'right'], ['viper1', 'setAltitude', 20000], ['viper2', 'setAltitude', 21000]]);
+    assert.deepEqual(await last('search_area', { aircraft: ['herky'], ...here, pattern: 'sector', size_km: 30, spacing_km: 5 }), [['herky', 'searchArea', 'sector', 37, -7, 0, 30, 5]]);
+    assert.deepEqual(await last('arrive_at', { aircraft: ['herky'], ...here, in_seconds: 600 }), [['herky', 'arriveAt', 37, -7, 600]]);
+    const [[, method, line]] = await last('fly_line', { aircraft: ['viper1'], points: [{ ...here, altitude_ft: 5000 }, { latitude: 37.1, longitude: -7, altitude_ft: 9000 }] });
+    assert.deepEqual([method, line.length, line[1].altitudeFt], ['flyLine', 2, 9000]);
+    assert.deepEqual(await last('use_tactic', { aircraft: ['viper1'], tactic: 'identify', rival: 'herky' }), [['viper1', 'useTactic', 'identify', 'herky']]);
+    assert.deepEqual(await last('smoke', { aircraft: ['viper1'], colour: 'red' }), [['viper1', 'setSmoke', 'red']]);
+    const [[, , patrol], other] = await last('team_tactic', { aircraft: two, what: 'patrol', ...here, heading_deg: 45, size_km: 25 });
+    assert.deepEqual(patrol, { tactic: 'patrol', members: two, rivals: [], charge: '', hasPoint: true, latitudeDeg: 37, longitudeDeg: -7, headingDeg: 45, sizeKm: 25, text: '' });
+    assert.deepEqual(other[2], patrol, 'everybody gets the same words');
+    assert.equal((await last('display', { aircraft: two, what: 'heart', ...here }))[0][2].tactic, 'heart');
+    await assert.rejects(last('team_tactic', { aircraft: ['viper1'], what: 'bracket', rivals: ['herky'] }), /takes 2/);
+    await assert.rejects(last('team_tactic', { aircraft: two, what: 'bracket' }), /needs rivals/);
+    await assert.rejects(last('team_tactic', { aircraft: two, what: 'escort' }), /needs charge/);
+    await assert.rejects(last('display', { aircraft: two, what: 'heart' }), /latitude/);
+});
+
+test('nobody shares a place in a formation', () => {
+    for (const [name, offset] of Object.entries(FORMATIONS)) {
+        const all = [[0, 0, 0], ...Array.from({ length: 15 }, (_, i) => offset(i, 60))];
+        all.forEach((a, i) => all.forEach((b, k) => { if (k > i) assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 45, `${name}: ${i} and ${k}`); }));
+    }
+    const names = Array.from({ length: 16 }, (_, i) => `a${i}`), list = places('a0', names.slice(1), 'Vic', 60, true);
+    assert.deepEqual(list.map(p => p[1]), ['a0', 'a0', 'a0', 'a0', 'a4', 'a4', 'a4', 'a0', 'a8', 'a8', 'a8', 'a0', 'a12', 'a12', 'a12']);
+    const at = { a0: [0, 0] };
+    for (const [name, leader, right, behind] of list) at[name] = [at[leader][0] + right, at[leader][1] + behind];
+    const all = Object.values(at);
+    all.forEach((a, i) => all.forEach((b, k) => { if (k > i) assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > 45, `${i} and ${k}`); }));
+});
+
+test('a picture becomes a formation', () => {
+    // A ring on a grid of 48.
+    const pixels = Array.from({ length: 48 * 48 }, (_, i) => { const r = Math.hypot((i % 48) - 23.5, Math.floor(i / 48) - 23.5); return r > 15 && r < 21 ? 1 : 0; });
+    const list = formationOf(dots(pixels, 30), 50);
+    assert.equal(list.length, 30);
+    assert.deepEqual(list[0], [0, 0]);
+    let nearest = Infinity;
+    list.forEach((a, i) => list.forEach((b, k) => { if (k > i) nearest = Math.min(nearest, Math.hypot(a[0] - b[0], a[1] - b[1])); }));
+    assert.ok(Math.abs(nearest - 50) < 0.01);
+    assert.equal(dots(Array(48 * 48).fill(0), 30).length, 0);
+});
+
+test('the catalogue has the same names as the bus', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const stl = (await readFile(new URL('../../fleet/stl/fleet/types.stl', import.meta.url), 'utf8')).replaceAll('\r', '');
+    const names = type => stl.match(new RegExp(`enum ${type} : u8\\n\\{([^}]*)\\}`))[1].split(',').map(n => n.trim()).sort();
+    const catalog = await import('../../web/js/catalog.js');
+    assert.deepEqual(names('Figure'), Object.keys(catalog.FIGURES).sort());
+    assert.deepEqual(names('Exercise'), Object.keys(catalog.EXERCISES).sort());
+    assert.deepEqual(names('SearchPattern'), Object.keys(catalog.SEARCHES).sort());
+    assert.deepEqual(names('Tactic'), Object.keys(catalog.TACTICS).sort());
+    assert.deepEqual(names('TeamTactic'), Object.keys({ ...TEAM_TACTICS, ...DISPLAYS }).sort());
+    assert.deepEqual(names('Smoke'), Object.keys(catalog.SMOKES).sort());
 });
 
 test('contacts can be targets but take no orders', async () => {

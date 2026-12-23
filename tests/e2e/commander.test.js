@@ -14,7 +14,7 @@ const replies = [
     { stop_reason: 'tool_use', content: [
         { type: 'text', text: 'On it.' },
         { type: 'tool_use', id: 'toolu_1', name: 'fly', input: { aircraft: ['viper1'], heading_deg: 200, altitude_ft: 15000 } },
-        { type: 'tool_use', id: 'toolu_2', name: 'fly_figure', input: { aircraft: ['herky'], figure: 'loop' } },
+        { type: 'tool_use', id: 'toolu_2', name: 'fly_figure', input: { aircraft: ['herky'], figures: ['loop'] } },
     ] },
     { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Viper1 turns south; herky cannot loop.' }] },
 ];

@@ -84,6 +84,9 @@ public:
             if (const auto it = aircraft_.find(first.from); it != aircraft_.end()) it->second->entity()->tellFire(first);
         for (const flight::Crash& crash : fleet_->takeCrashes()) showCrash(crash);
         for (const flight::Impact& impact : fleet_->takeImpacts()) showImpact(impact);
+        for (const std::string& name : fleet_->takeLandings())
+            if (const auto it = aircraft_.find(name); it != aircraft_.end()) log_->info("{} has landed", name), withdraw(it);
+        bringGliders();
 
         // JSBSim runs in fixed steps, so what it shows is a moment behind the clock. Say so, and the movement is smooth.
         const sen::TimeStamp shown =
@@ -103,20 +106,7 @@ protected:
         if (!model) return {false, "there is no aircraft model '" + start.model + "'"};
         for (const double n : {start.latitudeDeg, start.longitudeDeg, start.altitudeFt, start.headingDeg, start.speedKt})
             if (!std::isfinite(n)) return {false, "that is not a number"};
-        try {
-            flight::Aircraft& flying = fleet_->spawn(start.name, start.model, toFlight(start, *model));
-            auto aircraft = std::make_shared<SmartAircraftImpl>(
-                flying, start.team, ++number_,
-                [this](const std::string& name) { return aircraft_.count(name) > 0 || contacts_->has(name); });
-            entityBus_->add(aircraft->entity());
-            aircraftBus_->add(aircraft);
-            aircraft_[start.name] = std::move(aircraft);
-        } catch (const std::exception& e) {
-            fleet_->remove(start.name);
-            return {false, e.what()};
-        }
-        log_->info("{} is flying ({})", start.name, model->name);
-        return {true, start.name + " is flying"};
+        return put(start.name, *model, toFlight(start, *model), start.team);
     }
 
     Reply removeImpl(const std::string& name) override
@@ -175,6 +165,66 @@ private:
         for (const auto& [id, shot] : shots_) effectBus_->remove(shot);
         flares_.clear();
         shots_.clear();
+    }
+
+    Reply put(const std::string& name, const flight::Model& model, const flight::Start& start, Team team)
+    {
+        try {
+            flight::Aircraft& flying = fleet_->spawn(name, model.id, start);
+            auto aircraft = std::make_shared<SmartAircraftImpl>(
+                flying, team, ++number_,
+                [this](const std::string& other) { return aircraft_.count(other) > 0 || contacts_->has(other); },
+                Ropes{[this](const std::string& tug) { return towGlider(tug); }, [this](const std::string& end) { return release(end); },
+                      [this](const std::string& tug) { return fleet_->towedBy(tug); }});
+            entityBus_->add(aircraft->entity());
+            aircraftBus_->add(aircraft);
+            aircraft_[name] = std::move(aircraft);
+        } catch (const std::exception& e) {
+            fleet_->remove(name);
+            return {false, e.what()};
+        }
+        log_->info("{} is flying ({})", name, model.name);
+        return {true, name + " is flying"};
+    }
+
+    Reply towGlider(const std::string& tug)
+    {
+        const auto& models = fleet_->models();
+        const auto glider = std::find_if(models.begin(), models.end(), [](const flight::Model& m) { return m.glider; });
+        if (glider == models.end()) return {false, "there is no model of a glider"};
+        std::string why;
+        fleet_->behindTug(tug, *glider, why);
+        if (!why.empty()) return {false, why};
+        waiting_[tug] = &*glider;
+        return {true, "slowing down; the glider comes once it flies straight and level"};
+    }
+
+    Reply release(const std::string& name)
+    {
+        const bool waited = waiting_.erase(name) > 0;
+        const Reply reply = toReply(fleet_->release(name));
+        return waited ? Reply{true, "no glider then"} : reply;
+    }
+
+    // Puts a glider behind each aircraft that waits for one and flies well for it now.
+    void bringGliders()
+    {
+        for (auto it = waiting_.begin(); it != waiting_.end();) {
+            const auto& [tug, glider] = *it;
+            std::string why;
+            const auto start = fleet_->behindTug(tug, *glider, why);
+            if (!start && why.empty()) {
+                ++it;
+                continue;
+            }
+            if (start) {
+                std::string name = tug + "_glider";
+                for (int i = 2; aircraft_.count(name) || contacts_->has(name); ++i) name = tug + "_glider" + std::to_string(i);
+                if (put(name, *glider, *start, aircraft_.at(tug)->getTeam()).accepted) fleet_->startTow(tug, name);
+                else fleet_->release(tug, "no glider can come here");
+            }
+            it = waiting_.erase(it);
+        }
     }
 
     // Takes an aircraft off both buses.
@@ -241,6 +291,7 @@ private:
     Shown<FlareEntity> flares_;
     Shown<ShotEntity> shots_;
     std::optional<sen::TimeStamp> time_;
+    std::map<std::string, const flight::Model*> waiting_; // for a glider, by the name of who will tow it
     double sinceInstruments_ = 0;
     std::uint16_t number_ = 0;
 };

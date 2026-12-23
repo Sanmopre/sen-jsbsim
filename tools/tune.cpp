@@ -37,7 +37,9 @@ Demand level(const State& s, const Model& m, double bank, double extraLoad, doub
     const Vec3 path = normalized(s.airVelocity, s.forward);
     const Vec3 right = normalized(cross(path, {0, 0, -1}));
     const Vec3 up = cross(right, path);
-    const double climb = clamp(0.4 * s.velocity.z, -2, 2); // stop any climb or descent gently
+    // Stop any climb or descent gently. A glider keeps its speed by going down.
+    const double sink = m.glider ? s.airspeed * clamp(0.05 + 0.02 * (airspeed - s.airspeed), 0, 0.2) : 0;
+    const double climb = clamp(0.4 * (s.velocity.z - sink), -2, 2);
     const double vertical = kGravity * (1 + extraLoad) + climb;
     Demand d;
     d.lift = right * (kGravity * std::tan(bank)) + up * vertical;
