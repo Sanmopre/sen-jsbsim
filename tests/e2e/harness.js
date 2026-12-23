@@ -1,6 +1,6 @@
 // Starts sen with the real configuration on a free port, for the end-to-end tests.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -9,8 +9,11 @@ import { Fleet } from '../../web/js/fleet.js';
 
 const windows = process.platform === 'win32';
 
+export const repository = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 // Set APP to the folder of a release to test that one instead of the build.
-export const root = process.env.APP ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+export const root = process.env.APP ?? repository;
+// The programs of tests/guests are never in a release. To test one with them, set GUESTS to the folder of their library.
+export const withoutGuests = !!process.env.APP && !process.env.GUESTS;
 const program = process.env.APP ? join(root, 'bin', windows ? 'sen.exe' : 'sen') : process.env.SEN ?? 'sen';
 
 // Ends a program and those that it started: sen runs the fleet in a second process on Windows.
@@ -25,15 +28,26 @@ export const freePort = () => new Promise(resolve => {
 
 export const sleep = seconds => new Promise(resolve => setTimeout(resolve, seconds * 1000));
 
+// Where sen looks for the packages: next to itself, and among the guests for the programs that are one.
+function surroundings(text) {
+    if (!process.env.GUESTS || !/imports:.*\bguests\b/.test(text)) return process.env;
+    const [name, separator] = windows ? ['PATH', ';'] : ['LD_LIBRARY_PATH', ':'];
+    // Windows does not mind how PATH is written, but an object does.
+    const key = Object.keys(process.env).find(k => k.toUpperCase() === name) ?? name;
+    const libraries = [process.env.GUESTS, ...(process.env.APP ? [join(root, windows ? 'bin' : 'lib')] : []), process.env[key]];
+    return { ...process.env, [key]: libraries.filter(Boolean).join(separator) };
+}
+
 // Needs APP, or SEN, the path of the sen program, with the packages of this repository on the library path.
 // `online` lets it see other programs, and them see it.
 export async function startSen(config = 'config/fleet.yaml', { online = false } = {}) {
     const folder = mkdtempSync(join(tmpdir(), 'fleet-')), port = await freePort();
     const file = join(folder, basename(config)); // sen names the program after it
-    let text = readFileSync(resolve(root, config), 'utf8').replace(/port: \d+/, `port: ${port}`);
-    if (online) text = text.replace(/# (- name: ether)\n  # (  group: 5)/, '$1\n  $2');
+    let text = readFileSync(existsSync(resolve(root, config)) ? resolve(root, config) : resolve(repository, config), 'utf8').replace(/port: \d+/, `port: ${port}`);
+    if (online && !/# - name: ether/.test(text)) throw new Error(`${config} has no ether to switch on`);
+    if (online) text = text.replace(/# (- name: ether)\r?\n  # (  group: 5)/, '$1\n  $2');
     writeFileSync(file, text);
-    const sen = spawn(program, ['run', file], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+    const sen = spawn(program, ['run', file], { cwd: root, env: surroundings(text), stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '', ended = false;
     sen.stdout.on('data', d => { output += d; });
     sen.stderr.on('data', d => { output += d; });

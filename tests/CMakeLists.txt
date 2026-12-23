@@ -11,19 +11,35 @@ foreach(kind level high turn climb speed rough-air route orbit hard-turn pull-up
   add_test(NAME flight/${kind} COMMAND flight_tests ${kind})
 endforeach()
 
+# Fights and orders that differ by a number, a few in each test.
+add_executable(survival_tests flight/survival_tests.cpp)
+target_link_libraries(survival_tests PRIVATE flight)
+target_compile_definitions(survival_tests PRIVATE
+  MODEL_FOLDER="${CMAKE_SOURCE_DIR}/models" JSBSIM_FOLDER="${CMAKE_SOURCE_DIR}/submodules/jsbsim")
+foreach(kind huelva low orders)
+  foreach(first 1 5 9 13)
+    math(EXPR last "${first} + 3")
+    add_test(NAME survival/${kind}-${first} COMMAND survival_tests ${kind} ${first} ${last})
+  endforeach()
+endforeach()
+
 # The tests of the commander, the web page and the whole program are in JavaScript.
 find_program(NODE node)
 if(NODE)
   add_test(NAME commander COMMAND ${NODE} --test commander/commander.test.js WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-  if(BUILD_FLEET AND UNIX)
+  if(BUILD_FLEET)
     add_subdirectory(guests)
+  endif()
+  if(BUILD_FLEET AND UNIX)
     get_filename_component(sen_root "${sen_DIR}/../.." ABSOLUTE)
-    foreach(kind fleet contacts cameras buses commander web recordings huelva)
-      add_test(NAME e2e/${kind} COMMAND ${NODE} --test e2e/${kind}.test.js WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-      set_tests_properties(e2e/${kind} PROPERTIES TIMEOUT 400 ENVIRONMENT
+    file(GLOB files RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/e2e CONFIGURE_DEPENDS e2e/*.test.js)
+    list(REMOVE_ITEM files play.test.js) # for releases only
+    foreach(file ${files})
+      string(REPLACE ".test.js" "" kind ${file})
+      add_test(NAME e2e/${kind} COMMAND ${NODE} --test e2e/${file} WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+      # They need the computer to themselves: they check that the simulation keeps up, or draw without a graphics card.
+      set_tests_properties(e2e/${kind} PROPERTIES LABELS e2e RUN_SERIAL TRUE TIMEOUT 900 ENVIRONMENT
         "SEN=${sen_root}/bin/sen;LD_LIBRARY_PATH=${sen_root}/lib:${CMAKE_BINARY_DIR}/lib")
     endforeach()
-    # These need the computer to themselves: they check that the simulation keeps up, or draw without a graphics card.
-    set_tests_properties(e2e/fleet e2e/contacts e2e/cameras e2e/web e2e/recordings e2e/huelva PROPERTIES RUN_SERIAL TRUE)
   endif()
 endif()

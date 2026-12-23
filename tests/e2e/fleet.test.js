@@ -167,6 +167,8 @@ test('missiles and bullets fly, explode and harm nobody', async () => {
         assert.ok(Math.abs(Math.hypot(x, y, z) - (missile ? 500 : 900)) < 1, name);
     }
     await fleet.until(() => [...seen.values()].every(s => s.removed) && fleet.shots.size === 0, 35);
+    // The explosion can be told just after the missile is gone.
+    await fleet.until(() => blasts.some(b => b[7] === missiles[0][0]) && told.includes('a missile from viper1 reached viper2'), 5);
     const blast = blasts.find(b => b[7] === missiles[0][0]);
     // One weaponFire of the aircraft for the burst and one for the missile, which has the number of its explosion.
     assert.deepEqual(fired.map(({ name, args: [event, , , , from, , , munition, type, rounds, rate, target] }) => [name, event.issuingObjectIdentifier, from, munition, type.category, rounds, rate, target]), [
@@ -178,7 +180,6 @@ test('missiles and bullets fly, explode and harm nobody', async () => {
     assert.ok(Math.abs(Math.hypot(xVelocity, yVelocity, zVelocity) - 900) < 1);
     assert.ok(Math.abs(placeOf(fired[0].args[3]).alt - 6096) < 1000);
     assert.deepEqual([blast[2], blast[4], blast[12]], ['heHitMedium', 'viper1', 'viper2']);
-    assert.ok(told.includes('a missile from viper1 reached viper2'));
     assert.equal(fleet.aircraft.size, before);
 });
 
@@ -203,7 +204,7 @@ test('two aircraft that collide explode and are gone', async () => {
     // Airliners in the same place are too big to get out of each other's way in time.
     const start = { model: 'a320', latitudeDeg: 46.5, longitudeDeg: 12, team: 'red' };
     await Promise.all(['crash1', 'crash2'].map(name => fleet.spawn({ ...start, name })));
-    await fleet.until(() => blasts.length === 1 && !twins.has('crash1') && !twins.has('crash2') && !fleet.aircraft.has('crash1') && !fleet.aircraft.has('crash2'), 15);
+    await fleet.until(() => blasts.length === 1 && !twins.has('crash1') && !twins.has('crash2') && !fleet.aircraft.has('crash1') && !fleet.aircraft.has('crash2') && told.length, 15);
     assert.equal(blasts[0][2], 'entityImpact');
     assert.deepEqual([blasts[0][4], blasts[0][12]], ['crash1', 'crash2']);
     assert.ok(Math.abs(placeOf(blasts[0][1]).lat - 46.5) < 0.1);
