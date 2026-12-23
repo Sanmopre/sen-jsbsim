@@ -1066,8 +1066,9 @@ double Pilot::recoveryLoss(const State& s) const
     const double rolling = 0.6 + tilted / (0.5 * model_.rollRate);
     const double sink = s.velocity.z + kGravity * rolling;
     const double level = std::hypot(s.velocity.x, s.velocity.y), v = std::hypot(level, sink);
-    // Then the pull, as hard as pullUp() asks for and the wings can give at this speed.
-    const double wings = model_.liftSlope * s.qbar / model_.tuneQbar * 0.92 * model_.maxAlpha;
+    // Then the pull, as hard as pullUp() asks for and the wings can give at the speed that the dive has brought by then.
+    const double faster = std::pow(v / std::max(1.0, s.airspeed), 2);
+    const double wings = model_.liftSlope * s.qbar * faster / model_.tuneQbar * 0.92 * model_.maxAlpha;
     const double extra = std::max(0.3, 0.9 * std::min(0.7 * model_.maxLoad, wings) - 1) * kGravity;
     return 0.5 * (s.velocity.z + sink) * rolling + v * (v - level) / extra;
 }
