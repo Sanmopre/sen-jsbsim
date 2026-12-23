@@ -816,6 +816,11 @@ void shots()
     sky.fly(20, look);
     measure("shots seen", double(last.size()), 6, 6);
     check(sky.fleet.shots().empty(), "the shots never end");
+    const std::vector<Shot> launches = sky.fleet.takeLaunches();
+    check(launches.size() == 2, "not one launch for the missile and one for the burst");
+    for (const Shot& l : launches) check(l.rounds == (l.kind == Shot::Kind::missile ? 1 : 5), "wrong number of rounds");
+    for (const auto& [id, s] : last)
+        for (const Shot& l : launches) check((l.kind == s.kind) == (l.salvo == s.salvo), "a shot is in the wrong salvo");
     check(impacts.size() == 1 && impacts[0].hit == "two" && impacts[0].shot.from == "one", "the missile did not reach two");
     if (!impacts.empty()) measure("time of the missile, s", impacts[0].shot.age, 3, 20);
     check(sky.fleet.aircraft().size() == 2, "somebody was harmed");

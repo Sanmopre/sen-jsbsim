@@ -6,6 +6,7 @@ import { placeOf } from '../../web/js/fleet.js';
 
 let sen, fleet;
 const blasts = []; // arguments of munitionDetonation, in the order of the FOM
+const fired = []; // arguments of weaponFire, in the order of the FOM
 const twins = new Map(); // rpr.Aircraft by name: { values, track: [{ time, spatial }] }
 
 before(async () => {
@@ -20,6 +21,7 @@ before(async () => {
         added: (name, values) => { twins.set(name, { values: {}, track: [] }); keep(name, values); },
         changed: keep,
         removed: name => twins.delete(name),
+        event: (name, event, args) => { if (event === 'weaponFire') fired.push({ name, args }); },
     });
     await fleet.sen.watch('munitions', 'SELECT base.MunitionEventSource FROM ig.result', {
         event: (name, event, args) => { if (event === 'munitionDetonation') blasts.push(args); },
@@ -160,6 +162,15 @@ test('missiles and bullets fly, explode and harm nobody', async () => {
     }
     await fleet.until(() => [...seen.values()].every(s => s.removed) && fleet.shots.size === 0, 35);
     const blast = blasts.find(b => b[7] === missiles[0][0]);
+    // One weaponFire of the aircraft for the burst and one for the missile, which has the number of its explosion.
+    assert.deepEqual(fired.map(({ name, args: [event, , , , from, , , munition, type, rounds, rate, target] }) => [name, event.issuingObjectIdentifier, from, munition, type.category, rounds, rate, target]), [
+        ['viper1', 'viper1', 'viper1', '', 2, 10, 600, ''], ['viper1', 'viper1', 'viper1', missiles[0][0], 1, 1, 0, 'viper2'],
+    ]);
+    assert.notEqual(fired[0].args[0].eventCount, fired[1].args[0].eventCount);
+    assert.deepEqual(blast[3], fired[1].args[0]);
+    const { xVelocity, yVelocity, zVelocity } = fired[0].args[6];
+    assert.ok(Math.abs(Math.hypot(xVelocity, yVelocity, zVelocity) - 900) < 1);
+    assert.ok(Math.abs(placeOf(fired[0].args[3]).alt - 6096) < 1000);
     assert.deepEqual([blast[2], blast[4], blast[12]], ['heHitMedium', 'viper1', 'viper2']);
     assert.ok(told.includes('a missile from viper1 reached viper2'));
     assert.equal(fleet.aircraft.size, before);

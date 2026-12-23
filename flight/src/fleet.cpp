@@ -13,7 +13,7 @@ constexpr double kSettleTime = 20; // s flown before the aircraft is shown to an
 constexpr double kFlarePeriod = 0.25; // s between two flares
 constexpr double kFlareSideways = 12, kFlareDown = 8; // m/s, away from the aircraft
 
-constexpr double kBulletPeriod = 0.1; // s between two bullets
+constexpr double kBulletPeriod = 60.0 / Aircraft::kBulletsPerMinute; // s between two bullets
 constexpr double kMuzzle = 10;        // m ahead of the aircraft
 constexpr double kRail = 3;           // m below it
 constexpr double kNearMiss = 8;       // m from the middle of somebody, where a bullet counts as having reached them
@@ -78,6 +78,7 @@ Reply Aircraft::fireBullets(int count)
     if (count < 1 || count > kMostBullets) return {false, "between 1 and " + std::to_string(kMostBullets) + " bullets at a time"};
     if (bulletsToFire_ > 0) return {false, "still firing the last ones"};
     bulletsToFire_ = count;
+    burstBegins_ = true;
     untilBullet_ = 0;
     return {true, "firing " + std::to_string(count) + (count == 1 ? " bullet" : " bullets")};
 }
@@ -101,12 +102,25 @@ std::vector<Shot> Aircraft::releaseShots(double dt)
         shot.velocity = s.forward * speed;
         return shot;
     };
-    if (!missileFor_.empty())
-        release(Shot::Kind::missile, s.down * kRail, Shot::kMissileSpeed).target = std::exchange(missileFor_, {});
+    const auto nextSalvo = [&] {
+        if (++salvos_ == 0) salvos_ = 1; // the standard counts from one
+        return salvos_;
+    };
+    if (!missileFor_.empty()) {
+        Shot& missile = release(Shot::Kind::missile, s.down * kRail, Shot::kMissileSpeed);
+        missile.target = std::exchange(missileFor_, {});
+        missile.salvo = nextSalvo();
+        missile.rounds = 1;
+    }
     if (bulletsToFire_ > 0 && (untilBullet_ -= dt) <= 0) {
         untilBullet_ += kBulletPeriod;
+        Shot& bullet = release(Shot::Kind::bullet, s.forward * kMuzzle, Shot::kBulletSpeed);
+        if (std::exchange(burstBegins_, false)) {
+            burst_ = nextSalvo();
+            bullet.rounds = bulletsToFire_;
+        }
+        bullet.salvo = burst_;
         --bulletsToFire_;
-        release(Shot::Kind::bullet, s.forward * kMuzzle, Shot::kBulletSpeed);
     }
     return shots;
 }
@@ -237,9 +251,12 @@ void Fleet::stepShots(const std::vector<Traffic>& traffic)
     for (auto& [name, a] : aircraft_)
         for (Shot& shot : a->releaseShots(dt)) {
             shot.id = ++shotId_;
+            if (shot.rounds > 0) launches_.push_back(shot);
             shots_.push_back(std::move(shot));
         }
 }
+
+std::vector<Shot> Fleet::takeLaunches() { return std::exchange(launches_, {}); }
 
 std::vector<Impact> Fleet::takeImpacts() { return std::exchange(impacts_, {}); }
 

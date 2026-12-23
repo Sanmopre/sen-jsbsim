@@ -27,7 +27,9 @@ rpr::EntityTypeStruct flareType()
 std::uint16_t numberOf(std::uint32_t id) { return static_cast<std::uint16_t>(10000 + id % 25000); }
 std::uint16_t numberOfShot(std::uint32_t id) { return static_cast<std::uint16_t>(35000 + id % 25000); }
 
-// What it looks like: the missile is the one that Iris has a model of, the bullet is of no particular type.
+} // namespace
+
+// The missile is the one that Iris has a model of, the bullet is of no particular type.
 rpr::EntityTypeStruct typeOf(flight::Shot::Kind kind)
 {
     rpr::EntityTypeStruct t;
@@ -48,7 +50,13 @@ std::string nameOf(const flight::Shot& shot)
     return (shot.kind == flight::Shot::Kind::missile ? "missile_" : "bullet_") + std::to_string(shot.id);
 }
 
-} // namespace
+rpr::EventIdentifierStruct eventOf(const flight::Shot& shot)
+{
+    rpr::EventIdentifierStruct event;
+    event.eventCount = shot.salvo;
+    event.issuingObjectIdentifier = shot.from;
+    return event;
+}
 
 FlareEntity::FlareEntity(std::uint32_t id)
     : ExpendablesBase("flare_" + std::to_string(id), flareType(), identifier(numberOf(id)), flareType()),
@@ -85,11 +93,20 @@ void ShotEntity::show(const flight::Shot& shot, sen::TimeStamp time)
     spatial_.setSpatial(g);
 }
 
+rpr::EventIdentifierStruct Detonations::nextEvent()
+{
+    if (++count_ == 0) count_ = 1; // the standard counts from one
+    rpr::EventIdentifierStruct event;
+    event.eventCount = count_;
+    event.issuingObjectIdentifier = getName();
+    return event;
+}
+
 void Detonations::tell(const flight::Crash& crash)
 {
     // No munition is involved, so its type stays empty. The one that was hit is the target.
     const bool ground = crash.aircraft.size() == 1;
-    tell(crash.position, crash.velocity,
+    tell(nextEvent(), crash.position, crash.velocity,
          ground ? rpr::DetonationResultCodeEnum8::groundImpact : rpr::DetonationResultCodeEnum8::entityImpact, {},
          crash.aircraft.front(), ground ? std::string() : crash.aircraft.back());
 }
@@ -97,7 +114,7 @@ void Detonations::tell(const flight::Crash& crash)
 void Detonations::tell(const flight::Impact& impact)
 {
     const flight::Shot& shot = impact.shot;
-    tell(shot.position, shot.velocity,
+    tell(eventOf(shot), shot.position, shot.velocity,
          shot.kind == flight::Shot::Kind::missile ? rpr::DetonationResultCodeEnum8::heHitMedium
                                                   : rpr::DetonationResultCodeEnum8::heHitSmall,
          typeOf(shot.kind), shot.from, impact.hit, nameOf(shot));
@@ -110,30 +127,14 @@ void Detonations::tell(const flight::GeoPoint& position, BlastSize size)
     const auto result = size == BlastSize::small   ? rpr::DetonationResultCodeEnum8::heHitSmall
                         : size == BlastSize::large ? rpr::DetonationResultCodeEnum8::heHitLarge
                                                    : rpr::DetonationResultCodeEnum8::heHitMedium;
-    tell(position, {}, result, munition, {}, {});
+    tell(nextEvent(), position, {}, result, munition, {}, {});
 }
 
-void Detonations::tell(const flight::GeoPoint& position, const flight::Vec3& velocity, rpr::DetonationResultCodeEnum8 result,
+void Detonations::tell(const rpr::EventIdentifierStruct& event, const flight::GeoPoint& position, const flight::Vec3& velocity, rpr::DetonationResultCodeEnum8 result,
                        const rpr::EntityTypeStruct& munition, const std::string& from, const std::string& target,
                        const std::string& object)
 {
-    const sen::util::GeodeticWorldLocation where {position.lat, position.lon, position.alt};
-    const auto at = sen::util::impl::toEcef(where);
-    const auto speed = sen::util::impl::nedToEcef(
-        sen::util::Velocity {static_cast<f32>(velocity.x), static_cast<f32>(velocity.y), static_cast<f32>(velocity.z)}, where);
-    rpr::WorldLocationStruct location;
-    location.x = at.x.get();
-    location.y = at.y.get();
-    location.z = at.z.get();
-    rpr::VelocityVectorStruct final;
-    final.xVelocity = speed.x.get();
-    final.yVelocity = speed.y.get();
-    final.zVelocity = speed.z.get();
-    if (++count_ == 0) count_ = 1; // the standard counts from one
-    rpr::EventIdentifierStruct event;
-    event.eventCount = count_;
-    event.issuingObjectIdentifier = getName();
-    munitionDetonation({}, location, result, event, from, final, rpr::FuseTypeEnum16::other, object, munition, 1, 0, {}, target,
+    munitionDetonation({}, locationOf(position), result, event, from, velocityOf(velocity, position), rpr::FuseTypeEnum16::other, object, munition, 1, 0, {}, target,
                        rpr::WarheadTypeEnum16::other);
 }
 
