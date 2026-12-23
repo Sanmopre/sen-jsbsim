@@ -25,6 +25,9 @@ SmartAircraftImpl::SmartAircraftImpl(flight::Aircraft& aircraft, Team team, std:
 {
     setNextTeam(team);
     setNextModel(describe(aircraft.model()));
+    // Without these it would show up at zero height off the coast of Africa until the first update.
+    setNextInstruments(readInstruments(aircraft));
+    setNextMission(readMission(aircraft.pilot()));
 }
 
 void SmartAircraftImpl::show(sen::TimeStamp time, bool instruments)
