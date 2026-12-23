@@ -18,7 +18,7 @@ mkdir -p .sen
 curl -fL --retry 3 -o .sen/sen.$type "https://github.com/airbus/sen/releases/download/$version/$name.$type"
 echo "$sum  .sen/sen.$type" | sha256sum -c -
 case $type in
-  zip) unzip -q .sen/sen.zip -d .sen ;;
+  zip) "$SYSTEMROOT/System32/tar.exe" -xf .sen/sen.zip -C .sen ;; # Git Bash has no unzip
   *) tar xzf .sen/sen.tar.gz -C .sen ;;
 esac
 rm .sen/sen.$type

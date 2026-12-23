@@ -42,7 +42,7 @@ jobs:
           mkdir dist
           mv build/fleet-*-${{ matrix.platform }}.* dist/
           mkdir "$RUNNER_TEMP/app"
-          if [ "$RUNNER_OS" = Windows ]; then unzip -q dist/*.zip -d "$RUNNER_TEMP/app"; else tar xzf dist/*.tar.gz -C "$RUNNER_TEMP/app"; fi
+          if [ "$RUNNER_OS" = Windows ]; then "$SYSTEMROOT/System32/tar.exe" -xf dist/*.zip -C "$RUNNER_TEMP/app"; else tar xzf dist/*.tar.gz -C "$RUNNER_TEMP/app"; fi
           app=$(ls -d "$RUNNER_TEMP"/app/fleet-*)
           echo "APP=$(cd "$app" && (pwd -W 2>/dev/null || pwd))" >> "$GITHUB_ENV"
       - name: Nothing is missing
