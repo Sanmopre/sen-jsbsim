@@ -4,7 +4,9 @@
           max-mach="0.92" ceiling-ft="40000" roll-rate-deg-s="180" roll-accel-deg-s2="400"/>
   <cruise speed-kt="300" altitude-ft="18000" bank-deg="45" load-change-g="0.6" climb-fpm="5000" descent-fpm="5000"
           course-gain="0.45"/>
-  <aerobatics entry-speed-kt="400" entry-load-g="4.5"/>
+  <aerobatics entry-speed-kt="400" entry-load-g="4.5" past-the-stall="spin leaf slide hammerhead"/>
+  <!-- Written by tools/measure. -->
+  <performance climb-speed-kt="374" glide-speed-kt="172" glide-ratio="11.8" turn-speed-kt="240" turn-load-g="4.5"/>
   <!-- Written by tools/tune. -->
   <gains qbar-pa="14679" lift-slope-g-rad="20.5" roll-scaling="0.233" pitch-scaling="0.35"
          roll-p="0.3083" roll-i="0.00609" roll-ff="0.1842"

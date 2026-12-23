@@ -1,51 +1,9 @@
-#include "flight/pilot.h"
+#include "pilot_tools.h"
 
 #include <algorithm>
-#include <cstdio>
 #include <utility>
 
 namespace flight {
-
-namespace {
-
-const Vec3 kUp{0, 0, -1};
-constexpr double kAerobaticMargin = 300; // m above the floor that an aerobatic figure keeps
-
-template <typename... Args>
-std::string text(const char* format, Args... args)
-{
-    char buffer[256];
-    std::snprintf(buffer, sizeof buffer, format, args...);
-    return buffer;
-}
-
-int degrees(double angle)
-{
-    const int d = int(std::lround(wrap2Pi(angle) / kDeg)) % 360;
-    return d;
-}
-double feet(double metres) { return metres / kFoot; }
-double knots(double speed) { return speed / kKnot; }
-
-Vec3 rightOf(const Vec3& path) { return normalized(cross(path, kUp)); }
-Vec3 upOf(const Vec3& path) { return cross(rightOf(path), path); }
-double course(const Vec3& velocity) { return std::atan2(velocity.y, velocity.x); }
-
-} // namespace
-
-const char* toString(Figure figure)
-{
-    switch (figure) {
-    case Figure::loop: return "loop";
-    case Figure::immelmann: return "Immelmann turn";
-    case Figure::splitS: return "split S";
-    case Figure::barrelRoll: return "barrel roll";
-    case Figure::aileronRoll: return "aileron roll";
-    case Figure::halfCubanEight: return "half Cuban eight";
-    case Figure::wingover: return "wingover";
-    }
-    return "";
-}
 
 Pilot::Pilot(const Model& model) : model_(model), altitude_(model.cruiseAltitude), speed_(model.cruiseSpeed) {}
 
@@ -149,33 +107,6 @@ Reply Pilot::hardTurn(double heading, Side side, double load)
     return {true, text("turning %s to %03d at %.1f g", side == Side::left ? "left" : "right", degrees(heading), load)};
 }
 
-Reply Pilot::flyFigure(Figure figure, bool toTheRight)
-{
-    if (!model_.aerobatic) return {false, "this aircraft is not built for aerobatics"};
-    if (last_.fuel < 0.05 * last_.fuelCapacity) return {false, "not enough fuel for aerobatics"};
-    // Height that the figure loses, from the radius of the pull.
-    const double v = tasFor(last_, model_.aerobaticSpeed);
-    const double radius = v * v / (kGravity * (model_.aerobaticLoad - 1));
-    double drop = 0;
-    if (figure == Figure::splitS) drop = 2.2 * radius;
-    else if (figure == Figure::barrelRoll || figure == Figure::aileronRoll || figure == Figure::wingover) drop = 0.3 * radius;
-    // Thin air: the wings cannot carry the load that a figure needs.
-    const double entry = model_.aerobaticSpeed / last_.calibrated;
-    const double carried = model_.liftSlope * last_.qbar * entry * entry / model_.tuneQbar * model_.maxAlpha;
-    if (figure != Figure::aileronRoll && carried < 0.7 * model_.aerobaticLoad)
-        return {false, text("the air is too thin up here for a %s, go lower first", toString(figure))};
-    const double needed = floor_ + kAerobaticMargin + drop;
-    if (last_.heightAboveGround < needed)
-        return {false, text("a %s needs %.0f ft above the ground, this aircraft has %.0f ft", toString(figure), feet(needed),
-                            feet(last_.heightAboveGround))};
-    Aerobatics a;
-    a.figure = figure;
-    a.sign = toTheRight ? 1 : -1;
-    a.entryAltitude = last_.position.alt;
-    become(a);
-    return {true, text("flying %s %s", figure == Figure::immelmann || figure == Figure::aileronRoll ? "an" : "a", toString(figure))};
-}
-
 Reply Pilot::chase(const std::string& target, double distance)
 {
     if (distance < 100 || distance > 5000) return {false, "stay between 100 and 5000 m behind"};
@@ -224,7 +155,10 @@ std::string Pilot::task() const
         std::string operator()(const Orbit& o) const { return text("orbit, radius %.1f km", o.radius / 1000); }
         std::string operator()(const Formation& f) const { return "formation on " + f.leader; }
         std::string operator()(const HardTurn& t) const { return text("hard turn to %03d at %.1f g", degrees(t.heading), t.load); }
-        std::string operator()(const Aerobatics& a) const { return toString(a.figure); }
+        std::string operator()(const Aerobatics& a) const
+        {
+            return a.next.empty() ? toString(a.figure) : text("%s, then %d more", toString(a.figure), int(a.next.size()));
+        }
         std::string operator()(const Duel& d) const
         {
             if (!d.attack) return "evading";
@@ -648,10 +582,14 @@ Demand Pilot::flyAerobatics(const State& s, Aerobatics& a, const Autopilot& ap, 
     const auto finish = [&](double heading) {
         say(text("%s finished", toString(a.figure)));
         const double altitude = s.position.alt;
-        const bool back = a.figure == Figure::loop || a.figure == Figure::barrelRoll || a.figure == Figure::aileronRoll ||
-                          a.figure == Figure::wingover;
+        const bool back = endsAtEntry(a.figure);
         altitude_ = clamp(back ? a.entryAltitude : altitude, altitude - s.heightAboveGround + 2 * floor_, model_.ceiling);
+        // The rest of a sequence, unless this one took too much height.
+        const std::vector<Figure> rest = a.next;
+        const double sign = a.sign;
         become(Cruise{wrap2Pi(heading), Side::shortest});
+        if (!rest.empty())
+            if (const Reply reply = flyFigures(rest, sign > 0); !reply.accepted) say("the rest is off: " + reply.message);
         return cruise(s, ap, towards(s, heading, course(s.airVelocity), Side::shortest, model_.bank), dt);
     };
 
@@ -659,8 +597,8 @@ Demand Pilot::flyAerobatics(const State& s, Aerobatics& a, const Autopilot& ap, 
         // Level and fast enough first.
         const double keepSpeed = speed_;
         const double keepAltitude = altitude_;
-        const bool slowEntry = a.figure == Figure::splitS || a.figure == Figure::aileronRoll;
-        const double entry = slowEntry ? std::max(1.35 * model_.minSpeed, 0.7 * model_.aerobaticSpeed) : model_.aerobaticSpeed;
+        const double entry = entrySpeed(a.figure);
+        const bool slowEntry = entersSlowly(a.figure);
         if (a.stageTime <= dt) a.lastPath = path;
         speed_ = entry * 1.03;
         altitude_ = a.entryAltitude;
@@ -675,13 +613,19 @@ Demand Pilot::flyAerobatics(const State& s, Aerobatics& a, const Autopilot& ap, 
             a.ahead = normalized({s.airVelocity.x, s.airVelocity.y, 0});
             a.across = rightOf(a.ahead);
             a.entrySpeed = v;
-            a.entryRate = (std::min(model_.aerobaticLoad, 0.9 * ap.availableLoad(s)) - 1) * kGravity / v;
+            a.entryRate = (std::min(entryLoad(a.figure), 0.9 * ap.availableLoad(s)) - 1) * kGravity / v;
             next(1);
+            if (isScripted(a.figure)) beginScript(s, a);
         } else if (a.stageTime > 120) {
             say(text("cannot reach the entry speed for a %s", toString(a.figure)));
             return finish(course(s.airVelocity));
         }
         return d;
+    }
+
+    if (isScripted(a.figure)) {
+        if (const auto d = flyScript(s, a, ap, dt)) return *d;
+        return finish(course(s.airVelocity));
     }
 
     // How far the flight path has turned in this stage: pulling up counts, falling back does not.
@@ -843,6 +787,7 @@ Demand Pilot::flyAerobatics(const State& s, Aerobatics& a, const Autopilot& ap, 
         if (a.stageTime > duration) return finish(heading + kPi);
         break;
     }
+    default: break; // the others are scripts
     }
     if (a.stageTime > 90) {
         say(text("%s abandoned", toString(a.figure)));

@@ -61,6 +61,15 @@ struct Model {
     double aerobaticSpeed = 0;           // calibrated airspeed to enter a loop, m/s
     double aerobaticLoad = 4;            // g pulled at the bottom of a loop
 
+    // Figures past the stall that JSBSim flies believably with this model.
+    bool spins = false, snaps = false, leaves = false, slides = false, pivots = false;
+
+    // What it does best, measured with tools/measure.
+    double climbSpeed = 0;               // calibrated airspeed of the fastest climb, m/s
+    double glideSpeed = 0;               // of the longest glide, m/s
+    double glideRatio = 0;               // metres forward for each metre down in it
+    double turnSpeed = 0, turnLoad = 1;  // the fastest turn that it can keep up: m/s and g
+
     // Hands of the pilot, tuned with tools/tune against the JSBSim model.
     double tuneQbar = 5000;              // Pa, dynamic pressure at which the gains hold as written
     double liftSlope = 20;               // g gained per radian of angle of attack at that pressure

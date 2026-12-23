@@ -4,6 +4,8 @@
           max-mach="0.35" ceiling-ft="16000" roll-rate-deg-s="30" roll-accel-deg-s2="50"/>
   <cruise speed-kt="155" altitude-ft="8000" bank-deg="25" load-change-g="0.2" climb-fpm="900" descent-fpm="1000"
           course-gain="0.3"/>
+  <!-- Written by tools/measure. -->
+  <performance climb-speed-kt="100" glide-speed-kt="134" glide-ratio="8.8" turn-speed-kt="85" turn-load-g="1.8"/>
   <!-- Written by tools/tune. -->
   <gains qbar-pa="2644" lift-slope-g-rad="12.5" roll-scaling="0.233" pitch-scaling="0.0233"
          roll-p="5" roll-i="0.3848" roll-ff="0.6733"

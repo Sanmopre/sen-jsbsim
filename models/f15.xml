@@ -9,7 +9,9 @@
     <set property="propulsion/tank[0]/contents-lbs" value="4000"/>
     <set property="propulsion/tank[1]/contents-lbs" value="4000"/>
   </setup>
-  <aerobatics entry-speed-kt="480" entry-load-g="5"/>
+  <aerobatics entry-speed-kt="480" entry-load-g="5" past-the-stall="spin"/>
+  <!-- Written by tools/measure. -->
+  <performance climb-speed-kt="710" glide-speed-kt="215" glide-ratio="6.0" turn-speed-kt="200" turn-load-g="2.8"/>
   <!-- Written by tools/tune. -->
   <gains qbar-pa="18671" lift-slope-g-rad="13.3" roll-scaling="0.56" pitch-scaling="0.28"
          roll-p="0.2794" roll-i="0.4366" roll-ff="0.6112"

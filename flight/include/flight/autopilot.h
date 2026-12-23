@@ -3,6 +3,8 @@
 #include "flight/airframe.h"
 #include "flight/model.h"
 
+#include <optional>
+
 namespace flight {
 
 // What the pilot wants the aircraft to do right now. The autopilot turns it into stick, rudder and throttle.
@@ -23,6 +25,14 @@ struct Demand {
     double loadOnset = 1;   // g/s, how fast the load may change
     double airspeed = 100;  // true, m/s
     bool afterburner = false;
+
+    // Wanted sideslip, positive with the wind on the right cheek. Flying on the side needs it.
+    double slip = 0;
+    // The stick and pedals moved directly, for what lies past the stall: aileron, elevator and rudder of these count.
+    std::optional<Controls> hands;
+    std::optional<double> throttle; // the lever moved directly, 0..1
+    double flaps = 0;               // 0..1
+    bool gearDown = false;
 };
 
 // The hands on the controls: rate loops around the JSBSim model, inside its limits.
@@ -43,7 +53,8 @@ public:
 private:
     void roll(const State& s, const Demand& d, double error, double dt);
     void pitch(const State& s, const Demand& d, double load, double dt);
-    void yaw(const State& s, double dt);
+    void yaw(const State& s, const Demand& d, double dt);
+    void byHand(const Controls& hands, double dt);
     void throttle(const State& s, const Demand& d, double dt);
 
     Model model_;

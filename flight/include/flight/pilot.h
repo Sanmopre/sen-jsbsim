@@ -32,7 +32,12 @@ struct Waypoint {
 
 enum class Side { left, right, shortest };
 
-enum class Figure { loop, immelmann, splitS, barrelRoll, aileronRoll, halfCubanEight, wingover };
+enum class Figure {
+    loop, immelmann, splitS, barrelRoll, aileronRoll, halfCubanEight, wingover,
+    cubanEight, reverseHalfCubanEight, lazyEight, chandelle, slowRoll, fourPointRoll, eightPointRoll, knifeEdge, invertedFlight,
+    verticalRoll, hammerhead, humptyBump, squareLoop, cloverLeaf, outsideLoop, bunt, snapRoll, spin, tailslide, fallingLeaf, cobra
+};
+inline constexpr int kFigures = int(Figure::cobra) + 1;
 const char* toString(Figure figure);
 
 // The answer to a command. A refused command changes nothing.
@@ -57,7 +62,9 @@ public:
     Reply joinFormation(const std::string& leader, double right, double behind, double above);
     // A tight turn at `load` g to a heading.
     Reply hardTurn(double heading, Side side, double load);
-    Reply flyFigure(Figure figure, bool toTheRight);
+    Reply flyFigure(Figure figure, bool toTheRight) { return flyFigures({figure}, toTheRight); }
+    // Several figures without a break. Refused if the height does not last for all of them.
+    Reply flyFigures(const std::vector<Figure>& figures, bool toTheRight);
     // Get behind another aircraft and stay there, whatever it does.
     Reply chase(const std::string& target, double distance);
     // Shake off these aircraft when they come up from behind.
@@ -98,6 +105,21 @@ private:
     struct Orbit { GeoPoint centre; double radius = 0; bool clockwise = true; };
     struct Formation { std::string leader; double right = 0, behind = 0, above = 0; bool close = false; bool lost = false; };
     struct HardTurn { double heading = 0; Side side = Side::right; double load = 1; };
+    // One piece of a figure. Angles turn the flight path towards the head of the pilot, or away from it when negative.
+    struct Piece {
+        enum class Kind { turn, line, roll, sweep, pivot, stall, slide, leaf, snap, recover };
+        enum class Until { time, slow, low }; // what ends a line
+        Kind kind = Kind::line;
+        double angle = 0;     // rad: to turn or roll, positive to the right
+        double seconds = 0;   // how long a line lasts, at most
+        Until until = Until::time;
+        double speed = 0;     // m/s calibrated, for Until::slow
+        double rate = 0;      // rad/s, how fast to roll
+        int stops = 1;        // of a roll
+        double climb = 0;     // rad, how steep a sweep gets
+        double bank = 0;      // rad, how tightly a sweep turns
+        double slowest = 0;   // m/s calibrated at the end of a sweep that climbs all the way
+    };
     struct Aerobatics {
         Figure figure = Figure::loop;
         double sign = 1;       // +1 to the right
@@ -110,6 +132,12 @@ private:
         double entryAltitude = 0;
         double lastRoll = 0;
         Vec3 lastPath;
+        std::vector<Figure> next; // to fly after this one
+        // Where a figure made of pieces is: the piece, and the direction and the head of the pilot where the piece began.
+        std::vector<Piece> pieces;
+        std::size_t piece = 0;
+        Vec3 dir, up;
+        double pause = 0;      // s left of a stop in a roll
     };
     // A contest of flying: who gets behind whom.
     struct Duel {
@@ -149,6 +177,16 @@ private:
                       const Autopilot& ap, double dt);
     Demand flyHardTurn(const State& s, const HardTurn& turn, const Autopilot& ap, double dt);
     Demand flyAerobatics(const State& s, Aerobatics& a, const Autopilot& ap, double dt);
+    static bool isScripted(Figure figure);
+    static bool endsAtEntry(Figure figure);
+    static bool entersSlowly(Figure figure);
+    double entrySpeed(Figure figure) const;
+    double entryLoad(Figure figure) const;
+    std::vector<Piece> script(Figure figure, double sign) const;
+    void beginScript(const State& s, Aerobatics& a) const;
+    std::optional<Demand> flyScript(const State& s, Aerobatics& a, const Autopilot& ap, double dt); // nothing once it is over
+    // Follow the acceleration `wanted` across the path, with the head of the pilot towards `up`: also inverted or on the side.
+    Demand hold(const State& s, const Vec3& wanted, const Vec3& up, bool strictly) const;
     Demand flyDuel(const State& s, Duel& duel, const std::vector<Traffic>& traffic, const std::string& ownId,
                    const Autopilot& ap, double dt);
     // The most load worth pulling: beyond it the speed goes and the turn gets slower instead of tighter.

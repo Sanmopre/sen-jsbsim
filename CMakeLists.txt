@@ -21,6 +21,8 @@ add_subdirectory(flight)
 
 add_executable(tune tools/tune.cpp)
 target_link_libraries(tune PRIVATE flight)
+add_executable(measure tools/measure.cpp)
+target_link_libraries(measure PRIVATE flight)
 
 # Without sen only the flight library, its tests and its tools are built.
 option(BUILD_FLEET "Build the sen package" ON)

@@ -34,10 +34,18 @@ Controls Autopilot::update(const State& s, const Demand& d, double dt)
         if (std::abs(error) > 1.0) load = std::min(load, 1.0);
     }
 
-    roll(s, d, error, dt);
-    pitch(s, d, load, dt);
-    yaw(s, dt);
+    if (d.hands) {
+        byHand(*d.hands, dt);
+        rollCommand_ = s.rates.x;
+        loadCommand_ = s.load;
+    } else {
+        roll(s, d, error, dt);
+        pitch(s, d, load, dt);
+        yaw(s, d, dt);
+    }
     throttle(s, d, dt);
+    controls_.flaps = approach(controls_.flaps, d.flaps, 0.2 * dt);
+    controls_.gearDown = d.gearDown;
     return controls_;
 }
 
@@ -81,7 +89,7 @@ void Autopilot::pitch(const State& s, const Demand& d, double load, double dt)
     // Angle of attack protection.
     const double kinematic = perSecond * (s.load - weight);
     wanted = std::min(wanted, kinematic + 2.5 * (model_.maxAlpha - s.alpha));
-    wanted = std::max(wanted, kinematic - 2.5 * (0.5 * model_.maxAlpha + s.alpha));
+    wanted = std::max(wanted, kinematic - 2.5 * (0.35 * model_.maxAlpha + s.alpha));
 
     const double scale = clamp(std::pow(model_.tuneQbar / s.qbar, model_.pitchScaling), 0.15, 6.0);
     const double e = wanted - s.rates.y;
@@ -90,8 +98,17 @@ void Autopilot::pitch(const State& s, const Demand& d, double load, double dt)
     if (std::abs(free) <= 1 || free * e < 0) pitchIntegral_ = clamp(pitchIntegral_ + model_.pitch.i * e * scale * dt, -1, 1);
 }
 
-void Autopilot::yaw(const State& s, double dt)
+void Autopilot::byHand(const Controls& hands, double dt)
 {
+    controls_.aileron = approach(controls_.aileron, clamp(hands.aileron, -1, 1), kHand * dt);
+    controls_.elevator = approach(controls_.elevator, clamp(hands.elevator, -1, 1), kHand * dt);
+    controls_.rudder = approach(controls_.rudder, clamp(hands.rudder, -1, 1), kFeet * dt);
+    rollIntegral_ = yawIntegral_ = 0;
+}
+
+void Autopilot::yaw(const State& s, const Demand& d, double dt)
+{
+    const double beta = s.beta - d.slip;
     const Vec3 path = normalized(s.airVelocity, s.forward);
     const Vec3 up = normalized(across(-s.down, path), {0, 0, -1});
     // Yaw rate of a coordinated turn, and the yaw that belongs to a roll at this angle of attack.
@@ -99,8 +116,8 @@ void Autopilot::yaw(const State& s, double dt)
     const double wanted = turn + s.rates.x * std::tan(s.alpha);
     const double scale = clamp(model_.tuneQbar / s.qbar, 0.15, 3.0);
     // Some aircraft need a steady foot on the pedal in a long turn.
-    yawIntegral_ = clamp(yawIntegral_ + 0.5 * model_.yaw.slip * s.beta * dt, -0.5, 0.5);
-    const double pedal = clamp((model_.yaw.slip * s.beta + model_.yaw.rate * (wanted - s.rates.z) + yawIntegral_) * scale, -1, 1);
+    yawIntegral_ = clamp(yawIntegral_ + 0.5 * model_.yaw.slip * beta * dt, -0.5, 0.5);
+    const double pedal = clamp((model_.yaw.slip * beta + model_.yaw.rate * (wanted - s.rates.z) + yawIntegral_) * scale, -1, 1);
     controls_.rudder = approach(controls_.rudder, pedal, kFeet * dt);
 }
 
@@ -108,6 +125,13 @@ void Autopilot::throttle(const State& s, const Demand& d, double dt)
 {
     thrustAccel_ += (s.thrustAccel - thrustAccel_) * std::min(1.0, dt / 0.5);
     const double error = d.airspeed - s.airspeed;
+    if (d.throttle) {
+        controls_.throttle = approach(controls_.throttle, clamp(*d.throttle, 0, 1), 1.5 * dt);
+        throttleIntegral_ = controls_.throttle;
+        saturated_ = false;
+        controls_.speedbrake = 0;
+        return;
+    }
     const double top = d.afterburner ? 1.0 : model_.dryThrottle;
     // Speed change along the path, gravity included: used to ease off before the speed is reached.
     const Vec3 path = normalized(s.airVelocity, s.forward);
@@ -120,8 +144,8 @@ void Autopilot::throttle(const State& s, const Demand& d, double dt)
     saturated_ = free >= top;
 
     const double fast = -error;
-    if (free <= 0 && fast > 12 && s.load < 2) controls_.speedbrake = 1;
-    if (fast < 4 || free > 0.1 || s.load > 3) controls_.speedbrake = 0;
+    if (free <= 0 && fast > 12 && s.load < 2 && s.load > 0) controls_.speedbrake = 1;
+    if (fast < 4 || free > 0.1 || s.load > 3 || s.load < -0.5) controls_.speedbrake = 0;
 }
 
 } // namespace flight
