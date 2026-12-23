@@ -21,6 +21,10 @@ double toBearing(double radians);
 
 flight::Side toFlight(Side side);
 flight::Figure toFlight(Figure figure);
+flight::Exercise toFlight(Exercise exercise);
+flight::Search toFlight(SearchPattern pattern);
+flight::Tactic toFlight(Tactic tactic);
+flight::TeamOrder toFlight(const TeamOrder& order);
 flight::Weather toFlight(const Weather& weather);
 flight::Start toFlight(const Start& start, const flight::Model& model);
 

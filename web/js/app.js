@@ -1,9 +1,15 @@
 // The page: lists, instruments, orders and the conversation with the commander.
 import { Fleet } from './fleet.js';
 import { World } from './world.js';
-import { kindOf, panels } from './orders.js';
+import { kindOf } from './catalog.js';
+import { letGo } from './hand.js';
+import { panels } from './orders.js';
+import { flyPicture } from './picture.js';
 import { drawHorizon } from './horizon.js';
+import * as display from '../scenarios/display.js';
 import * as huelva from '../scenarios/huelva.js';
+
+const SCENARIOS = { huelva, display };
 
 const $ = id => document.getElementById(id);
 const fleet = new Fleet(new URLSearchParams(location.search).get('sen') ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`, { page: new URL('.', location.href) });
@@ -44,6 +50,19 @@ const app = {
             change(points);
         };
     },
+    async pictureInTheSky(places, headingDeg) {
+        app.hint(`${places.length} aircraft take off for the picture`);
+        try {
+            if (!world.plane) return app.hint('Add an aircraft first, so that there is a place to look at.');
+            const names = await flyPicture(fleet, places, world.centre, headingDeg);
+            select(names);
+            world.frame(names, 89.9);
+            setView('map', null);
+            app.hint();
+        } catch (error) {
+            app.hint(error.message);
+        }
+    },
     stopPlacing() {
         world.onPlace = null;
         world.mark([]);
@@ -58,6 +77,7 @@ function select(names, add = false) {
     if (!add) selected.clear();
     for (const name of names) if (add && names.length === 1 && selected.has(name)) selected.delete(name); else selected.add(name);
     app.stopPlacing();
+    letGo();
     showSelection();
 }
 
@@ -319,15 +339,16 @@ $('blast').onclick = () => app.place('Click on the ground to set off an explosio
 // ---- scenario ----
 
 let stopScenario = null;
-$('play_title').textContent = huelva.title;
-$('play_about').textContent = huelva.about;
+$('play_which').replaceChildren(...Object.entries(SCENARIOS).map(([id, s]) => new Option(s.title, id)));
+$('play_which').onchange = () => { $('play_about').textContent = SCENARIOS[$('play_which').value].about; };
+$('play_which').onchange();
 
 $('scenario').onclose = async () => {
     const choice = $('scenario').returnValue;
     if (choice === 'cancel' || !choice) return;
     stopScenario?.();
     if (choice === 'stop') return;
-    await playScenario(huelva);
+    await playScenario(SCENARIOS[$('play_which').value]);
 };
 
 async function playScenario(scenario, options) {
@@ -456,7 +477,7 @@ world.places(new URL('../data/places.json', import.meta.url));
     requestAnimationFrame(frame);
 })(0);
 
-globalThis.fleetPage = { ...app, app, select, setView, playScenario: options => playScenario(huelva, options) };
+globalThis.fleetPage = { ...app, app, select, setView, playScenario: (options, which = 'huelva') => playScenario(SCENARIOS[which], options) };
 fleet.connect().catch(error => {
     $('link').className = 'lost';
     $('link').textContent = error.message;

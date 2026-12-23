@@ -26,7 +26,7 @@ SmartAircraftImpl::SmartAircraftImpl(flight::Aircraft& aircraft, Team team, std:
     setNextTeam(team);
     setNextModel(describe(aircraft.model()));
     // Without these it would show up at zero height off the coast of Africa until the first update.
-    setNextInstruments(readInstruments(aircraft));
+    setNextInstruments(seen());
     setNextMission(readMission(aircraft.pilot()));
 }
 
@@ -35,9 +35,16 @@ void SmartAircraftImpl::show(sen::TimeStamp time, bool instruments)
     entity_->show(*aircraft_, time);
     for (const std::string& text : aircraft_->pilot().takeNews()) news(text);
     if (!instruments) return;
-    setNextInstruments(readInstruments(*aircraft_));
+    setNextInstruments(seen());
     setNextMission(readMission(aircraft_->pilot()));
     setNextParts(entity_->parts());
+}
+
+Instruments SmartAircraftImpl::seen() const
+{
+    Instruments now = readInstruments(*aircraft_);
+    now.smoke = aircraft_->pilot().smoke() ? smoke_ : Smoke::off;
+    return now;
 }
 
 Reply SmartAircraftImpl::tell(std::initializer_list<double> numbers,
@@ -106,6 +113,93 @@ Reply SmartAircraftImpl::hardTurnImpl(f64 headingDeg, const Side& side, f64 load
 Reply SmartAircraftImpl::flyFigureImpl(const Figure& figure, const Side& side)
 {
     return tell({}, [&](flight::Pilot& p) { return p.flyFigure(toFlight(figure), side != Side::left); });
+}
+
+Reply SmartAircraftImpl::flyFiguresImpl(const FigureList& figures, const Side& side)
+{
+    std::vector<flight::Figure> list;
+    for (const Figure& f : figures) list.push_back(toFlight(f));
+    return tell({}, [&](flight::Pilot& p) { return p.flyFigures(list, side != Side::left); });
+}
+
+Reply SmartAircraftImpl::flyExerciseImpl(const Exercise& exercise)
+{
+    return tell({}, [&](flight::Pilot& p) { return p.flyExercise(toFlight(exercise)); });
+}
+
+Reply SmartAircraftImpl::holdOverImpl(f64 latitudeDeg, f64 longitudeDeg, f64 inboundDeg, f64 legKm, const Side& side)
+{
+    if (!onTheMap(latitudeDeg, longitudeDeg)) return {false, "that point is not on the map"};
+    return tell({inboundDeg, legKm}, [&](flight::Pilot& p) {
+        return p.holdOver({latitudeDeg, longitudeDeg, 0}, toRadians(inboundDeg), legKm * 1000, side != Side::left);
+    });
+}
+
+Reply SmartAircraftImpl::climbBestImpl(f64 altitudeFt)
+{
+    return tell({altitudeFt}, [&](flight::Pilot& p) { return p.climbBest(altitudeFt * kFoot); });
+}
+
+Reply SmartAircraftImpl::arriveAtImpl(f64 latitudeDeg, f64 longitudeDeg, f64 seconds)
+{
+    if (!onTheMap(latitudeDeg, longitudeDeg)) return {false, "that point is not on the map"};
+    return tell({seconds}, [&](flight::Pilot& p) { return p.arriveAt({latitudeDeg, longitudeDeg, 0}, seconds); });
+}
+
+Reply SmartAircraftImpl::searchAreaImpl(const SearchPattern& pattern, f64 latitudeDeg, f64 longitudeDeg, f64 headingDeg, f64 sizeKm, f64 spacingKm)
+{
+    if (!onTheMap(latitudeDeg, longitudeDeg)) return {false, "that point is not on the map"};
+    return tell({headingDeg, sizeKm, spacingKm}, [&](flight::Pilot& p) {
+        return p.search(toFlight(pattern), {latitudeDeg, longitudeDeg, 0}, toRadians(headingDeg), sizeKm * 1000, spacingKm * 1000);
+    });
+}
+
+Reply SmartAircraftImpl::flyLineImpl(const Route& points)
+{
+    std::vector<flight::GeoPoint> line;
+    for (const Waypoint& w : points) {
+        if (!onTheMap(w.latitudeDeg, w.longitudeDeg) || !std::isfinite(w.altitudeFt))
+            return {false, "point " + std::to_string(line.size() + 1) + " is not on the map"};
+        line.push_back({w.latitudeDeg, w.longitudeDeg, w.altitudeFt * kFoot});
+    }
+    return tell({}, [&](flight::Pilot& p) { return p.flyLine(line); });
+}
+
+Reply SmartAircraftImpl::takeStickImpl(f64 roll, f64 pull, f64 rudder, f64 throttle)
+{
+    return tell({roll, pull, rudder, throttle}, [&](flight::Pilot& p) { return p.takeStick(roll, pull, rudder, throttle); });
+}
+
+Reply SmartAircraftImpl::useTacticImpl(const Tactic& tactic, const std::string& rival)
+{
+    if (const std::string wrong = wrongWith({rival}); !wrong.empty()) return {false, wrong};
+    return tell({}, [&](flight::Pilot& p) { return p.useTactic(toFlight(tactic), rival); });
+}
+
+Reply SmartAircraftImpl::flyTogetherImpl(const TeamOrder& order)
+{
+    if (const std::string wrong = wrongWith(order.rivals); !wrong.empty()) return {false, wrong};
+    bool member = false;
+    for (const std::string& name : order.members) {
+        if (!isFlying_(name)) return {false, "there is nobody called " + name};
+        if (std::count(order.members.begin(), order.members.end(), name) > 1) return {false, name + " is in the team twice"};
+        if (std::find(order.rivals.begin(), order.rivals.end(), name) != order.rivals.end()) return {false, name + " is on both sides"};
+        member = member || name == getName();
+    }
+    if (!member) return {false, "this aircraft is not in that team"};
+    if (!order.charge.empty())
+        if (const std::string wrong = wrongWith({order.charge}); !wrong.empty()) return {false, wrong};
+    if (order.hasPoint && !onTheMap(order.latitudeDeg, order.longitudeDeg)) return {false, "that point is not on the map"};
+    return tell({order.headingDeg, order.sizeKm}, [&](flight::Pilot& p) { return p.flyTogether(toFlight(order)); });
+}
+
+Reply SmartAircraftImpl::setSmokeImpl(const Smoke& smoke)
+{
+    if (smoke != Smoke::off) smoke_ = smoke;
+    return tell({}, [&](flight::Pilot& p) {
+        p.setSmoke(smoke != Smoke::off);
+        return flight::Reply{true, smoke != Smoke::off ? "smoke on" : "smoke off"};
+    });
 }
 
 std::string SmartAircraftImpl::wrongWith(const NameList& rivals) const

@@ -200,6 +200,11 @@ export class Fleet extends EventTarget {
         this.clock = Math.min(this.clock + 0.02, Date.now() - time);
         a.samples.push({ time, ...instruments });
         if (a.samples.length > KEEP) a.samples.shift();
+        if (instruments.smoke && instruments.smoke !== 'off') {
+            a.smoke ??= [];
+            a.smoke.push({ time, lat: instruments.latitudeDeg, lon: instruments.longitudeDeg, alt: instruments.altitudeFt * 0.3048, colour: instruments.smoke });
+            if (a.smoke.length > 2500) a.smoke.shift();
+        }
         const last = a.trail.at(-1);
         if (!last || time - last.time > 400) {
             const { latitudeDeg: lat, longitudeDeg: lon, altitudeFt, headingDeg: heading, pitchDeg: pitch, rollDeg: roll } = instruments;

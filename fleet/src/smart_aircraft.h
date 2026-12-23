@@ -40,6 +40,17 @@ protected:
     Reply joinFormationImpl(const std::string& leader, f64 rightM, f64 behindM, f64 aboveM) override;
     Reply hardTurnImpl(f64 headingDeg, const Side& side, f64 loadG) override;
     Reply flyFigureImpl(const Figure& figure, const Side& side) override;
+    Reply flyFiguresImpl(const FigureList& figures, const Side& side) override;
+    Reply flyExerciseImpl(const Exercise& exercise) override;
+    Reply holdOverImpl(f64 latitudeDeg, f64 longitudeDeg, f64 inboundDeg, f64 legKm, const Side& side) override;
+    Reply climbBestImpl(f64 altitudeFt) override;
+    Reply arriveAtImpl(f64 latitudeDeg, f64 longitudeDeg, f64 seconds) override;
+    Reply searchAreaImpl(const SearchPattern& pattern, f64 latitudeDeg, f64 longitudeDeg, f64 headingDeg, f64 sizeKm, f64 spacingKm) override;
+    Reply flyLineImpl(const Route& points) override;
+    Reply takeStickImpl(f64 roll, f64 pull, f64 rudder, f64 throttle) override;
+    Reply useTacticImpl(const Tactic& tactic, const std::string& rival) override;
+    Reply flyTogetherImpl(const TeamOrder& order) override;
+    Reply setSmokeImpl(const Smoke& smoke) override;
     Reply chaseImpl(const std::string& target, f64 distanceM) override;
     Reply evadeImpl(const NameList& rivals) override;
     Reply mockFightImpl(const NameList& rivals) override;
@@ -52,12 +63,15 @@ private:
     // Hands a command to the pilot, unless one of the numbers in it is not a number.
     Reply tell(std::initializer_list<double> numbers, const std::function<flight::Reply(flight::Pilot&)>& command);
 
+    Instruments seen() const;
+
     // Why these cannot be the rivals of this aircraft, or nothing if they can.
     std::string wrongWith(const NameList& rivals) const;
 
     flight::Aircraft* aircraft_;
     std::function<bool(const std::string&)> isFlying_;
     std::shared_ptr<Entity> entity_;
+    Smoke smoke_ = Smoke::white; // the colour, whether it is on or not
 };
 
 } // namespace fleet
