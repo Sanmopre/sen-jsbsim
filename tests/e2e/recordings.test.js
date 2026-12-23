@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { distanceBetween } from '../../web/js/fleet.js';
-import { root, sleep, startSen } from './harness.js';
+import { repository, root, sleep, startSen, withoutGuests } from './harness.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const folder = mkdtempSync(join(tmpdir(), 'recordings-'));
@@ -163,8 +163,8 @@ test('what is no recording, or a damaged one, is refused or ends', async () => {
 });
 
 // The other program is not in a release.
-test('a recording that another program made with the recorder of sen', { skip: !!process.env.APP }, async () => {
-    const guests = readFileSync(join(root, 'tests/guests/guests.yaml'), 'utf8').replace('- name: ether\n    group: 2', `- name: recorder
+test('a recording that another program made with the recorder of sen', { skip: withoutGuests }, async () => {
+    const guests = readFileSync(join(repository, 'tests/guests/guests.yaml'), 'utf8').replace('- name: ether\n    group: 2', `- name: recorder
     group: 2
     recordings:
       - {name: theirs, folder: '${folder}', indexKeyframes: true, indexObjects: true, keyframePeriod: 1 s, autoStart: true,

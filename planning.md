@@ -118,7 +118,9 @@ Not done: take-off and landing, mountains (the pilots take the sea level as grou
 
 ## Tests
 
-`ctest --test-dir build -j 4 --output-on-failure` runs everything in about ten minutes. GitHub runs it for each pull request.
+`ctest --test-dir build -j 4 --output-on-failure` runs everything in about half an hour; `-LE e2e` leaves the end-to-end tests out. For each pull
+request GitHub runs the first part of them on a build (`test.yml`), and every end-to-end test on the unpacked releases for Windows and Linux
+(`release.yml`). Both find new test files by themselves.
 
 - **Flight tests** (`flight/...`, 165 flights, a few minutes in all) run the real JSBSim models without graphics, faster than real
   time. In every step of every flight they check that nothing jumps: position against speed, speed against acceleration,
@@ -126,6 +128,8 @@ Not done: take-off and landing, mountains (the pilots take the sea level as grou
   On top of that each kind of flight has its own aims: does it hold heading, altitude and speed, also in rough air; does a
   loop come out where it began; does a formation keep its places in a turn; does nobody touch in a mock fight.
   Losing an aircraft in a crash fails any test but the one for crashes.
+- **Survival tests** (`survival/...`) fly the same dangers from other starts and in other weather each time: the fight over Huelva, fights with
+  little height, and orders of every kind to every model, low over the ground. Nobody may be lost. A failure names the number that repeats it.
 - **Commander tests** (`commander`) play both the fleet and Claude with stand-ins, so they are repeatable and free.
 - **End-to-end tests** (`e2e/...`) start the real program with the real configuration and connect from outside:
   - `fleet`: every aircraft has a complete `rpr.Aircraft`, its parts move, and the published movement is smooth for a receiver
@@ -141,5 +145,11 @@ Not done: take-off and landing, mountains (the pilots take the sea level as grou
     another program made, and damaged ones.
   - `play`: starts a release the way a person does, also when the port is taken. Only runs on releases (`APP=<folder>`).
     The other end-to-end tests, except `contacts` and `cameras`, run on the releases too, on Windows and Linux.
+  - `interface`: calls every method in the interface files with values that make no sense. Nothing changes and nobody falls.
+  - `camera_settings`: cameras and sensors with random settings, all read back from the bus that Iris listens to.
+  - `recording_faults`: a recording gives other programs the same objects and events at the same pace; odd paths, damaged files and buttons
+    pressed at the wrong time are refused or end well.
+  - `together`: a fight against the guests, watched by cameras and recorded, then played while guests and Iris stay.
+  - `monkey`: 900 presses of anything on the page. `MONKEY=<number>` gives another order.
   - `huelva`: plays the scenario in about four minutes and watches all 23 aircraft: nobody gets closer than 15 m or
     lower than 60 m, no order is refused, the flying is as wild as it should be, and the simulation keeps up with the clock.
