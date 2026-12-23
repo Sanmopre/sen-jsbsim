@@ -9,7 +9,7 @@
     <set property="propulsion/tank[0]/contents-lbs" value="2200"/>
     <set property="propulsion/tank[1]/contents-lbs" value="2200"/>
   </setup>
-  <aerobatics entry-speed-kt="420" entry-load-g="5" past-the-stall="snap leaf slide"/>
+  <aerobatics entry-speed-kt="420" entry-load-g="5" past-the-stall="snap leaf slide" avoid="bunt"/>
   <!-- Written by tools/measure. -->
   <performance climb-speed-kt="350" glide-speed-kt="230" glide-ratio="10.3" turn-speed-kt="170" turn-load-g="3.5"/>
   <!-- Written by tools/tune. -->

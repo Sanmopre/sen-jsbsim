@@ -63,6 +63,7 @@ struct Model {
 
     // Figures past the stall that JSBSim flies believably with this model.
     bool spins = false, snaps = false, leaves = false, slides = false, pivots = false;
+    bool bunts = true;                   // whether it comes out of a hard push without a jerk
 
     // What it does best, measured with tools/measure.
     double climbSpeed = 0;               // calibrated airspeed of the fastest climb, m/s

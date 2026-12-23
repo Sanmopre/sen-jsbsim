@@ -89,7 +89,7 @@ void Autopilot::pitch(const State& s, const Demand& d, double load, double dt)
     // Angle of attack protection.
     const double kinematic = perSecond * (s.load - weight);
     wanted = std::min(wanted, kinematic + 2.5 * (model_.maxAlpha - s.alpha));
-    wanted = std::max(wanted, kinematic - 2.5 * (0.35 * model_.maxAlpha + s.alpha));
+    wanted = std::max(wanted, kinematic - 2.5 * (0.5 * model_.maxAlpha + s.alpha));
 
     const double scale = clamp(std::pow(model_.tuneQbar / s.qbar, model_.pitchScaling), 0.15, 6.0);
     const double e = wanted - s.rates.y;

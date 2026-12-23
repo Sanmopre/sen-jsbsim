@@ -131,17 +131,17 @@ Reply Pilot::flyFigures(const std::vector<Figure>& figures, bool toTheRight)
             return {false, text("%s would need -2.5 g, this aircraft takes %.1f g", name, model_.minLoad)};
         if ((figure == Figure::spin && !model_.spins) || (figure == Figure::snapRoll && !model_.snaps) ||
             (figure == Figure::fallingLeaf && !model_.leaves) || (figure == Figure::tailslide && !model_.slides) ||
-            (figure == Figure::hammerhead && !model_.pivots))
+            (figure == Figure::hammerhead && !model_.pivots) || (figure == Figure::bunt && !model_.bunts))
             return {false, text("this aircraft does not come out of a %s well, so better not", name)};
         // Height that the figure loses, from the radius of the pull.
         const double v = tasFor(last_, entrySpeed(figure));
         const double radius = v * v / (kGravity * std::max(0.6, entryLoad(figure) - 1));
         const Height height = heightOf(figure);
         double below = height.below * radius, change = height.end * radius;
-        if (pushes(figure)) below = 4.5 * radius, change = figure == Figure::bunt ? -4 * radius : 0;
-        if (figure == Figure::spin) below = 3500, change = -3000;
-        if (figure == Figure::fallingLeaf) below = 2500, change = -2000;
-        if (figure == Figure::snapRoll) below = 800, change = -500;
+        if (pushes(figure)) below = 7 * radius, change = -(figure == Figure::bunt ? 7 : 2.5) * radius;
+        if (figure == Figure::spin) below = 4500, change = -4300;
+        if (figure == Figure::fallingLeaf) below = 3200, change = -3000;
+        if (figure == Figure::snapRoll) below = 2600, change = -2500;
         // Thin air: the wings cannot carry the load that a figure needs.
         const double entry = entrySpeed(figure) / last_.calibrated;
         const double carried = model_.liftSlope * last_.qbar * entry * entry / model_.tuneQbar * model_.maxAlpha;
@@ -257,7 +257,8 @@ Demand Pilot::hold(const State& s, const Vec3& wanted, const Vec3& up, bool stri
     d.load = clamp(dot(lift, body) / kGravity, 0.9 * model_.minLoad, 0.95 * model_.maxLoad);
     // What the wings cannot do sideways the body does, a little.
     if (strictly) d.slip = -clamp(dot(lift, cross(path, body)) / kGravity, -1, 1) * 4 * kDeg;
-    d.loadOnset = 0.5 * model_.maxLoad;
+    // A hard push is let go of slowly.
+    d.loadOnset = s.load < -1 ? 1.5 : 0.5 * model_.maxLoad;
     return d;
 }
 
@@ -293,7 +294,7 @@ std::optional<Demand> Pilot::flyScript(const State& s, Aerobatics& a, const Auto
         d.afterburner = model_.afterburner && !down;
         d.airspeed = down ? a.entrySpeed : 2 * a.entrySpeed;
         if (pushes(a.figure) && path.z > -0.05) d.airspeed = 0.6 * a.entrySpeed;
-        if (p.kind == Kind::roll || (p.kind == Kind::line && std::abs(a.dir.z) < 0.3)) d.airspeed = a.entrySpeed; // it does not climb
+        if (p.kind == Kind::roll || (p.kind == Kind::line && std::abs(a.dir.z) < 0.3)) d.airspeed = std::min(d.airspeed, a.entrySpeed); // it does not climb
         return d;
     };
     const Vec3 right = cross(a.dir, a.up);

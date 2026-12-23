@@ -99,6 +99,7 @@ Model loadModel(const std::filesystem::path& file)
         const std::string stalls = e->GetAttributeValue("past-the-stall");
         const auto can = [&](const char* what) { return stalls.find(what) != std::string::npos; };
         m.spins = can("spin"), m.snaps = can("snap"), m.leaves = can("leaf"), m.slides = can("slide"), m.pivots = can("hammerhead");
+        m.bunts = e->GetAttributeValue("avoid") != "bunt";
     }
     m.climbSpeed = m.glideSpeed = m.turnSpeed = m.cruiseSpeed;
     if (auto* e = root->FindElement("performance")) {
