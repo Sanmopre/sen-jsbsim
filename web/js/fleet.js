@@ -204,7 +204,7 @@ export class Fleet extends EventTarget {
             a.smoke ??= [];
             const puff = { time, lat: instruments.latitudeDeg, lon: instruments.longitudeDeg, alt: instruments.altitudeFt * 0.3048, colour: instruments.smoke }, last = a.smoke.at(-1);
             // Close together, however far it flew since the last news of it, unless the smoke was off then.
-            const on = last?.time === a.samples.at(-2)?.time && time - last.time < 1500;
+            const on = last && last.time === a.samples.at(-2)?.time && time - last.time < 1500;
             const between = on ? Math.min(20, Math.floor(Math.hypot(distanceBetween(last, puff), puff.alt - last.alt) / 15)) : 0;
             for (let i = 1; i < between; ++i) {
                 const f = i / between, mix = k => last[k] + (puff[k] - last[k]) * f;
