@@ -7,15 +7,19 @@ JSBSim, Node and all libraries. Nothing has to be installed.
 
 The page opens in the browser. **Scenario > Play** starts the mock fight over Huelva. Closing the window stops it all.
 
-## New in 0.0.2
+## New in 0.0.3
 
-- **Manoeuvres:** 27 aerobatic figures and sequences of them, tactics for one aircraft and for teams, 14 formations, displays
-  with smoke, a glider on tow, and flying by hand with a gamepad or the keyboard.
-- **Recordings:** record with one button, and play any recording of sen.
-- **Cameras for Iris:** free, attached and gimbal cameras, made on the page. They were tested with a stand-in for Iris, not with
-  Iris itself, which only sees them when `ether` is switched on in `config/fleet.yaml`.
-- **Fixed:** aircraft in the mock fight pull out of a dive in time.
+- **[Fly yourself](https://github.com/Sanmopre/sen-jsbsim/blob/0.0.3/docs/web-page.md#flying-yourself):** take the cockpit of any aircraft with a gamepad, a joystick or the
+  keyboard. Fly freely, take a seat over Huelva, or join a mock fight.
+- **[Talk to your pilots](https://github.com/Sanmopre/sen-jsbsim/blob/0.0.3/docs/commander.md):** hold T, say an order, and the pilots answer aloud. Short orders in English need no
+  language model. For all others `config/commander.json` chooses one: Claude, Ollama, LM Studio or any server like OpenAI's.
+- **[Mountains](https://github.com/Sanmopre/sen-jsbsim/blob/0.0.3/docs/web-page.md#mountains):** with Iris running and `ether` switched on in `config/fleet.yaml`, the pilots know its
+  terrain and climb over it or circle up in front of it. Without Iris the ground is the sea level.
 
-A `config/fleet.yaml` from 0.0.1 does not work with this version, because it has new settings. Make your changes in the new one.
+Not tried yet: a real gamepad, microphone and voices, LM Studio, Claude with a real key, and the terrain with Iris itself instead of
+a stand-in. The speed brakes of the F-16 and F-15 have no effect.
+
+A `config/fleet.yaml` from an earlier version does not work with this one, because it has new settings. Make your changes in the new
+one. For programs on the bus: `takeStick` has a fifth argument, `brakes`.
 
 More in the [README](https://github.com/Sanmopre/sen-jsbsim#readme).
