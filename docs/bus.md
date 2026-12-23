@@ -14,6 +14,9 @@ ones of [config/fleet.yaml](../config/fleet.yaml), where [each can be changed](#
 | `local.contacts` | one for each platform of another program, with its name | `fleet.Contact` | What it is, who publishes it, and where it is. Only within this program |
 | `fleet.control` | `fleetManager` | `fleet.FleetManager` | Adding and removing aircraft, weather, explosions |
 | `fleet.control` | `commandManager` | `fleet.CommandPost` | Orders in plain language |
+| `fleet.control` | `cameraManager` | `fleet.CameraManager` | Making, changing and removing cameras for Iris |
+| `ig.env` | one for each camera, with its name | `iris.FreeView`, `iris.AttachView`, `iris.GimbalView` | The cameras that Iris shows |
+| `ig.env` | one for each sensor, with its name | `iris.ElectroOpticSensor`, `iris.InfraredSensor` | What the cameras see through |
 | `fleet.control` | `recordingManager` | `fleet.RecordingManager` | [Recording and playing](#recordings) |
 
 ## Choosing the buses
@@ -34,13 +37,17 @@ Every bus is a setting of an object in [config/fleet.yaml](../config/fleet.yaml)
 | | `recordedBuses` | in | What a recording holds: everything on these buses | `[ig.result, fleet.aircraft]` |
 | | `controlBus` | in | sen's web server, the `controlBusName` of `jsonrpc`, which has to see the fleet leave before a recording plays | `local.jsonrpc_control` |
 | `commandManager` | `bus` | out | `commandManager` itself | `fleet.control` |
+| `cameraManager` | `bus` | out | `cameraManager` itself | `fleet.control` |
+| | `viewBus` | out | The cameras and sensors for Iris | `ig.env` |
+| | `irisBus` | in | What Iris answers: the `publishBus` of its configuration | `iris.control` |
 | `pageManager` | `bus` | out | `pageManager` itself | `local.fleet_page` |
 | | `controlBus` | in | sen's web server, the `controlBusName` of `jsonrpc` | `local.jsonrpc_control` |
 | | `fleetBus` | in | `fleetManager`, for the page: the same as its `bus` | `fleet.control` |
 | | `commandBus` | in | `commandManager`, for the page: the same as its `bus` | `fleet.control` |
+| | `cameraBus` | in | `cameraManager`, for the page: the same as its `bus` | `fleet.control` |
 
-- The web page, the commander and `tools/play.js` need no settings of their own. They read `fleetBus` and `commandBus` from
-  `buses.json`, which is served with the page, and the other buses from `fleetManager`.
+- The web page, the commander and `tools/play.js` need no settings of their own. They read `fleetBus`, `commandBus` and
+  `cameraBus` from `buses.json`, which is served with the page, and the other buses from `fleetManager`.
 - `aircraftBus` and `entityBus` have to differ, and so do `contactBus` and `platformBus`: both have objects of the same names.
 - Iris has the buses that it listens to in its own configuration. Change them there too.
 
@@ -129,6 +136,25 @@ own configuration already:
 SELECT rpr.BaseEntity FROM ig.result
 SELECT base.MunitionEventSource FROM ig.result
 ```
+
+### Cameras
+
+`cameraManager` publishes the cameras that Iris shows. The [web page](web-page.md#cameras-for-iris) makes them, and so can any program,
+with the methods below. The interface is in [cameras.stl](../fleet/stl/fleet/cameras.stl), and the settings are the ones of Iris' own
+classes, copied unmodified into [iris/stl](../iris/stl/iris) from Iris with interface version 1.1.
+
+| On `cameraManager` | What |
+|---|---|
+| `setCamera`, `removeCamera` | Adds a camera or changes the one with that name, and takes it away. The kind is a `FreeCamera`, an `AttachedCamera` or a `GimbalCamera` |
+| `setSensor`, `removeSensor` | The same for a sensor: `ElectroOptic` or `Infrared`. A camera sees through the sensor that its `sensorObject` names |
+| `steer` | Holds the joystick of a gimbal. To be repeated: after a second without it the stick centres itself |
+
+- `cameras` and `sensors` are lists of what is there. `startCameras` and `startSensors` in the configuration are what is there from the
+  beginning; the web page writes these lines for you. What is not set, such as `fov`, is left out there.
+- Iris answers on its own bus, `iris.control`, with an `iris.ViewFeedback` for each camera: why it is not shown yet, and what its sensor
+  and its gimbal do.
+- Names are unique among cameras and sensors, and on the bus.
+- With the tests built, `./run.sh tests/guests/iris.yaml` starts a stand-in for Iris that answers without drawing anything.
 
 ## Flying with other programs
 

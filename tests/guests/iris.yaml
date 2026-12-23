@@ -1,0 +1,19 @@
+# A stand-in for Iris in a program of its own, to try the cameras without it. It talks over the network, like Iris.
+load:
+  - name: ether
+    group: 2
+  - name: jsonrpc
+    address: 127.0.0.1
+    port: 8083
+
+build:
+  - name: images
+    freqHz: 30
+    imports: [iris, guests]
+    group: 3
+    objects:
+      - class: guests.IrisStandInImpl
+        name: standIn
+        bus: local.guests
+        viewBus: ig.env
+        publishBus: iris.control

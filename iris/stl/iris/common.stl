@@ -1,0 +1,235 @@
+package iris;
+
+// Quantities: lengths
+quantity<f64, m>         MetersF64;                                     // Coordinate or offset along an axis (metres, any sign)
+quantity<f32, m>         DistanceF32      [min: 0.0];                   // Distance (metres, >= 0), single precision
+quantity<f64, m>         DistanceM        [min: 0.0];                   // Distance (metres, >= 0)
+quantity<f64, mm>        Millimeters      [min: 0.0];                   // Length of an optical element (millimetres, >= 0)
+quantity<f64, km>        Kilometers       [min: 0.0];                   // Long distance (kilometres, >= 0)
+
+// Quantities: times and frequencies
+quantity<f64, s>         Seconds          [min: 0.0];                   // Duration (seconds, >= 0)
+quantity<f64, ms>        Milliseconds     [min: 0.0];                   // Duration (milliseconds, >= 0)
+quantity<u64, ms>        MillisecondsU64;                               // Duration (whole milliseconds)
+quantity<f64, hz>        Hertz            [min: 0.0];                   // Frequency or rate of events (hertz, >= 0)
+
+// Quantities: angles
+quantity<f64, deg>       DegreesF64;                                    // Angle (degrees, any value)
+quantity<f64, deg>       RollDeg          [min: -180.0, max: 180.0];    // Roll angle (degrees, positive right side down)
+quantity<f64, deg>       PitchDeg         [min: -90.0,  max: 90.0];     // Pitch angle (degrees, positive nose up)
+quantity<f64, deg>       YawDeg           [min: -180.0, max: 180.0];    // Yaw angle (degrees, positive right)
+quantity<f64, deg>       LatitudeDeg      [min: -90.0,  max: 90.0];     // Latitude (degrees, positive north)
+quantity<f64, deg>       LongitudeDeg     [min: -180.0, max: 180.0];    // Longitude (degrees, positive east)
+quantity<f64, deg>       AzimuthDeg       [min: -180.0, max: 180.0];    // Azimuth from true north (degrees, positive east)
+quantity<f64, deg>       ElevationDeg     [min: -90.0,  max: 90.0];     // Elevation from the local horizon (degrees, positive up)
+quantity<f64, deg>       FrustumAngleDeg  [min: -90.0,  max: 90.0];     // Angle of a frustum edge from the view axis (degrees)
+quantity<f64, deg>       FieldOfViewDeg   [min: 0.0,    max: 180.0];    // Full angle of a field of view (degrees)
+quantity<f64, deg>       AngleErrorDeg    [min: 0.0,    max: 180.0];    // Angle between two directions (degrees)
+quantity<f64, deg_per_s> DegreesPerSecond;                              // Angular rate (degrees per second, signed)
+quantity<f64, deg_per_s> MaxDegreesPerSecond [min: 0.0];                // Highest angular rate (degrees per second, >= 0)
+
+// Quantities: other
+quantity<f64, degC>      Celsius          [min: -273.15];               // Temperature (degrees Celsius)
+quantity<f64, f64>       Fraction         [min: 0.0, max: 1.0];         // Ratio from 0 (none) to 1 (all)
+quantity<f64, f64>       Percentage       [min: 0.0];                   // Percentage (100 = all)
+
+// Position in the Entity Coordinate System (body axes of an entity, origin at its reference point)
+struct CartesianPosition
+{
+  x : MetersF64,  // Forward of the entity's origin (metres)
+  y : MetersF64,  // Right of the entity's origin (metres)
+  z : MetersF64   // Above the entity's origin (metres)
+}
+
+// Position on the Earth (WGS84)
+struct GeodeticPosition
+{
+  lat : LatitudeDeg,   // Latitude (degrees, positive north)
+  lon : LongitudeDeg,  // Longitude (degrees, positive east)
+  alt : MetersF64      // Height above the WGS84 ellipsoid (metres)
+}
+
+// Optional for GeodeticPosition
+optional<GeodeticPosition> MaybeGeodeticPosition;
+
+// Attitude as yaw, then pitch, then roll (intrinsic Z-Y-X rotations) from a reference frame
+struct Orientation
+{
+  yaw   : YawDeg,    // Turn about the down axis (degrees, positive right)
+  pitch : PitchDeg,  // Turn about the new right axis (degrees, positive nose up)
+  roll  : RollDeg    // Turn about the new forward axis (degrees, positive right side down)
+}
+
+// Position and orientation in the Entity Coordinate System
+struct Situation
+{
+  position    : CartesianPosition,  // Position relative to the entity's origin
+  orientation : Orientation         // Orientation relative to the entity's axes (0, 0, 0: looking forward, level)
+}
+
+// Quantities: the screen
+quantity<u16, u16>       PixelLength      [min: 1, max: 65535];         // Length on the screen (pixels, >= 1)
+quantity<u16, u16>       PixelPosition;                                 // Position on the screen (pixels from the top left corner)
+
+// Size of a rectangle on the screen
+struct ScreenSize
+{
+  width  : PixelLength,  // Width (pixels)
+  height : PixelLength   // Height (pixels)
+}
+
+// Position of a rectangle's top left corner on the screen
+struct ScreenPosition
+{
+  x : PixelPosition,  // From the left edge (pixels)
+  y : PixelPosition   // From the top edge (pixels)
+}
+
+// A rectangle of Iris' window that shows one view
+struct Viewport
+{
+  camera   : string,          // Sen name of the view shown (one of IrisControl.availableCameras)
+  position : ScreenPosition,  // Top left corner of the viewport in the window (pixels)
+  size     : ScreenSize       // Size of the viewport (pixels)
+}
+
+// List of viewports
+sequence<Viewport> Viewports;
+
+// Result of a function that can fail: not set on success, else why it failed
+optional<string> MaybeError;
+
+// List of strings
+sequence<string> StringList;
+
+// Quality level of a rendering feature
+enum ScalabilityValue : u8
+{
+  low,        // Lowest quality, fastest
+  medium,     // Medium quality
+  high,       // High quality
+  epic,       // Iris' own settings
+  cinematic   // Highest quality, slowest
+}
+
+// Upscaling method of the 3D image
+enum SuperResolutionValue : u8
+{
+  tsr,   // Temporal super resolution
+  dlss,  // NVIDIA DLSS
+  fsr,   // AMD FSR
+  xess   // Intel XeSS
+}
+
+// How Iris' window covers the screen
+enum ScreenMode : u8
+{
+  windowed,           // A window
+  fullscreen,         // Exclusive full screen
+  windowedFullscreen  // A borderless window covering the screen
+}
+
+// Window settings
+struct ResolutionConfiguration
+{
+  screenMode : ScreenMode,  // How the window covers the screen
+  resolution : ScreenSize   // Size of the window (pixels; windowed mode only)
+}
+
+// Quantities: rendering
+quantity<f64, f64>       ScreenPercentage [min: 0.0, max: 200.0];       // 3D rendering resolution (percent of the window's; Iris clamps it to 25 .. 200)
+quantity<f64, f64>       TimeScale        [min: 0.0];                   // Speed of time (1 = real time)
+
+// Upscaling settings
+struct SuperResolutionConfiguration
+{
+  method                  : SuperResolutionValue,  // Upscaling method
+  screenPercentage        : ScreenPercentage,      // 3D rendering resolution, percent of the window's (100 = native)
+  optimalScreenPercentage : bool                   // Use the method's own best resolution instead of screenPercentage
+}
+
+// Quality of each rendering feature
+struct ScalabilityConfiguration
+{
+  overallQuality            : ScalabilityValue,  // Quality of everything at once
+  viewDistanceQuality       : ScalabilityValue,  // Detail of distant terrain
+  antiAliasingQuality       : ScalabilityValue,  // Anti-aliasing
+  postProcessingQuality     : ScalabilityValue,  // Post-processing (ambient occlusion)
+  shadowQuality             : ScalabilityValue,  // Shadows
+  globalIlluminationQuality : ScalabilityValue,  // Indirect lighting
+  reflectionQuality         : ScalabilityValue,  // Reflections
+  textureQuality            : ScalabilityValue,  // Texture filtering
+  visualEffectQuality       : ScalabilityValue,  // Visual effects
+  foliageQuality            : ScalabilityValue,  // Vegetation
+  shadingQuality            : ScalabilityValue   // Shading
+}
+
+// General settings
+struct GeneralConfiguration
+{
+  timeDilation : TimeScale,  // Speed of Iris' simulation time: effects, animations (1 = real time, 0 = frozen)
+  maxFPS       : u16,        // Frame rate cap (frames per second; 0 = none)
+  outputHDR    : bool,       // High dynamic range output to the display
+  vsync        : bool        // Vertical synchronisation with the display
+}
+
+// Iris' rendering and window settings
+struct GlobalConfiguration
+{
+  general         : GeneralConfiguration,         // General settings
+  scalability     : ScalabilityConfiguration,     // Quality settings
+  resolution      : ResolutionConfiguration,      // Window settings
+  superResolution : SuperResolutionConfiguration  // Upscaling settings
+}
+
+// Dead reckoning algorithm (DIS / RPR)
+enum SpatialAlgorithm : u8
+{
+  drStatic,  // Static: the entity does not move
+  drFPW,     // Fixed orientation, constant velocity, world coordinates
+  drRPW,     // Rotating, constant velocity, world coordinates
+  drRVW,     // Rotating, varying velocity, world coordinates
+  drFVW,     // Fixed orientation, varying velocity, world coordinates
+  drFPB,     // Fixed orientation, constant velocity, body coordinates
+  drRPB,     // Rotating, constant velocity, body coordinates
+  drRVB,     // Rotating, varying velocity, body coordinates
+  drFVB      // Fixed orientation, varying velocity, body coordinates
+}
+
+// Damping coefficient of a smoothing filter (>= 0; higher settles with less overshoot)
+quantity<f32, f32> Damping [min: 0.0];
+
+// How Iris moves the entities between updates: extrapolation (dead reckoning) and smoothing of the corrections
+struct DeadReckoningConfiguration
+{
+  smoothing                              : bool,             // Smooth the corrections of each update instead of jumping to them (removes the noise of the input data)
+  maxDistance                            : DistanceM,        // Corrections longer than this jump instead of being smoothed (metres)
+  maxDeltaTimeMilliseconds               : MillisecondsU64,  // Updates further apart than this jump instead of being smoothed (ms)
+  smoothingIntervalMilliseconds          : MillisecondsU64,  // Longest step of the smoothing solution, which keeps it stable (ms)
+  positionConvergenceTimeMilliseconds    : MillisecondsU64,  // Time the smoothed position takes to reach the updated one (ms)
+  positionDamping                        : Damping,          // Damping of the smoothed position
+  orientationConvergenceTimeMilliseconds : MillisecondsU64,  // Time the smoothed orientation takes to reach the updated one (ms)
+  orientationDamping                     : Damping,          // Damping of the smoothed orientation
+  useCommitTimeAsOrigin                  : bool,             // Extrapolate from the instant the producer committed the data, not from when Iris read it. False when the producer's clock is not Iris'
+  algorithm                              : SpatialAlgorithm  // Algorithm for entities whose data carries none (a Situation); RPR entities use their Spatial's. Fields the algorithm does not use stay at zero
+}
+
+// DIS entity types shown with one model of Iris
+struct EntityMapping
+{
+  disCodeList : StringList,  // DIS entity types, "kind:domain:country:category:subcategory:specific:extra"; an entity not listed tries its type with the trailing fields zeroed, so zeros match a whole family
+  model       : string       // Name of the model: any name, the one of a model in the models folder (its folder or descriptor name, or the descriptor's name:) or of a built-in visual ("flare"). A name that matches nothing shows the entity's placeholder
+}
+
+// List of entity mappings
+sequence<EntityMapping> EntityMappings;
+
+// An entity Iris shows
+struct EntityListElement
+{
+  entity         : string,  // Sen name of the entity
+  usingExtension : bool     // An EntityExtension for it reaches Iris
+}
+
+// List of entities
+sequence<EntityListElement> EntityList;

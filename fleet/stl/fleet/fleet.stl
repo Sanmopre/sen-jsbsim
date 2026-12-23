@@ -196,4 +196,6 @@ class WebFolder
   var fleetBus   : string [static];
   // Where the page finds the fleet.CommandPost.
   var commandBus : string [static];
+  // Where the page finds the fleet.CameraManager.
+  var cameraBus  : string [static];
 }

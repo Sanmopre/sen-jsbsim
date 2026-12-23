@@ -91,6 +91,35 @@ make low passes over them.
 
 ![The dialog to add aircraft](images/add.jpg)
 
+## Cameras for Iris
+
+**Cameras** opens the panel with the cameras that [Iris](https://github.com/Sanmopre/Iris) shows. The first line says whether Iris is
+there; without it you can prepare the cameras all the same. Every change is sent at once.
+
+![Two cameras attached to an F-16 and one on a gimbal below it](images/cameras.jpg)
+
+| New camera | Where it is |
+|---|---|
+| **Free** | Stands still on the earth. **Put it on the ground** and click, or **Take this view** to have it where you are looking from now |
+| **Attached** | Moves and turns with an aircraft, a contact, or anything else that Iris shows. **Cockpit**, **Behind** and the others are places to start from |
+| **Gimbal** | Is carried by an entity, and turns by itself: it holds angles or a direction, tracks an entity, looks at a point, locks the ground, scans a sector, turns at a rate, or is stowed. **Steer** turns it by hand. **Mechanics** has the limits, speeds, stabilisation and tracker |
+
+New ones go on the first of the chosen aircraft. Every camera also has its **Image**: the sensor, the field of view (as a size or edge by edge),
+mirroring, and the nearest and furthest distance that is drawn.
+
+A **sensor** is what a camera sees through, and several can share one. **Daylight** has zoom, focus, exposure, haze and turbulence,
+**Infrared** has colours, gain and temperatures, and both let you switch each stage of the image on and off.
+
+- **Look through** shows roughly what the camera sees, here on the page and without its sensor. Drag the view to leave it. Without Iris it
+  does not know where a gimbal looks unless it holds angles.
+- **What Iris says** tells whether the camera is shown or what it waits for, and what its lens and gimbal do.
+- **Copy for the configuration** gives the lines for [config/fleet.yaml](../config/fleet.yaml) that bring the cameras back at every start.
+  Without them they are gone when the fleet stops.
+
+![Looking through a camera behind the F-16](images/camera-through.jpg)
+
+Where each camera goes in the window of Iris, and streaming its picture, are settings of Iris itself.
+
 ## Weather
 
 **Weather** sets the wind and the turbulence for everybody.

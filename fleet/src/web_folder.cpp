@@ -27,9 +27,9 @@ const char* contentType(const std::filesystem::path& file)
 }
 
 // Tells the page where to look, and whoever else reads it: the commander, the tools and the tests.
-std::string busFile(const std::string& fleetBus, const std::string& commandBus)
+std::string busFile(const std::string& fleetBus, const std::string& commandBus, const std::string& cameraBus)
 {
-    return R"({"fleetBus": ")" + fleetBus + R"(", "commandBus": ")" + commandBus + "\"}\n";
+    return R"({"fleetBus": ")" + fleetBus + R"(", "commandBus": ")" + commandBus + R"(", "cameraBus": ")" + cameraBus + "\"}\n";
 }
 
 sen::VarMap toFile(const std::string& path, const std::string& type, sen::VarList contents)
@@ -79,7 +79,7 @@ private:
             files.emplace_back(toFile(entry.path().lexically_relative(folder).generic_string(), contentType(entry.path()), std::move(bytes)));
         }
         sen::VarList buses;
-        for (const char c : busFile(getFleetBus(), getCommandBus())) buses.emplace_back(static_cast<u8>(c));
+        for (const char c : busFile(getFleetBus(), getCommandBus(), getCameraBus())) buses.emplace_back(static_cast<u8>(c));
         files.emplace_back(toFile("buses.json", "application/json", std::move(buses)));
 
         sen::VarMap bundle;

@@ -48,6 +48,7 @@ keep flying their last task. The web page and the LLM use the same commands.
 | `flight/` | C++ library: JSBSim aircraft, autopilot, pilot. Knows nothing about sen, so it is tested alone |
 | `models/` | One file per aircraft model: limits, cruise, gains, DIS code, moving parts. `models/jsbsim/` has two corrected JSBSim aircraft |
 | `fom/` | The RPR FOM 2.0 as a sen package, and the event sources of Iris |
+| `iris/` | The cameras, sensors and answers of Iris as a sen package: Iris' own STL files, unmodified |
 | `fleet/` | sen package: the STL interface and the objects that publish the library |
 | `web/` | The web page, plain JavaScript without a build step. `js/sen.js` and `js/fleet.js` also serve the commander and the tests |
 | `web/scenarios/` | The mock fight over Huelva |
@@ -75,6 +76,8 @@ keep flying their last task. The web page and the LLM use the same commands.
 - **Contacts are only seen, never touched.** The pilots get them as traffic, extrapolated to each of their steps, so every
   manoeuvre works with them unchanged. Who is too slow to fly with gets circled over, or low passes in a mock fight. The page
   and the commander read them as `fleet.Contact`, so that the dead reckoning is in one place.
+- **Cameras go through `cameraManager`.** Iris takes its cameras as objects of a host, whose settings only that host can change, so the
+  page asks the fleet for them. The settings are Iris' own types, so there is nothing to translate.
 - **The buses are settings.** Each is a property in `config/fleet.yaml`, read by sen itself. Page, commander and tests find them
   through `buses.json` and the fleet manager, so a name is not written down in the code of any of them.
 - **Recordings are made by sen's recorder, and played by the fleet.** The replayer of sen cannot share a program with live
@@ -127,6 +130,8 @@ Not done: take-off and landing, mountains (the pilots take the sea level as grou
 - **End-to-end tests** (`e2e/...`) start the real program with the real configuration and connect from outside:
   - `fleet`: every aircraft has a complete `rpr.Aircraft`, its parts move, and the published movement is smooth for a receiver
     that extrapolates it (less than half a metre off). Flares come and go, and explosions and collisions arrive as events.
+  - `cameras`: every kind of camera and sensor made on the page, as a second program (`tests/guests/iris.yaml`) receives them over the
+    network. It answers like Iris but draws nothing, so what the picture looks like is only known once the real Iris is tried.
   - `contacts`: a second program (`tests/guests`) publishes an aircraft, a drone, vehicles, a ship and a submarine over the
     network. The fleet finds them, flies with, over and against them, from the page too, and notices when they are gone.
   - `commander`: an order goes through sen, the commander program and its client library, and comes back. Only the
@@ -135,6 +140,6 @@ Not done: take-off and landing, mountains (the pilots take the sea level as grou
   - `recordings`: records and plays from the page, and compares what is shown with what was flown. Also plays a recording that
     another program made, and damaged ones.
   - `play`: starts a release the way a person does, also when the port is taken. Only runs on releases (`APP=<folder>`).
-    The other end-to-end tests, except `contacts`, run on the releases too, on Windows and Linux.
+    The other end-to-end tests, except `contacts` and `cameras`, run on the releases too, on Windows and Linux.
   - `huelva`: plays the scenario in about four minutes and watches all 23 aircraft: nobody gets closer than 15 m or
     lower than 60 m, no order is refused, the flying is as wild as it should be, and the simulation keeps up with the clock.
