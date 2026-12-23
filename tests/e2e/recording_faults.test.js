@@ -32,7 +32,7 @@ before(begin);
 after(async () => {
     fleet?.close();
     await sen?.stop();
-    rmSync(folder, { recursive: true, force: true });
+    rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
 });
 
 test('another program sees the same objects and events, in the same order and at the same pace', { timeout: 120000 }, async () => {
@@ -145,9 +145,9 @@ test('while one plays, the rest goes on working', { timeout: 60000 }, async () =
 });
 
 // Whatever is wrong with the files, playing them is refused or ends, and the fleet comes back.
+let copies = 0;
 async function survives(what, damage) {
-    const copy = join(folder, 'damaged');
-    rmSync(copy, { recursive: true, force: true });
+    const copy = join(folder, `damaged_${++copies}`); // always another one, as Windows does not let go of a file that is open
     cpSync(recorded, copy, { recursive: true });
     damage(copy);
     try {
