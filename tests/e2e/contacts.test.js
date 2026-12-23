@@ -21,7 +21,7 @@ before(async () => {
         added: (name, _, type) => truth.set(name, type),
         removed: name => truth.delete(name),
     });
-    await fleet.until(() => fleet.aircraft.size === 5 && fleet.contacts.size === 6);
+    await fleet.until(() => fleet.aircraft.size === 5 && fleet.contacts.size === 6 && truth.has('viper1') && truth.has('rafale'));
 });
 after(async () => {
     await browser?.close();
