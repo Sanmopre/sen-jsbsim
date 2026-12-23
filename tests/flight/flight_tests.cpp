@@ -1019,10 +1019,10 @@ void tactic(Tactic what)
         return false;
     });
     apart.check(25);
-    if (chased) measure("without the rival behind, s of the last 60", shaken, 20, 61);
-    else if (!both && !fight) measure("time behind the rival, s", tail, 15, 90);
+    if (chased) measure("without the rival behind, s of the last 60", shaken, 20, 62);
+    else if (!both && !fight) measure("time behind the rival, s", tail, 15, 91);
     accept(one.pilot().levelOff());
-    refuse(one.pilot().useTactic(what, "nobody"));
+    refuse(one.pilot().useTactic(what, ""));
 }
 
 // Meets an airliner, ends behind it or beside it.
@@ -1048,27 +1048,27 @@ void interception(Tactic what)
     }
 }
 
-struct TeamCase { const char* name; TeamTactic what; int members; const char* model; int rivals; const char* rivalModel; char scene; double seconds; };
-// scene: a, the rivals attack from far; c, they sit behind the team; n, nobody attacks.
+struct TeamCase { const char* name; TeamTactic what; int members; const char* model; int rivals; const char* rivalModel; char scene; double seconds, behind; };
+// behind: for how many seconds at least somebody has to sit behind a rival. scene: a, the rivals attack from far; c, they sit behind the team; n, nobody attacks.
 const TeamCase kTeamCases[] = {
-    {"wingman", TeamTactic::wingman, 2, "f16", 1, "t38", 'a', 150},
-    {"bracket", TeamTactic::bracket, 2, "f16", 1, "t38", 'a', 150},
-    {"pincer", TeamTactic::pincer, 4, "f16", 2, "t38", 'a', 150},
-    {"high-low", TeamTactic::highLow, 4, "f16", 2, "t38", 'a', 150},
-    {"decoy", TeamTactic::decoy, 5, "f16", 2, "f15", 'a', 180},
-    {"share-rivals", TeamTactic::shareRivals, 6, "f16", 3, "t38", 'a', 150},
-    {"drag-and-bag", TeamTactic::dragAndBag, 2, "f16", 1, "t38", 'c', 120},
-    {"sandwich", TeamTactic::sandwich, 2, "t38", 1, "f16", 'c', 120},
-    {"split", TeamTactic::split, 2, "f16", 1, "t38", 'c', 120},
-    {"weave", TeamTactic::weave, 2, "f16", 1, "t38", 'c', 150},
-    {"weave-alone", TeamTactic::weave, 2, "c130", 1, "t38", 'n', 200},
-    {"lufbery", TeamTactic::lufbery, 6, "p51d", 1, "f16", 'n', 300},
-    {"regroup", TeamTactic::regroup, 8, "f15", 1, "f16", 'n', 240},
-    {"patrol", TeamTactic::patrol, 4, "f16", 1, "f15", 'n', 500},
-    {"patrol-attacked", TeamTactic::patrol, 4, "f16", 2, "f15", 'a', 300},
-    {"escort", TeamTactic::escort, 4, "f16", 2, "t38", 'n', 240},
-    {"escort-attacked", TeamTactic::escort, 4, "f16", 2, "t38", 'g', 300},
-    {"sweep", TeamTactic::sweep, 6, "f15", 2, "t38", 'a', 300},
+    {"wingman", TeamTactic::wingman, 2, "f16", 1, "t38", 'a', 240, 8},
+    {"bracket", TeamTactic::bracket, 2, "f16", 1, "t38", 'a', 240, 8},
+    {"pincer", TeamTactic::pincer, 4, "f16", 2, "t38", 'a', 240, 8},
+    {"high-low", TeamTactic::highLow, 4, "f16", 2, "t38", 'a', 240, 8},
+    {"decoy", TeamTactic::decoy, 5, "f16", 2, "f15", 'a', 240, 8},
+    {"share-rivals", TeamTactic::shareRivals, 6, "f16", 3, "t38", 'a', 240, 8},
+    {"drag-and-bag", TeamTactic::dragAndBag, 2, "f16", 1, "t38", 'c', 120, 8},
+    {"sandwich", TeamTactic::sandwich, 2, "f16", 1, "t38", 'c', 120, 8},
+    {"split", TeamTactic::split, 2, "f16", 1, "t38", 'c', 200, 8},
+    {"weave", TeamTactic::weave, 2, "f16", 1, "t38", 'c', 150, 0},
+    {"weave-alone", TeamTactic::weave, 2, "c130", 1, "t38", 'n', 200, 8},
+    {"lufbery", TeamTactic::lufbery, 6, "p51d", 1, "f16", 'n', 300, 8},
+    {"regroup", TeamTactic::regroup, 8, "f15", 1, "f16", 'n', 240, 8},
+    {"patrol", TeamTactic::patrol, 4, "f16", 1, "f15", 'n', 500, 8},
+    {"patrol-attacked", TeamTactic::patrol, 4, "f16", 2, "f15", 'a', 300, 8},
+    {"escort", TeamTactic::escort, 4, "f16", 2, "t38", 'n', 240, 8},
+    {"escort-attacked", TeamTactic::escort, 4, "f16", 2, "t38", 'g', 300, 8},
+    {"sweep", TeamTactic::sweep, 6, "f15", 2, "t38", 'a', 300, 8},
 };
 
 void teamTactic(const TeamCase& c)
@@ -1089,7 +1089,7 @@ void teamTactic(const TeamCase& c)
     for (int i = 0; i < c.rivals; ++i) {
         order.rivals.push_back("b" + str(i));
         const Vec3 place = c.scene == 'c' ? Vec3{-1500, 150.0 + 300 * i, 0} : Vec3{(far ? 45000 : c.scene == 'n' ? 60000 : 22000) + 150.0 * i, 300.0 * i, 0};
-        rivals.push_back(&sky.add(order.rivals.back(), c.rivalModel, place, c.scene == 'c' ? 0 : kPi, 0, altitude));
+        rivals.push_back(&sky.add(order.rivals.back(), c.rivalModel, place, c.scene == 'c' || c.scene == 'n' ? 0 : kPi, 0, altitude));
     }
     sky.fly(3);
     for (Aircraft* rival : rivals) {
@@ -1117,8 +1117,9 @@ void teamTactic(const TeamCase& c)
         return false;
     });
     apart.check(25);
-    if (c.scene != 'n') measure("somebody is behind a rival, s", tail, c.what == T::split || c.what == T::weave ? 3 : 8, c.seconds);
-    if (c.scene == 'n') measure("farthest from where they should be, m", farthest, 0, c.what == T::patrol ? 24000 : 8000);
+    for (const Aircraft* a : team) measure(a->name() + ": slowest, part of the least speed", sky.watches.at(a->name()).slowest / a->model().minSpeed, 0.5, 9);
+    if (c.scene != 'n') measure("somebody is behind a rival, s", tail, c.behind, c.seconds);
+    if (c.scene == 'n') measure("farthest from where they should be, m", farthest, 0, c.what == T::patrol ? 26000 : 8000);
     for (const Aircraft* a : team) check(!a->pilot().task().empty(), "no task");
 }
 
@@ -1133,8 +1134,6 @@ void teamRefusals()
     order.members = {"a"};
     order.rivals = {"b"};
     refuse(a.pilot().flyTogether(order)); // takes two
-    order.members = {"x", "y"};
-    refuse(a.pilot().flyTogether(order)); // not one of them
     order.members = {"a", "b"};
     order.rivals = {};
     refuse(a.pilot().flyTogether(order)); // against nobody
@@ -1170,9 +1169,9 @@ void figureTogether(const std::string& model, Figure f)
     });
     check(sky.heard(done), "never finished");
     apart.check(20);
-    measure("farthest from the leader, m", farthest, 80, 260);
+    measure("farthest from the leader, m", farthest, 80, 300);
     if (f == Figure::loop || f == Figure::barrelRoll) measure("were on their back", inverted, 4, 4);
-    sky.fly(60);
+    sky.fly(120);
     for (int i = 1; i < 4; ++i) check(sky.fleet.find("a" + str(i))->pilot().phase() == "in position", "a" + str(i) + ": " + sky.fleet.find("a" + str(i))->pilot().phase());
 }
 

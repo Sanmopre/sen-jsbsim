@@ -717,6 +717,8 @@ std::optional<Demand> Pilot::flyFormation(const State& s, Formation& f, const st
     d.lift = side * clamp(dot(lift, side), -most, most) + up * carry;
     d.maxRollRate = 0.6 * model_.rollRate;
     d.loadOnset = std::max(0.4, 0.3 * model_.maxLoad);
+    // Whoever has a flight of its own does not shut the throttle in front of it.
+    if (followed_) airspeed = std::max(airspeed, s.airspeed - 5);
     d.airspeed = clamp(airspeed, slowest, fastest);
     d.afterburner = model_.afterburner && airspeed - s.airspeed > 20;
     climb_ = 0;
@@ -1117,7 +1119,8 @@ Demand Pilot::steer(const State& s, Vec3 aim, double speed, double effort, doubl
     const double deck = 4 * floor_, top = std::min(0.75 * model_.ceiling, middle + 2500);
     const double soon = height - 5 * std::max(0.0, s.velocity.z); // where this descent leads
     if (soon < 3 * deck) aim.z = std::min(aim.z, clamp((soon - deck) / (3 * deck), -0.5, 1.0));
-    if (s.position.alt > top - 500) aim.z = std::max(aim.z, clamp((s.position.alt - top) / 800, -0.4, 0.5));
+    const double peak = s.position.alt + 5 * std::max(0.0, -s.velocity.z);
+    if (peak > top - 500) aim.z = std::max(aim.z, clamp((peak - top) / 800, -0.4, 0.5));
     // Too fast for the airframe: nose up.
     const double share = std::max(s.calibrated / model_.maxSpeed, s.mach / model_.maxMach);
     if (share > 0.83) {

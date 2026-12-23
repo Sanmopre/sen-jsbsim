@@ -197,12 +197,12 @@ Reply Pilot::takeStick(double roll, double pull, double rudder, double throttle)
 
 // ---------------------------------------------------------------------------------------------------- patterns
 
-Pilot::Sideways Pilot::followLine(const State& s, const GeoPoint& on, double along) const
+Pilot::Sideways Pilot::followLine(const State& s, const GeoPoint& on, double along, double brisk) const
 {
     const double v = std::max(20.0, norm(flat(s.velocity)));
     const Vec3 off = offsetNed(on, s.position);
     const double aside = -off.x * std::sin(along) + off.y * std::cos(along);
-    const double reach = std::max(10 * v, 1.2 * turnRadius(v, model_.bank));
+    const double reach = brisk > 0 ? brisk * v : std::max(10 * v, 1.2 * turnRadius(v, model_.bank));
     return towards(s, along - std::atan2(aside, reach), course(s.velocity), Side::shortest, model_.bank);
 }
 
@@ -389,7 +389,7 @@ Demand Pilot::flyLine(const State& s, Line& line, const Autopilot& ap, double dt
         if (range < 3 * v && pointing && aside < 1.5 * v) line.approach = 2;
         else if (line.approach == 1 && before < v) line.approach = 0; // missed it, once more
         phase_ = text("%.1f km to its beginning", range / 1000);
-        altitude_ = line.origin.alt;
+        altitude_ = line.origin.alt + line.apart * clamp((range - 15 * v) / (10 * v), 0, 1);
         const double bank = model_.aerobatic ? std::max(0.8, model_.bank) : model_.bank;
         if (line.approach == 1) {
             Sideways turn = followLine(s, line.origin, course(level));

@@ -253,43 +253,44 @@ Demand Pilot::flyDisplay(const State& s, Team& team, const std::vector<const Tra
         // Two sides fly at each other and pass right over the point, each keeping to its right.
         const bool second = index % 2;
         const Vec3 my = second ? ahead * -1 : ahead, mine{-my.y, my.x, 0};
-        const double way = course(my), gate = 40 * tasFor(s, model_.cruiseSpeed);
+        const double way = course(my), gate = 55 * tasFor(s, model_.cruiseSpeed);
         const double lane = 45.0 + 60 * (index / 2);
-        const double left = -dot(off, my);
-        altitude_ = team.altitude;
+        const double left = -dot(off, my), radius = turnRadius(v, model_.bank);
+        // How far the others are from the point, on average.
+        double others = 0;
+        for (const Traffic* m : members) others += norm(flat(offsetNed(*order.point, m->position))) / count;
+        const auto even = [&](double ahead) { // keeps the distances equal; ahead: how much nearer to the end of the leg this one is
+            speed_ = clamp(model_.cruiseSpeed - clamp(0.1 * ahead, -0.18 * v, 0.18 * v) * s.calibrated / v, 1.15 * model_.minSpeed, 0.95 * model_.maxSpeed);
+        };
+        altitude_ = team.altitude + (team.stage < 3 ? 80 * index : 0); // different heights until everybody is in line
         speed_ = model_.cruiseSpeed;
         if (team.stage == 0) {
-            const Vec3 start = off + my * gate - mine * lane;
-            phase_ = text("on the way to the start, %.1f km", norm(flat(start)) / 1000);
-            if (norm(flat(start)) < 8 * v) next();
-            // Different heights until everybody is in line.
-            altitude_ = team.altitude + 80 * index;
-            return steerTo(course(start * -1));
+            // Together over the point first, so that both sides begin at the same moment.
+            const double away = norm(flat(off)), near = std::max(1800.0, 1.4 * radius);
+            phase_ = text("on the way to the point, %.1f km", away / 1000);
+            bool all = true;
+            for (const Traffic* m : members) all = all && norm(flat(offsetNed(*order.point, m->position))) < 1.5 * near;
+            if (all || team.stageTime > 900) next();
+            if (away > near) return steerTo(course(off * -1));
+            return cruise(s, ap, flyOrbit(s, {*order.point, near, true}), dt);
         }
         if (team.stage == 1) {
-            // Round and round at the start until all are there.
-            bool all = true;
-            for (const Traffic* m : members)
-                all = all && norm(flat(offsetNed(*order.point, m->position))) > 0.7 * gate && norm(flat(offsetNed(*order.point, m->position))) < 1.7 * gate;
-            const bool pointing = std::abs(wrapPi(bearing(s.position, *order.point) - track)) < 0.5;
-            phase_ = "waiting at the start";
-            altitude_ = team.altitude + 80 * index;
-            if ((all && pointing && left > 0.6 * gate) || team.stageTime > 300) say("running in"), next();
-            const GeoPoint start = moved(*order.point, my * -gate);
-            return cruise(s, ap, flyOrbit(s, {start, std::max(1800.0, 1.4 * turnRadius(v, model_.bank)), true}), dt);
+            // Out on a line beside the one to come back on.
+            phase_ = text("going out, %.1f km from the point", left / 1000);
+            if (left > gate) say("running in"), next();
+            even(norm(flat(off)) - others);
+            return cruise(s, ap, followLine(s, moved(*order.point, mine * (lane + 2 * radius)), way + kPi), dt);
         }
-        // Everybody at the same distance from the point at the same time: the nearest one slows down.
-        double others = 0;
-        for (const Traffic* m : members) {
-            const Vec3 to = offsetNed(m->position, *order.point);
-            others += dot(to, normalized(flat(m->velocity))) / count;
+        if (team.stage == 2) {
+            phase_ = "turning in";
+            if (std::abs(wrapPi(way - track)) < 0.5) next();
+            return cruise(s, ap, towards(s, way, track, Side::right, model_.bank), dt);
         }
-        const double fast = 0.5 * (others + left) > 0 ? clamp(0.1 * (left - others), -0.18 * v, 0.18 * v) : 0;
-        speed_ = clamp(model_.cruiseSpeed + fast * s.calibrated / v, 1.15 * model_.minSpeed, 0.95 * model_.maxSpeed);
+        if (left > 500) even(others - norm(flat(off)));
         phase_ = text("%.1f km to the point", std::max(0.0, left) / 1000);
         if (left < -2500) return finish(way);
         // Late turns: not beside each other but on the line of its own.
-        return cruise(s, ap, followLine(s, moved(*order.point, mine * lane), way), dt);
+        return cruise(s, ap, followLine(s, moved(*order.point, mine * lane), way, 7), dt);
     }
 
     case T::crossoverBreak: {
@@ -328,6 +329,7 @@ Demand Pilot::flyDisplay(const State& s, Team& team, const std::vector<const Tra
         line.origin.alt = standing ? std::max(s.position.alt - s.heightAboveGround + 600, std::min(s.position.alt, 0.5 * model_.ceiling)) : s.position.alt;
         const double half = 60, entry = 45 * kDeg;
         Pen pen{line.points, out * half - ahead * (standing ? 1500 + r : 1500), ahead};
+        line.apart = index * 100; // their ways to the beginning may cross
         line.points.push_back(pen.at);
         pen.straight(1500);
         // Into the slope of the first half, along the lobe until straight down, and out in front.

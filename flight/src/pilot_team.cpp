@@ -184,6 +184,12 @@ Demand Pilot::flyTeam(const State& s, Team& team, const std::vector<Traffic>& tr
         if (team.place.leader != lead.id) team.place = {};
         team.place.leader = lead.id;
         team.place.right = right, team.place.behind = behind, team.place.above = above;
+        // Nobody follows a leader straight up until the speed is gone: level off and look for it from there.
+        const double steep = climbAngle(pathOf(s));
+        if (steep > 50 * kDeg || (steep > 20 * kDeg && s.calibrated < 1.6 * model_.minSpeed)) {
+            const Vec3 aim = normalized(flat(offsetNed(s.position, lead.position)), flat(pathOf(s)));
+            return steer(s, aim + Vec3{0, 0, 0.1}, tasFor(s, model_.cruiseSpeed), 0.8, s.heightAboveGround, s.position.alt, team.duel.tired, traffic, ownId, ap, dt);
+        }
         return *flyFormation(s, team.place, traffic, ownId, ap, dt); // the leader is there
     };
     const auto shared = [&]() -> Demand {

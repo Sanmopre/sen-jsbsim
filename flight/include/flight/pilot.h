@@ -274,6 +274,7 @@ private:
     struct Line {
         GeoPoint origin;
         std::vector<Vec3> points; // close together, NED from the origin
+        double apart = 0; // m higher on the way to its beginning
         std::size_t next = 0;
         int approach = 0;
         std::size_t smokeFrom = 0, smokeTo = 0; // points between which to make smoke
@@ -298,7 +299,7 @@ private:
     Sideways flyRoute(const State& s, Route& route);
     Sideways flyOrbit(const State& s, const Orbit& orbit) const;
     // Follow the line through `on` along `along`, joining it gently.
-    Sideways followLine(const State& s, const GeoPoint& on, double along) const;
+    Sideways followLine(const State& s, const GeoPoint& on, double along, double brisk = 0) const;
     Sideways flyHolding(const State& s, Holding& h);
     Demand flyClimb(const State& s, Climb& c, const Autopilot& ap, double dt);
     Sideways flyAppointment(const State& s, Appointment& a, double dt);
