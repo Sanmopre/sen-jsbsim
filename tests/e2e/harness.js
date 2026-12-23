@@ -44,7 +44,8 @@ export async function startSen(config = 'config/fleet.yaml', { online = false } 
     const folder = mkdtempSync(join(tmpdir(), 'fleet-')), port = await freePort();
     const file = join(folder, basename(config)); // sen names the program after it
     let text = readFileSync(existsSync(resolve(root, config)) ? resolve(root, config) : resolve(repository, config), 'utf8').replace(/port: \d+/, `port: ${port}`);
-    if (online) text = text.replace(/# (- name: ether)\n  # (  group: 5)/, '$1\n  $2');
+    if (online && !/# - name: ether/.test(text)) throw new Error(`${config} has no ether to switch on`);
+    if (online) text = text.replace(/# (- name: ether)\r?\n  # (  group: 5)/, '$1\n  $2');
     writeFileSync(file, text);
     const sen = spawn(program, ['run', file], { cwd: root, env: surroundings(text), stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '', ended = false;

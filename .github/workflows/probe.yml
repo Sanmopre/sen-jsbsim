@@ -18,12 +18,3 @@ jobs:
           echo "APP=$(cd "$RUNNER_TEMP"/app/fleet-* && pwd -W)" >> "$GITHUB_ENV"; echo "GUESTS=$(cd guests && pwd -W)" >> "$GITHUB_ENV"
           ipconfig //all; ls -la guests
       - run: node tests/probe.mjs plain
-      - run: node tests/probe.mjs virtual
-        env: { SEN_ETHER_ALLOW_VIRTUAL_INTERFACES: "true" }
-      - shell: pwsh
-        run: Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled False
-      - run: node tests/probe.mjs no-firewall
-      - run: node tests/probe.mjs no-firewall-virtual
-        env: { SEN_ETHER_ALLOW_VIRTUAL_INTERFACES: "true" }
-      - run: node tests/probe.mjs no-firewall-virtual-nomulticast
-        env: { SEN_ETHER_ALLOW_VIRTUAL_INTERFACES: "true", SEN_ETHER_DISABLE_BUS_MULTICAST: "true" }
