@@ -242,6 +242,14 @@ struct Weather
   turbulence  : f64  // 0 calm, 1 light, 3 moderate, 5 severe, 7 extreme (MIL-F-8785C)
 }
 
+// What is known of the ground, and from whom.
+struct TerrainStatus
+{
+  connected : bool,  // whether Iris is there to be asked
+  places    : u32,   // whose height is known
+  questions : u32    // to Iris in the last second
+}
+
 // What the instruments of an aircraft show.
 struct Instruments
 {

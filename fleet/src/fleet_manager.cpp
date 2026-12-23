@@ -1,6 +1,7 @@
 #include "contacts.h"
 #include "convert.h"
 #include "effects.h"
+#include "iris_ground.h"
 #include "recordings.h"
 #include "smart_aircraft.h"
 
@@ -50,6 +51,10 @@ public:
         detonations_ = std::make_shared<Detonations>("detonationManager");
         detonationBus_->add(detonations_);
 
+        const double most = getTerrainQuestionsPerSecond();
+        if (!(most >= 0 && most <= 1000)) throw std::runtime_error("terrainQuestionsPerSecond has to be between 0 and 1000");
+        ground_.emplace(api, *this, fleet_->terrain(), getTerrainBus(), most);
+
         contacts_.emplace(api, getPlatformBus(), getContactBus());
 
         const auto recordingBus = api.getSource(getRecordingBus());
@@ -78,6 +83,11 @@ public:
         contacts_->update(api, now, instruments);
         recordings_->advance(now);
         if (away_) return;
+        ground_->update(std::clamp(passed, 0.0, kLongestStep));
+        if ((sinceTerrain_ += passed) >= 1) {
+            sinceTerrain_ = 0;
+            setNextTerrain({ground_->connected(), static_cast<u32>(fleet_->terrain().known()), ground_->takeCount()});
+        }
         fleet_->setVisitors(contacts_->visitors());
         fleet_->advance(std::clamp(passed, 0.0, kLongestStep));
         for (const flight::Shot& first : fleet_->takeLaunches())
@@ -282,6 +292,7 @@ private:
 
     std::shared_ptr<spdlog::logger> log_;
     std::optional<flight::Fleet> fleet_;
+    std::optional<IrisGround> ground_;
     std::optional<Contacts> contacts_;
     std::shared_ptr<sen::ObjectSource> aircraftBus_, entityBus_, effectBus_, detonationBus_;
     std::shared_ptr<Detonations> detonations_;
@@ -292,7 +303,7 @@ private:
     Shown<ShotEntity> shots_;
     std::optional<sen::TimeStamp> time_;
     std::map<std::string, const flight::Model*> waiting_; // for a glider, by the name of who will tow it
-    double sinceInstruments_ = 0;
+    double sinceInstruments_ = 0, sinceTerrain_ = 0;
     std::uint16_t number_ = 0;
 };
 

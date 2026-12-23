@@ -3,6 +3,7 @@
 #include "flight/airframe.h"
 #include "flight/autopilot.h"
 #include "flight/model.h"
+#include "flight/terrain.h"
 
 #include <optional>
 #include <string>
@@ -152,6 +153,9 @@ public:
     // One tick: looks at the aircraft and its surroundings, decides what to ask of the autopilot.
     Demand fly(const State& state, const std::vector<Traffic>& traffic, const std::string& ownId, const Autopilot& autopilot,
                double dt);
+
+    // What the pilot sees of the ground ahead, now and then, and the ground as far as it is known.
+    void see(const Relief& relief, const Terrain* terrain) { relief_ = relief, terrain_ = terrain; }
 
     // Whether it has been in the air for long enough to look out for others.
     bool settled() const { return age_ >= 2; }
@@ -362,6 +366,12 @@ private:
     bool tooLow(const State& s) const;
     void lookOut(const State& s, const std::vector<Traffic>& traffic, const std::string& ownId, double dt);
 
+    // The ground to stay clear of here: what is below, and what comes too soon to climb over at leisure. Above sea level, m.
+    double groundNear(const State& s) const;
+    double groundAt(const GeoPoint& point) const;
+    // Climbs in time for high ground, and in a circle where the way is too short for that. Returns the lowest altitude to fly at.
+    double clearMountains(const State& s, Sideways& turn, double dt);
+
     double tasFor(const State& s, double calibrated) const;
     double limitedSpeed(const State& s, double calibrated) const;
     double turnRadius(double trueSpeed, double bank) const;
@@ -385,6 +395,13 @@ private:
     double avoidAltitude_ = 0;
     double avoidClear_ = 0;
     bool pullingUp_ = false;
+    Relief relief_;
+    const Terrain* terrain_ = nullptr;
+    // Going up in a circle in front of mountains: to which side, or 0 if it does not, and the highest ground that was ahead.
+    double around_ = 0, barrier_ = -1e9;
+    double sinceBarrier_ = 0;   // s since it was last ahead
+    double circled_ = 0;        // s spent in that circle
+    bool climbingOver_ = false;
     bool lowFuel_ = false;
     double bubble_ = 220;       // m that a duel keeps between aircraft, for the next step only
     bool smoke_ = false;

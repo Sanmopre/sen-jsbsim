@@ -85,6 +85,9 @@ keep flying their last task. The web page and the LLM use the same commands.
   and the commander read them as `fleet.Contact`, so that the dead reckoning is in one place.
 - **Cameras go through `cameraManager`.** Iris takes its cameras as objects of a host, whose settings only that host can change, so the
   page asks the fleet for them. The settings are Iris' own types, so there is nothing to translate.
+- **The ground is asked for, not loaded.** Iris answers one place at a time and only knows what it has loaded, so the flight library
+  keeps what it has heard, and works out itself which places matter to somebody soon. The pilots get the highest ground in
+  their way as if it were below them, so that whatever minded the ground before minds mountains too.
 - **The buses are settings.** Each is a property in `config/fleet.yaml`, read by sen itself. Page, commander and tests find them
   through `buses.json` and the fleet manager, so a name is not written down in the code of any of them.
 - **Recordings are made by sen's recorder, and played by the fleet.** The replayer of sen cannot share a program with live
@@ -121,12 +124,12 @@ keep flying their last task. The web page and the LLM use the same commands.
 - [x] 13. Missiles and bullets, only to be seen
 - [x] 14. Recording, and playing any recording of sen
 - [x] 15. The manoeuvres, tactics, formations and displays of the list of ideas, a glider on a rope, and a display team over Huelva
+- [x] 16. The ground from Iris. Tested with a stand-in for Iris; not yet tried with the real one
 
-Not done: take-off and landing, mountains (the pilots take the sea level as ground), failures. Of the manoeuvres and tactics:
+Not done: take-off and landing, failures. Of the manoeuvres and tactics:
 
 - **Cobra:** it needs an engine whose thrust can be turned, and none of the models has one. Pilots refuse it and say so.
-- **Hiding behind mountains or in clouds:** there is no terrain and there are no clouds in the simulation yet. For the same reason
-  the low pass is flown at 150 m above the sea level.
+- **Hiding behind mountains or in clouds:** the pilots know the ground from Iris but not who can see whom, and there are no clouds.
 - **Smoke in colour in Iris:** the RPR FOM has no colour for it. Only the web page shows the colours.
 
 ## Tests
@@ -140,6 +143,7 @@ request GitHub runs the first part of them on a build (`test.yml`), and every en
   attitude against rotation, and that load, angle of attack, speed and roll rate stay inside the limits of the model.
   On top of that each kind of flight has its own aims: does it hold heading, altitude and speed, also in rough air; does a
   loop come out where it began; does a formation keep its places in a turn; does nobody touch in a mock fight.
+  `ground` flies over made-up mountains and counts how often the pilots ask about them.
   Losing an aircraft in a crash fails any test but the one for crashes.
 - **Survival tests** (`survival/...`) fly the same dangers from other starts and in other weather each time: the fight over Huelva, fights with
   little height, and orders of every kind to every model, low over the ground. Nobody may be lost. A failure names the number that repeats it.
@@ -149,6 +153,7 @@ request GitHub runs the first part of them on a build (`test.yml`), and every en
     that extrapolates it (less than half a metre off). Flares come and go, and explosions and collisions arrive as events.
   - `cameras`: every kind of camera and sensor made on the page, as a second program (`tests/guests/iris.yaml`) receives them over the
     network. It answers like Iris but draws nothing, so what the picture looks like is only known once the real Iris is tried.
+  - `terrain`: the stand-in for Iris knows a mountain. An aircraft climbs over it, and the questions are counted.
   - `contacts`: a second program (`tests/guests`) publishes an aircraft, a drone, vehicles, a ship and a submarine over the
     network. The fleet finds them, flies with, over and against them, from the page too, and notices when they are gone.
   - `commander`: an order goes through sen, the commander program and its client library, and comes back. Only the

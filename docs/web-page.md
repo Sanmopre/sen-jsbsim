@@ -160,7 +160,7 @@ Where each camera goes in the window of Iris, and streaming its picture, are set
 
 ## Explosions
 
-Press **Explosion** and click on the ground. It harms nobody. Aircraft that touch each other or reach sea level also explode,
+Press **Explosion** and click on the ground. It harms nobody. Aircraft that touch each other or the ground also explode,
 and are gone. The pilots look out for each other, so that is rare. Either way it is told in the news and on the sen bus.
 
 ![An explosion below an F-16](images/explosion.jpg)

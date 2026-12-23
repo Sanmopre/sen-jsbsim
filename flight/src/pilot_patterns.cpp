@@ -120,9 +120,9 @@ Reply Pilot::flyLine(std::vector<GeoPoint> points)
     if (model_.glider || towSpeed_ > 0) return {false, "not with a glider, nor with one on the rope"};
     if (points.size() < 2) return {false, "a line needs at least two points"};
     if (points.size() > 500) return {false, "a line can have 500 points at most"};
-    const double ground = last_.position.alt - last_.heightAboveGround;
     for (const GeoPoint& p : points) {
         if (!onMap(p)) return {false, "the line leaves the map"};
+        const double ground = groundAt(p);
         if (p.alt < ground + floor_ || p.alt > model_.ceiling)
             return {false, text("the line has to stay between %.0f and %.0f ft", feet(ground + floor_), feet(model_.ceiling))};
     }
