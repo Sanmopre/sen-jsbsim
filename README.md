@@ -66,8 +66,8 @@ cmake --install build --prefix <folder>      # everything in one folder
 cpack --config build/CPackConfig.cmake       # the zip or tar.gz
 ```
 
-GitHub does this for every pull request, tests the unpacked result on both systems, and publishes it when a tag is pushed. The
-tag has to be the version in [CMakeLists.txt](CMakeLists.txt), such as `0.0.1`.
+GitHub does this for every pull request, tests the unpacked result on both systems, and publishes it when `main` has a new version
+number in [CMakeLists.txt](CMakeLists.txt). So to make the next release, change that number.
 
 The page is served on this computer only. To reach it from others set `address: 0.0.0.0` in
 [config/fleet.yaml](config/fleet.yaml), and mind that there is no password.
