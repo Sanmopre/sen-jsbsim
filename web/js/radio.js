@@ -154,7 +154,9 @@ export class Radio {
         voices();
         globalThis.speechSynthesis?.addEventListener?.('voiceschanged', voices);
         this.#save();
-        this.#local();
+        // Only asked when it matters: some browsers without a speech service, such as those for tests, crash on the question.
+        document.querySelector('[data-open=radio_settings]').addEventListener('click', () => this.#local());
+        if (this.settings.local) this.#local();
     }
 
     // Shows whether speech can be understood on this computer, and gets what it takes when `asked` to.
