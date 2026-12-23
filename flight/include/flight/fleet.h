@@ -43,6 +43,7 @@ public:
     std::optional<Flare> releaseFlare(double dt);
 
     static constexpr int kMostBullets = 50;
+    static constexpr int kBulletsPerMinute = 600;
     // Fires bullets straight ahead, one after the other.
     Reply fireBullets(int count);
     // Fires a missile that follows `target`, who has to exist.
@@ -65,6 +66,8 @@ private:
     bool flareToTheRight_ = false;
     int bulletsToFire_ = 0;
     double untilBullet_ = 0; // s
+    std::uint16_t salvos_ = 0, burst_ = 0; // how many there were, and the number of the burst being fired
+    bool burstBegins_ = false;
     std::string missileFor_; // the target of a missile that is about to leave, or empty
 };
 
@@ -101,6 +104,8 @@ public:
     const std::vector<Flare>& flares() const { return flares_; }
     // The missiles and bullets that are flying now.
     const std::vector<Shot>& shots() const { return shots_; }
+    // The first shot of each salvo fired since the last call.
+    std::vector<Shot> takeLaunches();
     // The shots that exploded since the last call. Whoever they reached flies on.
     std::vector<Impact> takeImpacts();
     // The crashes since the last call. The aircraft in them are no longer in the fleet.
@@ -122,6 +127,7 @@ private:
     std::vector<Visitor> visitors_;
     std::vector<Flare> flares_;
     std::vector<Shot> shots_;
+    std::vector<Shot> launches_;
     std::vector<Impact> impacts_;
     std::vector<Crash> crashes_;
     std::uint32_t flareId_ = 0;

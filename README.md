@@ -90,7 +90,7 @@ their last command.
 
 | Bus | What |
 |---|---|
-| `ig.result` | One `rpr.Aircraft` for each aircraft: position with dead reckoning, moving parts, engines, lights, team. One `rpr.Expendables` for each burning flare, and one `rpr.Munition` for each missile or bullet in the air. The `base.MunitionEventSource` called `detonationManager`, whose `munitionDetonation` events are the explosions. For image generators such as Iris. The platforms of other programs are found here |
+| `ig.result` | One `rpr.Aircraft` for each aircraft: position with dead reckoning, moving parts, engines, lights, team. One `rpr.Expendables` for each burning flare, and one `rpr.Munition` for each missile or bullet in the air. The `base.MunitionEventSource` called `detonationManager`, whose `munitionDetonation` events are the explosions. The aircraft that fires sends a `weaponFire`. For image generators such as Iris. The platforms of other programs are found here |
 | `fleet.aircraft` | One [`fleet.SmartAircraft`](fleet/stl/fleet/fleet.stl) for each aircraft: instruments, task, and the commands |
 | `local.contacts` | One [`fleet.Contact`](fleet/stl/fleet/fleet.stl) for each platform of another program. Not sent over the network |
 | `fleet.control` | `fleetManager` (add and remove aircraft, weather, explosions) and `commandManager` (orders in plain language) |

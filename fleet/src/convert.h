@@ -30,6 +30,10 @@ Mission readMission(const flight::Pilot& pilot);
 Reply toReply(const flight::Reply& reply);
 
 sen::util::GeodeticSituation situationOf(const flight::State& state, sen::TimeStamp time);
+// The same in metres along the axes of the earth, as the events of the FOM want it.
+rpr::WorldLocationStruct locationOf(const flight::GeoPoint& position);
+rpr::VelocityVectorStruct velocityOf(const flight::Vec3& velocity, const flight::GeoPoint& position);
+
 rpr::EntityIdentifierStruct identifier(std::uint16_t number);
 
 } // namespace fleet

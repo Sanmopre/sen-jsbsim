@@ -28,6 +28,12 @@ private:
     sen::util::SettableDeadReckoner<rpr::BaseEntityBase<>> spatial_;
 };
 
+// What a missile or a bullet is called and which type it has on the effect bus.
+std::string nameOf(const flight::Shot& shot);
+rpr::EntityTypeStruct typeOf(flight::Shot::Kind kind);
+// Links the detonation of a shot to the weaponFire that it began with.
+rpr::EventIdentifierStruct eventOf(const flight::Shot& shot);
+
 // A missile or a bullet on the effect bus, for as long as it flies.
 class ShotEntity final : public rpr::MunitionBase<> {
     SEN_NOCOPY_NOMOVE(ShotEntity)
@@ -59,7 +65,8 @@ public:
     void tell(const flight::GeoPoint& position, BlastSize size);
 
 private:
-    void tell(const flight::GeoPoint& position, const flight::Vec3& velocity, rpr::DetonationResultCodeEnum8 result,
+    rpr::EventIdentifierStruct nextEvent();
+    void tell(const rpr::EventIdentifierStruct& event, const flight::GeoPoint& position, const flight::Vec3& velocity, rpr::DetonationResultCodeEnum8 result,
               const rpr::EntityTypeStruct& munition, const std::string& from, const std::string& target,
               const std::string& object = {});
 
