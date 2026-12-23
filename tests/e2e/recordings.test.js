@@ -117,6 +117,9 @@ test('what was recorded happens again, and then the fleet goes on from where it 
     await shot('playing');
     await fleet.until(() => !fleet.aircraft.has('mustang'), 8);
     const seen = again();
+    let back; // where it came back, however late this test looks
+    const cameBack = ({ detail: name }) => { if (name === 'viper2') back ??= placeOf(fleet.aircraft.get(name).instruments); };
+    fleet.addEventListener('recorder', () => fleet.addEventListener('added', cameBack), { once: true });
     await fleet.until(isIdle, length + 5);
 
     const way = flown.map(([values]) => JSON.parse(values)), times = flown.map(([, time]) => time);
@@ -129,8 +132,9 @@ test('what was recorded happens again, and then the fleet goes on from where it 
     assert.ok(heard.news.some(text => /the recording is over/.test(text)), heard.news.join('\n'));
 
     await fleet.until(() => fleet.aircraft.size === 4, 5);
-    const back = placeOf(fleet.aircraft.get('viper2').instruments);
-    assert.ok(distanceBetween(left, back) < 500, 'it waited meanwhile');
+    fleet.removeEventListener('added', cameBack);
+    const between = distanceBetween(left, back);
+    assert.ok(between < 500, `it did not wait: it came back ${between} m from where it left`);
     assert.ok((await fleet.order('viper1', 'levelOff')).accepted);
     await sleep(1);
     assert.ok(distanceBetween(back, placeOf(fleet.aircraft.get('viper2').instruments)) > 100, 'it flies on');
@@ -220,7 +224,7 @@ test('a recording that another program made with the recorder of sen', { skip: w
     await page.waitForFunction(() => document.querySelectorAll('#others button').length === 6);
     await sleep(1.5);
     await shot('playing_others');
-    const to = fleet.contacts.get('rafale').samples.at(-1);
+    const to = rafale.samples.at(-1); // also if it has played to the end by now
     const speed = distanceBetween(placeOf(from), placeOf(to)) / ((to.time - from.time) / 1000);
     assert.ok(speed > 100 && speed < 350, `${speed} m/s`);
     await fleet.until(() => isIdle() && fleet.aircraft.size === 4 && !fleet.others.length, 10);
