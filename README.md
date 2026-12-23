@@ -22,7 +22,9 @@ throttle and gear. You say what to do, from a web page or in plain language, and
 - **Web page:** the whole fleet in 3D over real relief, or as a map, with instruments, trails and orders for one or many.
 - **Cameras for Iris:** free ones, attached ones and ones on a gimbal, with daylight and infrared sensors, made on the web page.
 - **Recordings:** record what happens with one button, and play any recording of sen, also those of other programs.
-- **Commander:** a program that turns orders in plain language into commands, with the help of Claude.
+- **Radio:** hold a key and say the order. The pilots answer aloud. Short orders are understood at once, without any language model.
+- **Commander:** a program that turns orders in plain language into commands, with the help of a language model: one that runs on
+  your computer, such as in Ollama, or Claude.
 - **Two scenarios over Huelva, Spain:** fourteen aircraft against five in a mock fight, and a display team of seven with smoke.
 
 ![The web page: an F-16 over the Alps with its instruments and orders](docs/images/overview.jpg)
@@ -44,7 +46,8 @@ sen, JSBSim, Node and all libraries.
   right-click it and choose *Run as a Program*.
 
 The page opens in the browser, with five aircraft over the Alps. **Scenario > Play** starts the mock fight over Huelva. Closing
-the window stops it all. With `ANTHROPIC_API_KEY` set, the [commander](#commander) starts too.
+the window stops it all. The [commander](#commander) starts too when it has a model: with `ANTHROPIC_API_KEY` set, or with a
+local one chosen in `config/commander.json`.
 
 ## Build and run (Linux)
 
@@ -81,17 +84,39 @@ The page is served on this computer only. To reach it from others set `address: 
 
 ## Commander
 
+The commander understands what the [short orders](docs/web-page.md#talking-to-the-pilots) do not, such as "blue team, climb to
+25,000 ft and circle over Huelva". Which language model does the thinking is a setting, `use` in
+[config/commander.json](config/commander.json):
+
+| `use` | Model |
+|---|---|
+| `claude` | Claude Opus 5.6 through the Claude API. The default |
+| `ollama` | One on your computer, in [Ollama](https://ollama.com) |
+| `lmstudio` | One on your computer, in [LM Studio](https://lmstudio.ai) |
+| `other` | Any other with an API like the chat completions of OpenAI: llama.cpp, vLLM, or a service on the internet. Fill in its `url` and `model` |
+
+Then start it, or let the release do so:
+
 ```sh
 cd commander
-npm install
-ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-node main.js
+npm install        # only for Claude
+node main.js       # --use ollama --model qwen3.5:9b and so on come before the settings
 ```
 
-Then write in the page something like "blue team, climb to 25,000 ft and circle over Huelva". It uses Claude Opus 5.6, which
-needs an account with 30-day data retention; `--model` chooses another one. Orders are billed to your account. With each order
-the positions and names of the aircraft are sent to the Claude API. If the commander is off or slow, the aircraft go on with
-their last command.
+- **A local model** has to be able to call tools, and needs a context of 16,000 tokens or more, better 32,000. The orders come with all
+  commands and the whole picture, and a server with less cuts off the beginning without a word. For Ollama:
+  `OLLAMA_CONTEXT_LENGTH=32768 ollama serve`, and `ollama pull qwen3.5:9b`. Tell the commander the same number in `context`. Without a
+  graphics card the first order takes minutes, the next ones less. It was tried with Qwen 3.5 4B.
+  The llama.cpp server wants port 8080 like the fleet, so give it another one.
+- **Claude** needs `ANTHROPIC_API_KEY`, or `ant auth login`
+  ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)). Opus 5.6 needs an account with 30-day data
+  retention. Orders are billed to your account.
+- With each order the positions and names of the aircraft go to the model: with a local one they stay on your computer.
+- A key for another service goes in the environment variable that `keyVariable` names, never in the file.
+- `effort` is how long the model may think, where it knows that setting. `none`, as set for Ollama, answers fastest.
+
+If the commander is off or slow, the aircraft go on with their last command. Another kind of API takes one more file in
+[commander/services/](commander/services.js).
 
 ## On the bus
 

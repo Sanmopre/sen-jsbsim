@@ -83,6 +83,29 @@ function tool(name, description, input_schema) {
     return { name, description, input_schema };
 }
 
+// Small models write "270" for 270, and one name where a list is wanted. What is clear is put right; the rest is for wrong().
+export function tidy(schema, value) {
+    if (typeof value === 'string' && schema.type !== 'string') {
+        if (schema.type === 'number' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value);
+        if (schema.type === 'boolean' && /^(true|false)$/i.test(value)) return /true/i.test(value);
+        if (schema.type === 'array' || schema.type === 'object') {
+            try {
+                const parsed = JSON.parse(value);
+                if (parsed && typeof parsed === 'object') return tidy(schema, parsed);
+            } catch { /* not JSON */ }
+        }
+    }
+    if (schema.type === 'array') {
+        if (value === null || value === undefined) return value;
+        return (Array.isArray(value) ? value : [value]).map(item => tidy(schema.items, item));
+    }
+    if (schema.type === 'object' && value && typeof value === 'object' && !Array.isArray(value)) {
+        return Object.fromEntries(Object.entries(value).filter(([key, item]) => item !== null || schema.required.includes(key))
+            .map(([key, item]) => [key, schema.properties[key] ? tidy(schema.properties[key], item) : item]));
+    }
+    return value;
+}
+
 // Returns what is wrong with a value, or nothing. Covers the part of JSON Schema that is used above.
 export function wrong(schema, value, where = 'input') {
     const type = Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value;
@@ -147,10 +170,11 @@ export function modelsText(fleet) {
 export class Mistake extends Error {}
 
 // Carries out one tool call. Returns text for the model; throws a Mistake when the call makes no sense.
-// wait(seconds) resolves when the time is over, or earlier.
-export async function carryOut(fleet, name, input, wait) {
+// wait(seconds) resolves when the time is over, or earlier. What the pilots answer is added to `heard`: { name, accepted, message }.
+export async function carryOut(fleet, name, given, wait, heard = []) {
     const schema = TOOLS.find(t => t.name === name)?.input_schema;
     if (!schema) throw new Mistake(`there is no tool ${name}`);
+    const input = tidy(schema, given);
     const problem = wrong(schema, input);
     if (problem) throw new Mistake(problem);
     const known = names => {
@@ -178,6 +202,7 @@ export async function carryOut(fleet, name, input, wait) {
     const tell = async (names, method, args) => {
         answers.push(...await Promise.all(names.map(async (n, i) => {
             const reply = await fleet.order(n, method, ...(typeof args === 'function' ? args(n, i) : args));
+            heard.push({ name: n, ...reply });
             return `${n}: ${reply.accepted ? reply.message : `REFUSED, ${reply.message}`}`;
         })));
     };
