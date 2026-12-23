@@ -166,6 +166,17 @@ void straightAndLevel(const std::string& model)
     measure("load, g", w.maxLoad, 0.97, 1.05);
 }
 
+// Where the Mach number limits the speed. The nose must not come up against overspeed there.
+void highUp(const std::string& model)
+{
+    Sky sky;
+    const double altitude = 35000 * kFoot;
+    const Aircraft& a = sky.add("one", model, {}, 0, 0, altitude);
+    sky.fly(120);
+    measure("altitude, m off", a.state().position.alt - altitude, -8, 8);
+    measure("Mach number", a.state().mach, 0.9 * a.model().maxMach, a.model().maxMach);
+}
+
 void turn(const std::string& model)
 {
     for (const double sign : {1.0, -1.0}) {
@@ -753,6 +764,7 @@ int main(int argc, char** argv)
              {"f16", "f16"}, {"f15", "f16"}, {"t38", "t38"}, {"a4", "a4"}, {"p51d", "p51d"}, {"c130", "p51d"}, {"b737", "a320"},
              {"c130", "c130"}, {"c172", "c172"}, {"c310", "c310"}})
         cases.emplace_back("formation/" + w + "-on-" + l, [l = l, w = w] { formation(l, w); });
+    for (const std::string id : {"a320", "b737"}) cases.emplace_back("high/" + id, [id] { highUp(id); });
     cases.emplace_back("avoidance", avoidance);
     cases.emplace_back("chase", chase);
     cases.emplace_back("mock-fight", mockFight);

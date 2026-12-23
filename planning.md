@@ -102,7 +102,7 @@ Not done: take-off and landing, mountains (the pilots take the sea level as grou
 
 `ctest --test-dir build -j 4 --output-on-failure` runs everything in about six minutes. GitHub runs it for each pull request.
 
-- **Flight tests** (`flight/...`, 152 flights, under a minute) run the real JSBSim models without graphics, faster than real
+- **Flight tests** (`flight/...`, 154 flights, under a minute) run the real JSBSim models without graphics, faster than real
   time. In every step of every flight they check that nothing jumps: position against speed, speed against acceleration,
   attitude against rotation, and that load, angle of attack, speed and roll rate stay inside the limits of the model.
   On top of that each kind of flight has its own aims: does it hold heading, altitude and speed, also in rough air; does a

@@ -48,7 +48,8 @@ export class Fleet extends EventTarget {
             properties: ['spatial'], events: false, rateHz: this.rateHz,
             added: (name, values) => { if (values.spatial) this.flares.set(name, flareFrom(values.spatial.value)); },
             removed: name => this.flares.delete(name),
-            changed: (name, values) => { if (values.spatial) this.flares.set(name, flareFrom(values.spatial.value)); },
+            // The last change of a flare can come after its removal.
+            changed: (name, values) => { if (values.spatial && this.flares.has(name)) this.flares.set(name, flareFrom(values.spatial.value)); },
         });
         this.connected = true;
         this.#tell('connected');

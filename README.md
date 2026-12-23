@@ -14,7 +14,13 @@ throttle and gear. You say what to do, from a web page or in plain language, and
 - **Commander:** a program that turns orders in plain language into commands, with the help of Claude.
 - **A scenario over Huelva, Spain:** fourteen aircraft against five in a mock fight, with formations and aerobatics.
 
-What is where, and how it is tested, is in [planning.md](planning.md).
+![The web page: an F-16 over the Alps with its instruments and orders](docs/images/overview.jpg)
+
+## Documentation
+
+- [The web page](docs/web-page.md): every view, order and dialog, with pictures.
+- [On the sen bus](docs/bus.md): what is published, how to show it in Iris, and how to command it from another program.
+- [Plan and design](planning.md): how it works inside, what is where, the decisions, and how it is tested.
 
 ## Build and run (Linux)
 
