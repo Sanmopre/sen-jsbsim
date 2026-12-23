@@ -54,6 +54,7 @@ keep flying their last task. The web page and the LLM use the same commands.
 | `commander/` | The LLM commander, Node 22 |
 | `config/` | The sen configuration |
 | `tools/` | `tune` finds the gains of a model, `get-sen.sh` downloads sen, `play.js` plays the scenario without a browser |
+| `release/` | The release for Windows and Linux: what goes in, and the launcher that starts it all |
 | `tests/` | Flight tests (C++), commander and end-to-end tests (JavaScript) |
 
 ## Decisions
@@ -103,7 +104,7 @@ keep flying their last task. The web page and the LLM use the same commands.
 - [x] 12. Orders about the platforms of other programs
 - [x] 13. Missiles and bullets, only to be seen
 
-Not done: take-off and landing, mountains (the pilots take the sea level as ground), failures, the sen package on Windows.
+Not done: take-off and landing, mountains (the pilots take the sea level as ground), failures.
 
 ## Tests
 
@@ -124,5 +125,7 @@ Not done: take-off and landing, mountains (the pilots take the sea level as grou
   - `commander`: an order goes through sen, the commander program and its client library, and comes back. Only the
     Claude API is played by a local server.
   - `web`: a real browser drives the page: orders to one and to several, a route on the map, adding, removing, weather.
+  - `play`: starts a release the way a person does, also when the port is taken. Only runs on releases (`APP=<folder>`).
+    The other end-to-end tests, except `contacts`, run on the releases too, on Windows and Linux.
   - `huelva`: plays the scenario in about four minutes and watches all 23 aircraft: nobody gets closer than 15 m or
     lower than 60 m, no order is refused, the flying is as wild as it should be, and the simulation keeps up with the clock.

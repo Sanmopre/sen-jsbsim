@@ -1,5 +1,5 @@
 // Starts sen with the real configuration on a free port, for the end-to-end tests.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -7,7 +7,14 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Fleet } from '../../web/js/fleet.js';
 
-export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const windows = process.platform === 'win32';
+
+// Set APP to the folder of a release to test that one instead of the build.
+export const root = process.env.APP ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const program = process.env.APP ? join(root, 'bin', windows ? 'sen.exe' : 'sen') : process.env.SEN ?? 'sen';
+
+// Ends a program and those that it started: sen runs the fleet in a second process on Windows.
+export const end = child => (windows ? spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f']) : child.kill());
 
 export const freePort = () => new Promise(resolve => {
     const server = createServer().listen(0, '127.0.0.1', () => {
@@ -18,7 +25,7 @@ export const freePort = () => new Promise(resolve => {
 
 export const sleep = seconds => new Promise(resolve => setTimeout(resolve, seconds * 1000));
 
-// Needs SEN, the path of the sen program, and the packages of this repository on the library path.
+// Needs APP, or SEN, the path of the sen program, with the packages of this repository on the library path.
 // `online` lets it see other programs, and them see it.
 export async function startSen(config = 'config/fleet.yaml', { online = false } = {}) {
     const folder = mkdtempSync(join(tmpdir(), 'fleet-')), port = await freePort();
@@ -26,7 +33,7 @@ export async function startSen(config = 'config/fleet.yaml', { online = false } 
     let text = readFileSync(join(root, config), 'utf8').replace(/port: \d+/, `port: ${port}`);
     if (online) text = text.replace(/# (- name: ether)\n  # (  group: 5)/, '$1\n  $2');
     writeFileSync(file, text);
-    const sen = spawn(process.env.SEN ?? 'sen', ['run', file], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+    const sen = spawn(program, ['run', file], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '', ended = false;
     sen.stdout.on('data', d => { output += d; });
     sen.stderr.on('data', d => { output += d; });
@@ -42,7 +49,7 @@ export async function startSen(config = 'config/fleet.yaml', { online = false } 
         get running() { return !ended; },
         connect: options => new Fleet(it.socket, options).connect(),
         async stop() {
-            sen.kill();
+            end(sen);
             await Promise.race([gone, sleep(5)]);
             if (!ended) sen.kill('SIGKILL');
             await gone;
