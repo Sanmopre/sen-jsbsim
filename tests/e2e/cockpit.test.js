@@ -174,6 +174,18 @@ test('whoever stays behind the other wins the round', async () => {
     await page.keyboard.press('Escape');
 });
 
+test('alone and one against one, one sits in the cockpit and stays there', async () => {
+    for (const [what, size] of [['free', 1], ['duel', 2]]) {
+        await open(what);
+        await fly();
+        await page.waitForFunction(() => fleetPage.app.cockpit.name === 'pilot1', null, { timeout: 30000 });
+        await sleep(1.5); // the page looks at everybody once the first ones are there
+        assert.equal(await page.evaluate(() => fleetPage.world.view), 'cockpit', what);
+        assert.equal(fleet.aircraft.size, size);
+        await page.keyboard.press('Escape');
+    }
+});
+
 test('two against two, with rounds, and the pilot fights on afterwards', async () => {
     await open('pairs');
     await fly();

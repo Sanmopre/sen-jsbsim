@@ -120,6 +120,8 @@ Every moving part, as it is published on sen, while it moves.
 | **Just fly** | Alone, with any model |
 | **Take over the chosen aircraft** | Whatever it is doing. **Fly it by hand** in its orders does the same |
 
+![Choosing a flight, with all the controls](images/fly-dialog.jpg)
+
 ![In the cockpit over the Alps. The arrow points at the rival, who is out of sight](images/cockpit.jpg)
 
 | | Keyboard | Gamepad |
@@ -143,8 +145,13 @@ or joystick after you press a button on it.
   horizon where it really is. The circle is where the aircraft goes, the small wings where its nose points. The rival has a
   frame, or an arrow when it is out of sight. The scope at the bottom left shows everybody within 10 km from above; a line up or
   down means more than 300 m higher or lower.
+- **`V`** changes to the view from behind, where an artificial horizon takes the place of the lines in the sky.
+- **Talking:** `T` works here as well, held while you speak to the other pilots, and their answers show at the top.
 - **In a mock fight** time counts while you are behind a rival: within 1.5 km, with your nose on it and in the 60 degrees behind
   it. Fifteen seconds win the round, for you or for them. Bullets and missiles are only to be seen, as always, and do not count.
+
+![On the tail of a rival: the bar at the top fills](images/fly-tail.jpg)
+
 - **The stick asks, and the autopilot flies:** the aircraft stays inside its limits, and with the stick in the middle it goes
   straight on. Near the ground your pilot takes over, and gives the aircraft back once it climbs. So it does when nothing
   comes from you for a second, for example because the browser tab is hidden. After you give it back, it goes on with the fight.
@@ -152,6 +159,8 @@ or joystick after you press a button on it.
 - **Collisions are real:** whoever hits another aircraft is gone, and the page offers another go.
 - **Speed brakes** move on every model that has them, but in the F-16 and the F-15 they do not slow it down, because the
   JSBSim files of these two leave their drag out.
+
+![The view from behind](images/fly-behind.jpg)
 
 Several people can fly at the same time, each in a browser of their own, if the page is
 [open to other computers](../README.md#build-and-run-linux).

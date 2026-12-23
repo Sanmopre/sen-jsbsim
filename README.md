@@ -30,6 +30,8 @@ throttle and gear. You say what to do, from a web page or in plain language, and
 
 ![The web page: an F-16 over the Alps with its instruments and orders](docs/images/overview.jpg)
 
+![Flying yourself: the cockpit over the Alps, with a rival out of sight to the left](docs/images/cockpit.jpg)
+
 ## Documentation
 
 - [The web page](docs/web-page.md): every view, order and dialog, with pictures.

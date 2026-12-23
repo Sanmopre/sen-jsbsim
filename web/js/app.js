@@ -618,7 +618,7 @@ fleet.addEventListener('added', ({ detail: name }) => {
     if (fleet.aircraft.size === 1) {
         begin(fleet.aircraft.get(name));
         // The others follow at once; wait for them before pointing the camera.
-        setTimeout(() => { if (!stopScenario) { world.frame([...fleet.aircraft.keys()]); setView(world.view, null); } }, 300);
+        setTimeout(() => { if (!stopScenario && !app.cockpit.name) { world.frame([...fleet.aircraft.keys()]); setView(world.view, null); } }, 300);
     }
     if (contactRows.has(name)) showContacts();
     else world.add(name);
