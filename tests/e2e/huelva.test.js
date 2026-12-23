@@ -1,7 +1,7 @@
 // Plays the Huelva scenario from beginning to end, a little shortened, and watches every aircraft all the time.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startSen } from './harness.js';
+import { metres, startSen } from './harness.js';
 import * as huelva from '../../web/scenarios/huelva.js';
 
 const FIGHT = 100, FLY_PAST = 45; // s; about three and a half minutes in all
@@ -16,11 +16,6 @@ after(async () => {
     fleet?.close();
     await sen?.stop();
 });
-
-const metres = (a, b) => {
-    const x = (b.longitudeDeg - a.longitudeDeg) * 111320 * Math.cos((a.latitudeDeg * Math.PI) / 180), y = (b.latitudeDeg - a.latitudeDeg) * 111320;
-    return Math.hypot(x, y, (b.altitudeFt - a.altitudeFt) * 0.3048);
-};
 
 test('nineteen aircraft fight for position, two show aerobatics, and nobody gets hurt', { timeout: 400000 }, async t => {
     const twins = new Set(), news = [], said = [];

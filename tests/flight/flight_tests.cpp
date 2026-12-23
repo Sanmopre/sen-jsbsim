@@ -10,6 +10,7 @@
 #include <functional>
 #include <map>
 #include <sstream>
+#include <tuple>
 #include <vector>
 
 using namespace flight;
@@ -49,7 +50,7 @@ public:
     explicit Watch(const Aircraft& aircraft) : a_(aircraft), last_(aircraft.state()) {}
 
     double maxLoad = -99, minLoad = 99, maxBank = 0, maxSlip = 0, lowest = 1e9, highest = -1e9, slowest = 1e9, fastest = 0;
-    bool calm = true; // no turbulence and no wind change
+    bool stalls = false; // is meant to fly past the stall
 
     void look()
     {
@@ -70,12 +71,14 @@ public:
         const double turned = std::acos(clamp(dot(s.forward, last_.forward), -1, 1));
         const double rates = std::hypot(s.rates.y, s.rates.z);
         check(turned < (rates + 0.05) * dt + 0.002, who + "the nose jumped");
-        check(std::abs(s.rates.x) < 1.35 * m.rollRate + 0.1, who + "rolls at " + str(degrees(s.rates.x)) + " deg/s");
-        check(std::abs(s.rates.x - last_.rates.x) < 6 * m.rollAccel * dt + 0.02, who + "the roll starts with a jerk");
+        if (!stalls) {
+            check(std::abs(s.rates.x) < 1.35 * m.rollRate + 0.1, who + "rolls at " + str(degrees(s.rates.x)) + " deg/s");
+            check(std::abs(s.rates.x - last_.rates.x) < 6 * m.rollAccel * dt + 0.02, who + "the roll starts with a jerk");
+            check(s.alpha < m.maxAlpha + 0.05, who + "angle of attack " + str(degrees(s.alpha)) + " deg");
+        }
 
         // Stays within what the airframe takes.
         check(s.load < 1.08 * m.maxLoad + 0.1 && s.load > m.minLoad - 0.4, who + str(s.load) + " g");
-        check(s.alpha < m.maxAlpha + 0.05, who + "angle of attack " + str(degrees(s.alpha)) + " deg");
         check(s.calibrated < 1.06 * m.maxSpeed, who + "too fast, " + str(s.calibrated / kKnot) + " kt");
         check(s.heightAboveGround > 30, who + "too low, " + str(s.heightAboveGround) + " m");
         for (const EngineState& e : s.engines) check(e.running, who + "an engine stopped");
@@ -496,6 +499,260 @@ void figure(const std::string& model, Figure f)
     }
 }
 
+struct FigureCase { const char* name; Figure figure; double altitude; const char* refusedBy; };
+const FigureCase kMoreFigures[] = {
+    {"cuban-eight", Figure::cubanEight, 3500, ""},
+    {"reverse-half-cuban-eight", Figure::reverseHalfCubanEight, 5000, ""},
+    {"lazy-eight", Figure::lazyEight, 3500, ""},
+    {"chandelle", Figure::chandelle, 3500, ""},
+    {"slow-roll", Figure::slowRoll, 3500, ""},
+    {"four-point-roll", Figure::fourPointRoll, 3500, ""},
+    {"eight-point-roll", Figure::eightPointRoll, 3500, ""},
+    {"knife-edge", Figure::knifeEdge, 3500, ""},
+    {"inverted-flight", Figure::invertedFlight, 3500, ""},
+    {"vertical-roll", Figure::verticalRoll, 3500, ""},
+    {"hammerhead", Figure::hammerhead, 3500, "f15 f16 t38"},
+    {"humpty-bump", Figure::humptyBump, 3500, ""},
+    {"square-loop", Figure::squareLoop, 3500, ""},
+    {"clover-leaf", Figure::cloverLeaf, 3500, ""},
+    {"outside-loop", Figure::outsideLoop, 9000, "f15 p51d t38"},
+    {"bunt", Figure::bunt, 9000, "f15 f16 p51d t38"},
+    {"snap-roll", Figure::snapRoll, 5000, "a4 f15 t38"},
+    {"spin", Figure::spin, 6500, "f16 p51d t38"},
+    {"tailslide", Figure::tailslide, 5000, "f15 p51d"},
+    {"falling-leaf", Figure::fallingLeaf, 6500, "f15 p51d"},
+    {"cobra", Figure::cobra, 6500, "a4 f15 f16 p51d t38"},
+};
+
+void anotherFigure(const std::string& model, const FigureCase& c)
+{
+    Sky sky;
+    const bool prop = model == "p51d";
+    Aircraft& a = sky.add("one", model, {}, 0, 0, prop ? std::min(c.altitude, 4000.0) : c.altitude);
+    const std::string task = a.pilot().task();
+    const Reply reply = a.pilot().flyFigure(c.figure, true);
+    if (std::string(c.refusedBy).find(model) != std::string::npos) {
+        refuse(reply);
+        check(!reply.message.empty() && a.pilot().task() == task, "refused without a word, or changed the task");
+        return;
+    }
+    accept(reply);
+    using F = Figure;
+    const F f = c.figure;
+    Watch& w = sky.watches.at("one");
+    w.stalls = f == F::hammerhead || f == F::snapRoll || f == F::spin || f == F::tailslide || f == F::fallingLeaf || f == F::humptyBump;
+    double onBack = 0, onEdge = 0, turned = 0, steepest = 0, alpha = 0, backwards = 0;
+    const double altitude = a.state().position.alt;
+    const double t = sky.fly(330, [&] {
+        const State& s = a.state();
+        const double dt = Airframe::kStep;
+        if (s.down.z < -0.8) onBack += dt;
+        if (std::abs(s.down.z) < 0.35 && std::abs(s.forward.z) < 0.4) onEdge += dt;
+        turned += s.rates.x * dt;
+        steepest = std::max(steepest, -s.forward.z);
+        alpha = std::max(alpha, s.alpha);
+        if (dot(s.airVelocity, s.forward) < 0) backwards += dt;
+        return sky.heard("finished");
+    });
+    check(sky.heard("finished") && !sky.heard("cannot reach") && !sky.heard("abandoned") && !sky.heard("too low"), "did not finish");
+    measure("time, s", t, 5, 320);
+    if (f == F::slowRoll || f == F::fourPointRoll || f == F::eightPointRoll || f == F::snapRoll) measure("rolled, deg", degrees(turned), 270, 460);
+    if (f == F::invertedFlight) measure("on its back, s", onBack, 7, 30);
+    if (f == F::knifeEdge) measure("on its edge, s", onEdge, 3, 30);
+    if (f == F::verticalRoll || f == F::hammerhead || f == F::humptyBump || f == F::tailslide || f == F::squareLoop) measure("steepest, sine", steepest, 0.95, 1);
+    if (f == F::spin || f == F::fallingLeaf) measure("past the stall, deg", degrees(alpha), degrees(a.model().maxAlpha), 90);
+    if (f == F::spin) measure("turns", std::abs(degrees(turned)) / 360, 1.5, 9);
+    if (f == F::tailslide) measure("slid backwards, s", backwards, 0.5, 20);
+    if (f == F::cubanEight || f == F::cloverLeaf || f == F::lazyEight || f == F::outsideLoop || f == F::squareLoop) {
+        const double course = std::atan2(a.state().velocity.y, a.state().velocity.x);
+        if (f != F::cloverLeaf || t < 320) measure("course at the end, deg off", degrees(std::abs(wrapPi(course))), 0, 20);
+    }
+    if (f == F::chandelle) measure("height gained, m", a.state().position.alt - altitude, 800, 5000);
+    if (f == F::bunt) measure("height lost, m", altitude - a.state().position.alt, 1000, 8000);
+    if (f == F::outsideLoop || f == F::bunt) measure("most pull, g", w.maxLoad, 0.9, 2);
+    w.stalls = false;
+    sky.fly(45);
+    measure("bank afterwards, deg", degrees(std::abs(a.state().roll)), 0, 5);
+    measure("load afterwards, g", a.state().load, 0.6, 1.4); // some are still on the way back to an altitude
+}
+
+void sequence()
+{
+    Sky sky;
+    Aircraft& a = sky.add("one", "f16", {}, 0, 0, 3500);
+    accept(a.pilot().flyFigures({Figure::loop, Figure::slowRoll, Figure::immelmann}, true));
+    sky.fly(300, [&] { return sky.heard("Immelmann turn finished"); });
+    check(sky.heard("loop finished") && sky.heard("slow roll finished") && sky.heard("Immelmann turn finished"), "did not fly all three");
+    refuse(a.pilot().flyFigures({}, true));
+    refuse(a.pilot().flyFigures({Figure::splitS, Figure::splitS, Figure::splitS, Figure::splitS, Figure::splitS, Figure::splitS}, true));
+}
+
+// ---------------------------------------------------------------------------------------------- patterns and exercises
+
+void holding(const std::string& model)
+{
+    for (const double inbound : {0.0, 120 * kDeg, 240 * kDeg}) {
+        Sky sky;
+        Aircraft& a = sky.add("one", model);
+        const double v = a.state().airspeed, radius = v * v / (kGravity * std::tan(a.model().bank)), leg = 15 * v + 2 * radius;
+        const GeoPoint fix = moved(a.state().position, {4 * radius + 5000, 2000, 0});
+        const bool right = inbound < 3;
+        accept(a.pilot().holdOver(fix, inbound, leg, right));
+        const double round = (2 * kPi * radius + 2 * leg) / v;
+        sky.fly((4 * radius + 9000) / v + round);
+        // From now on it has to come by once a round, on the right course and within the racetrack.
+        int passes = 0;
+        bool near = false;
+        double off = 0, farthest = 0;
+        const Vec3 ahead{std::cos(inbound), std::sin(inbound), 0};
+        sky.fly(2.5 * round, [&] {
+            const Vec3 gap = offsetNed(fix, a.state().position);
+            const bool now = std::hypot(gap.x, gap.y) < 0.25 * radius + 100 && dot(a.state().velocity, ahead) > 0;
+            if (now && !near) ++passes;
+            if (now) off = std::max(off, std::acos(clamp(dot(normalized({a.state().velocity.x, a.state().velocity.y, 0}), ahead), -1, 1)));
+            near = now;
+            farthest = std::max(farthest, std::hypot(gap.x, gap.y));
+            return false;
+        });
+        measure("times over the point", passes, 2, 4);
+        measure("course over the point, deg off", degrees(off), 0, 25);
+        measure("farthest, part of the racetrack", farthest / (leg + 3 * radius), 0.3, 1.2);
+        measure("altitude error, m", a.state().position.alt - a.model().cruiseAltitude, -15, 15);
+    }
+    Sky sky;
+    refuse(sky.add("one", model).pilot().holdOver({47, 11, 0}, 0, 100, true));
+}
+
+void searching(const std::string& model)
+{
+    for (const Search pattern : {Search::ladder, Search::expandingSquare, Search::sector}) {
+        Sky sky;
+        Aircraft& a = sky.add("one", model);
+        const double v = a.state().airspeed, radius = v * v / (kGravity * std::tan(a.model().bank));
+        const double space = 2.5 * radius, size = 4 * space;
+        const GeoPoint centre = moved(a.state().position, {size, 0, 0});
+        accept(a.pilot().search(pattern, centre, 0.5, size, space));
+        // How much of the area has been within half a line's distance, on a grid.
+        constexpr int n = 20;
+        bool seen[n][n] = {};
+        const double t = sky.fly(60 * size / v, [&] {
+            const Vec3 gap = offsetNed(centre, a.state().position);
+            for (int i = 0; i < n; ++i)
+                for (int k = 0; k < n; ++k) {
+                    const Vec3 cell{((i + 0.5) / n - 0.5) * size, ((k + 0.5) / n - 0.5) * size, 0};
+                    if (std::hypot(gap.x - cell.x, gap.y - cell.y) < 0.6 * space) seen[i][k] = true;
+                }
+            return sky.heard("finished");
+        });
+        check(sky.heard("finished"), "never finished the search");
+        int found = 0, all = 0;
+        for (int i = 0; i < n; ++i)
+            for (int k = 0; k < n; ++k)
+                if (std::hypot(i + 0.5 - n / 2, k + 0.5 - n / 2) < n / 2) ++all, found += seen[i][k];
+        if (verbose) std::printf("      %.0f s\n", t);
+        measure("part of the area looked at", double(found) / all, pattern == Search::sector ? 0.6 : 0.9, 1);
+    }
+}
+
+void arrival(const std::string& model)
+{
+    for (const double factor : {0.95, 1.1, 2.0}) { // a bit faster, a bit slower, and with time to kill
+        Sky sky;
+        Aircraft& a = sky.add("one", model);
+        const double v = a.state().airspeed, far = 260 * v;
+        const GeoPoint point = moved(a.state().position, {far, 0.2 * far, 0});
+        const double due = std::hypot(far, 0.2 * far) / v * factor;
+        accept(a.pilot().arriveAt(point, due));
+        double nearest = 1e9, when = 0;
+        sky.fly(due + 60, [&] {
+            const Vec3 gap = offsetNed(point, a.state().position);
+            const double d = std::hypot(gap.x, gap.y);
+            if (sky.time > 0.8 * due && d < nearest) nearest = d, when = sky.time;
+            return false;
+        });
+        measure("nearest, m", nearest, 0, 400);
+        measure("late by, s", when - due, -6, 6);
+    }
+    Sky sky;
+    Aircraft& a = sky.add("one", model);
+    refuse(a.pilot().arriveAt(moved(a.state().position, {100000, 0, 0}), 60));
+}
+
+void drawnLine(const std::string& model)
+{
+    Sky sky;
+    Aircraft& a = sky.add("one", model);
+    const double v = a.state().airspeed, radius = v * v / (kGravity * std::tan(a.model().bank));
+    std::vector<GeoPoint> points;
+    for (int i = 0; i < 10; ++i)
+        points.push_back(moved(a.state().position, {4000 + 1.8 * radius * i, 1.2 * radius * std::sin(i * 0.8), -90 * (1 - std::cos(i * 0.6))}));
+    accept(a.pilot().flyLine(points));
+    std::vector<double> nearest(points.size(), 1e9);
+    sky.fly((8000 + 60 * radius) / v, [&] {
+        for (std::size_t i = 0; i < points.size(); ++i) nearest[i] = std::min(nearest[i], distance(points[i], a.state().position));
+        return sky.heard("finished");
+    });
+    check(sky.heard("finished"), "never came to its end");
+    // It joins the line near its beginning.
+    for (std::size_t i = 0; i < nearest.size(); ++i) measure("passes a point of the line at, m", nearest[i], 0, (i ? 0.12 : 0.25) * radius + 40);
+    refuse(a.pilot().flyLine({points[0]}));
+}
+
+void exercise(const std::string& model, Exercise e)
+{
+    Sky sky;
+    const Model& m = *sky.fleet.findModel(model);
+    const double altitude = e == Exercise::emergencyDescent ? std::min(9000.0, 0.8 * m.ceiling) : m.cruiseAltitude;
+    Aircraft& a = sky.add("one", model, {}, 0, 0, e == Exercise::lowPass ? 1500 : altitude);
+    accept(a.pilot().flyExercise(e));
+    Watch& w = sky.watches.at("one");
+    double light = 0, fastest = 0, sinking = 0;
+    sky.fly(900, [&] {
+        if (std::abs(a.state().load) < 0.15) light += Airframe::kStep;
+        fastest = std::max(fastest, a.state().mach);
+        sinking = std::max(sinking, a.state().velocity.z);
+        return sky.heard("finished");
+    });
+    check(sky.heard("finished"), "never finished");
+    switch (e) {
+    case Exercise::zoomClimb: measure("height gained, m", w.highest - m.cruiseAltitude, 200, 12000); break;
+    case Exercise::emergencyDescent: measure("sinks at, m/s", sinking, 15, 250); break;
+    case Exercise::slowFlight: measure("slowest, part of the least speed", w.slowest / m.minSpeed, 0.6, 1.1); break;
+    case Exercise::supersonicDash: measure("Mach number", fastest, 1.05, 3); break;
+    case Exercise::weightless: measure("weightless for, s", light, 10, 400); break;
+    case Exercise::lowPass: measure("lowest, m", w.lowest, 100, 250); break;
+    case Exercise::glide: measure("height lost, m", m.cruiseAltitude - w.lowest, 200, 9000); break;
+    case Exercise::highAlphaPass: measure("least speed, part of the least speed", w.slowest / m.minSpeed, 0.6, 1.2); break;
+    }
+    sky.fly(60);
+    measure("bank afterwards, deg", degrees(std::abs(a.state().roll)), 0, 5);
+}
+
+void byHand()
+{
+    Sky sky;
+    Aircraft& a = sky.add("one", "f16", {}, 0, 0, 3000);
+    double turned = 0;
+    for (int i = 0; i < 40; ++i) {
+        accept(a.pilot().takeStick(0.15, 0, 0, 0.8));
+        sky.fly(0.05, [&] { return turned = std::max(turned, a.state().roll), false; });
+    }
+    measure("rolls to the right, deg", degrees(turned), 10, 180);
+    check(a.pilot().task() == "flown by hand", a.pilot().task());
+    // Nobody at the stick any more.
+    sky.fly(30);
+    check(a.pilot().task() != "flown by hand", "waits for a hand that never comes");
+    measure("bank afterwards, deg", degrees(std::abs(a.state().roll)), 0, 5);
+    // Straight at the sea: the pilot takes over in time.
+    sky.watches.at("one").stalls = true; // hands know no limits
+    for (int i = 0; i < 1200 && !sky.heard("too low") && !sky.heard("taking over"); ++i) {
+        a.pilot().takeStick(0, a.state().pitch > -40 * kDeg ? -0.25 : 0.05, 0, 0.7);
+        sky.fly(0.05);
+    }
+    sky.fly(20);
+    measure("lowest, m", sky.watches.at("one").lowest, 60, 1500);
+}
+
 // ---------------------------------------------------------------------------------------------- several aircraft
 
 void formation(const std::string& leader, const std::string& wingman)
@@ -707,6 +964,325 @@ void circling(const std::string& model)
         sky.fly(120);
         measure(who + ": height after a command, m", two.state().position.alt - slow.altitude, 1450, 1550);
     }
+}
+
+// The nearest that any two of them come to each other.
+struct Apart {
+    double nearest = 1e9;
+    std::string who;
+    void look(const Sky& sky)
+    {
+        const auto& all = sky.fleet.aircraft();
+        for (auto a = all.begin(); a != all.end(); ++a)
+            for (auto b = all.begin(); b != a; ++b) {
+                const double d = norm(offsetNed(a->second->state().position, b->second->state().position));
+                if (d < nearest) nearest = d, who = b->first + " and " + a->first + " at " + str(sky.time) + " s";
+            }
+    }
+    void check(double least) const { measure("nearest to each other, m (" + who + ")", nearest, least, 1e9); }
+};
+
+double angle(const Vec3& a, const Vec3& b) { return std::acos(clamp(dot(normalized(a), normalized(b)), -1, 1)); }
+
+// Whether a is behind b, close, and pointing at it.
+bool behind(const Aircraft& a, const Aircraft& b)
+{
+    const Vec3 gap = offsetNed(a.state().position, b.state().position);
+    return norm(gap) < 1500 && angle(gap, a.state().velocity) < 0.6 && angle(gap, b.state().velocity) < 0.8;
+}
+
+// One against one. The rival turns, sits on our tail, or flies the same.
+void tactic(Tactic what)
+{
+    using T = Tactic;
+    const bool chased = what == T::breakTurn || what == T::defensiveSpiral || what == T::extend;
+    const bool both = what == T::flatScissors || what == T::rollingScissors;
+    const bool fight = what == T::energyFight || what == T::anglesFight;
+    const std::string rival = what == T::anglesFight ? "p51d" : what == T::energyFight ? "f16" : both ? "f16" : "t38";
+    Sky sky;
+    Aircraft& one = sky.add("one", what == T::energyFight ? "f15" : "f16", {}, 0, 0, 5000);
+    const Vec3 offset = both ? Vec3{0, 700, 0} : chased ? Vec3{-900, -60, 0} : fight ? Vec3{12000, 500, 0} : Vec3{1400, -150, 0};
+    Aircraft& two = sky.add("two", rival, offset, fight ? kPi : 0, 0, 5000);
+    sky.fly(1);
+    if (chased) accept(two.pilot().chase("one", 300));
+    else if (both) accept(two.pilot().useTactic(what, "one"));
+    else if (fight) accept(two.pilot().mockFight({"one"}));
+    else accept(two.pilot().hardTurn(170 * kDeg, Side::right, 3));
+    accept(one.pilot().useTactic(what, "two"));
+    check(one.pilot().task().find(toString(what)) == 0, one.pilot().task());
+    Apart apart;
+    double tail = 0, shaken = 0;
+    sky.fly(fight ? 150 : 90, [&] {
+        apart.look(sky);
+        if (behind(one, two)) tail += Airframe::kStep;
+        if (sky.time > 30 && !behind(two, one)) shaken += Airframe::kStep;
+        return false;
+    });
+    apart.check(25);
+    if (chased) measure("without the rival behind, s of the last 60", shaken, 20, 61);
+    else if (!both && !fight) measure("time behind the rival, s", tail, 15, 90);
+    accept(one.pilot().levelOff());
+    refuse(one.pilot().useTactic(what, "nobody"));
+}
+
+// Meets an airliner, ends behind it or beside it.
+void interception(Tactic what)
+{
+    for (const Vec3 from : {Vec3{40000, 3000, 0}, Vec3{10000, 30000, 0}}) {
+        Sky sky;
+        Aircraft& one = sky.add("one", "f16", {}, 0, 0, 6000);
+        Aircraft& two = sky.add("two", "a320", from, from.x > 20000 ? kPi : -kPi / 2, 0, 7000);
+        accept(one.pilot().useTactic(what, "two"));
+        Apart apart;
+        const auto gap = [&] { return offsetNed(one.state().position, two.state().position); };
+        bool rocked = false;
+        sky.fly(420, [&] {
+            apart.look(sky);
+            rocked = rocked || (norm(gap()) < 400 && std::abs(one.state().roll) > 20 * kDeg);
+            return false;
+        });
+        measure("distance at the end, m", norm(gap()), 20, 2500);
+        measure("course against the other one, deg", degrees(angle(one.state().velocity, two.state().velocity)), 0, 30);
+        apart.check(40);
+        if (what == Tactic::identify) check(rocked, "never rocked its wings beside it");
+    }
+}
+
+struct TeamCase { const char* name; TeamTactic what; int members; const char* model; int rivals; const char* rivalModel; char scene; double seconds; };
+// scene: a, the rivals attack from far; c, they sit behind the team; n, nobody attacks.
+const TeamCase kTeamCases[] = {
+    {"wingman", TeamTactic::wingman, 2, "f16", 1, "t38", 'a', 150},
+    {"bracket", TeamTactic::bracket, 2, "f16", 1, "t38", 'a', 150},
+    {"pincer", TeamTactic::pincer, 4, "f16", 2, "t38", 'a', 150},
+    {"high-low", TeamTactic::highLow, 4, "f16", 2, "t38", 'a', 150},
+    {"decoy", TeamTactic::decoy, 5, "f16", 2, "f15", 'a', 180},
+    {"share-rivals", TeamTactic::shareRivals, 6, "f16", 3, "t38", 'a', 150},
+    {"drag-and-bag", TeamTactic::dragAndBag, 2, "f16", 1, "t38", 'c', 120},
+    {"sandwich", TeamTactic::sandwich, 2, "t38", 1, "f16", 'c', 120},
+    {"split", TeamTactic::split, 2, "f16", 1, "t38", 'c', 120},
+    {"weave", TeamTactic::weave, 2, "f16", 1, "t38", 'c', 150},
+    {"weave-alone", TeamTactic::weave, 2, "c130", 1, "t38", 'n', 200},
+    {"lufbery", TeamTactic::lufbery, 6, "p51d", 1, "f16", 'n', 300},
+    {"regroup", TeamTactic::regroup, 8, "f15", 1, "f16", 'n', 240},
+    {"patrol", TeamTactic::patrol, 4, "f16", 1, "f15", 'n', 500},
+    {"patrol-attacked", TeamTactic::patrol, 4, "f16", 2, "f15", 'a', 300},
+    {"escort", TeamTactic::escort, 4, "f16", 2, "t38", 'n', 240},
+    {"escort-attacked", TeamTactic::escort, 4, "f16", 2, "t38", 'g', 300},
+    {"sweep", TeamTactic::sweep, 6, "f15", 2, "t38", 'a', 300},
+};
+
+void teamTactic(const TeamCase& c)
+{
+    using T = TeamTactic;
+    Sky sky;
+    const bool far = c.what == T::patrol || c.what == T::escort || c.what == T::sweep;
+    const double altitude = c.model == std::string("c130") ? 5000 : 4500;
+    TeamOrder order;
+    order.tactic = c.what;
+    std::vector<Aircraft*> team, rivals;
+    for (int i = 0; i < c.members; ++i) {
+        order.members.push_back("a" + str(i));
+        team.push_back(&sky.add(order.members.back(), c.model, {-120.0 * i, (i % 2 ? 200.0 : -200.0) * ((i + 1) / 2), 0}, 0, 0, altitude));
+    }
+    Aircraft* charge = nullptr;
+    if (c.what == T::escort) charge = &sky.add("big", "a320", {800, 0, 0}, 0, 0, altitude + 300), order.charge = "big";
+    for (int i = 0; i < c.rivals; ++i) {
+        order.rivals.push_back("b" + str(i));
+        const Vec3 place = c.scene == 'c' ? Vec3{-1500, 150.0 + 300 * i, 0} : Vec3{(far ? 45000 : c.scene == 'n' ? 60000 : 22000) + 150.0 * i, 300.0 * i, 0};
+        rivals.push_back(&sky.add(order.rivals.back(), c.rivalModel, place, c.scene == 'c' ? 0 : kPi, 0, altitude));
+    }
+    sky.fly(3);
+    for (Aircraft* rival : rivals) {
+        if (c.scene == 'c') accept(rival->pilot().chase(c.what == T::dragAndBag ? "a0" : order.members.back(), 300));
+        if (c.scene == 'a') accept(rival->pilot().mockFight(order.members));
+        if (c.scene == 'g') accept(rival->pilot().chase("big", 500));
+    }
+    const GeoPoint home = moved({47, 11, altitude}, {c.what == T::sweep ? 25000.0 : 12000.0, 0, 0});
+    if (c.what == T::patrol || c.what == T::sweep) order.point = home;
+    order.size = c.what == T::lufbery ? 3000 : c.what == T::sweep ? 30000 : 20000;
+    for (Aircraft* a : team) accept(a->pilot().flyTogether(order));
+    Apart apart;
+    double tail = 0, farthest = 0;
+    sky.fly(c.seconds, [&] {
+        apart.look(sky);
+        bool any = false;
+        for (const Aircraft* a : team) {
+            for (const Aircraft* b : rivals) any = any || behind(*a, *b);
+            if (sky.time > 0.6 * c.seconds) {
+                const Vec3 gap = offsetNed(charge ? charge->state().position : c.what == T::patrol ? home : team[0]->state().position, a->state().position);
+                farthest = std::max(farthest, std::hypot(gap.x, gap.y));
+            }
+        }
+        if (any) tail += Airframe::kStep;
+        return false;
+    });
+    apart.check(25);
+    if (c.scene != 'n') measure("somebody is behind a rival, s", tail, c.what == T::split || c.what == T::weave ? 3 : 8, c.seconds);
+    if (c.scene == 'n') measure("farthest from where they should be, m", farthest, 0, c.what == T::patrol ? 24000 : 8000);
+    for (const Aircraft* a : team) check(!a->pilot().task().empty(), "no task");
+}
+
+void teamRefusals()
+{
+    Sky sky;
+    Aircraft& a = sky.add("a", "f16");
+    sky.add("b", "f16", {500, 500, 0});
+    sky.fly(1);
+    TeamOrder order;
+    order.tactic = TeamTactic::bracket;
+    order.members = {"a"};
+    order.rivals = {"b"};
+    refuse(a.pilot().flyTogether(order)); // takes two
+    order.members = {"x", "y"};
+    refuse(a.pilot().flyTogether(order)); // not one of them
+    order.members = {"a", "b"};
+    order.rivals = {};
+    refuse(a.pilot().flyTogether(order)); // against nobody
+    order.tactic = TeamTactic::skyWriting;
+    refuse(a.pilot().flyTogether(order)); // where, and what?
+}
+
+// A loop or a roll of the leader: the others stay in their places all the way round.
+void figureTogether(const std::string& model, Figure f)
+{
+    Sky sky;
+    Aircraft& lead = sky.add("a0", model, {}, 0, 0, 3000);
+    const Vec3 places[] = {{45, 45, 0}, {-45, 45, 0}, {0, 90, -10}}; // right, behind, above
+    for (int i = 0; i < 3; ++i) {
+        const Vec3 p = places[i];
+        Aircraft& a = sky.add("a" + str(i + 1), model, {-p.y, p.x, -p.z}, 0, 0, 3000);
+        accept(a.pilot().joinFormation("a0", p.x, p.y, p.z));
+    }
+    sky.fly(20);
+    accept(lead.pilot().flyFigure(f, true));
+    Apart apart;
+    double farthest = 0;
+    int inverted = 0;
+    const std::string done = std::string("a0: ") + toString(f) + " finished";
+    std::map<std::string, bool> onBack;
+    sky.fly(200, [&] {
+        apart.look(sky);
+        for (const auto& [name, a] : sky.fleet.aircraft()) {
+            farthest = std::max(farthest, norm(offsetNed(lead.state().position, a->state().position)));
+            if (a->state().down.z < -0.7 && !onBack[name]) onBack[name] = true, ++inverted;
+        }
+        return sky.heard(done);
+    });
+    check(sky.heard(done), "never finished");
+    apart.check(20);
+    measure("farthest from the leader, m", farthest, 80, 260);
+    if (f == Figure::loop || f == Figure::barrelRoll) measure("were on their back", inverted, 4, 4);
+    sky.fly(60);
+    for (int i = 1; i < 4; ++i) check(sky.fleet.find("a" + str(i))->pilot().phase() == "in position", "a" + str(i) + ": " + sky.fleet.find("a" + str(i))->pilot().phase());
+}
+
+// From a vic into a line abreast, all at once.
+void changePlaces(const std::string& model, int count)
+{
+    Sky sky;
+    const double space = model == "a320" ? 90 : 45;
+    const double altitude = std::min(4000.0, sky.fleet.findModel(model)->cruiseAltitude);
+    sky.add("a0", model, {}, 0, 0, altitude);
+    const auto order = [&](int i, double right, double back) { accept(sky.fleet.find("a" + str(i))->pilot().joinFormation("a0", right, back, 0)); };
+    const auto step = [&](int i) { return space * ((i + 1) / 2) * (i % 2 ? 1 : -1); };
+    for (int i = 1; i < count; ++i) {
+        sky.add("a" + str(i), model, {-std::abs(step(i)), step(i), 0}, 0, 0, altitude);
+        order(i, step(i), std::abs(step(i)));
+    }
+    sky.fly(20);
+    Apart apart;
+    for (int i = 1; i < count; ++i) order(i, -step(i), 0); // to the other side as well
+    sky.fly(120, [&] { return apart.look(sky), false; });
+    apart.check(18);
+    for (int i = 1; i < count; ++i) check(sky.fleet.find("a" + str(i))->pilot().phase() == "in position", "a" + str(i) + ": " + sky.fleet.find("a" + str(i))->pilot().phase());
+}
+
+// Four flights of four: each has its place in the large shape, and the leader of all of them turns.
+void flightsOfFour(const std::string& model)
+{
+    Sky sky;
+    const Vec3 four[] = {{0, 0, 0}, {45, 36, 0}, {-45, 36, 0}, {90, 72, 0}}, flights[] = {{0, 0, 0}, {200, 200, 0}, {-200, 200, 0}, {400, 400, 0}};
+    for (int i = 0; i < 16; ++i) {
+        const Vec3 own = four[i % 4], group = flights[i / 4], p = own + group;
+        Aircraft& a = sky.add("a" + str(i), model, {-p.y, p.x, 0}, 0, 0, 3000);
+        if (i % 4) accept(a.pilot().joinFormation("a" + str(i / 4 * 4), own.x, own.y, 0));
+        else if (i) accept(a.pilot().joinFormation("a0", group.x, group.y, 0));
+    }
+    sky.fly(20);
+    accept(sky.fleet.find("a0")->pilot().setHeading(90 * kDeg, Side::right));
+    Apart apart;
+    sky.fly(150, [&] { return apart.look(sky), false; });
+    apart.check(18);
+    for (int i = 1; i < 16; ++i) check(sky.fleet.find("a" + str(i))->pilot().phase() == "in position", "a" + str(i) + ": " + sky.fleet.find("a" + str(i))->pilot().phase());
+}
+
+struct DisplayCase { const char* name; TeamTactic what; int members; const char* model; double seconds; };
+const DisplayCase kDisplays[] = {
+    {"pitch-out", TeamTactic::pitchOut, 4, "f16", 240}, {"tactical-turn", TeamTactic::tacticalTurn, 4, "f16", 150},
+    {"bomb-burst", TeamTactic::bombBurst, 6, "t38", 200}, {"opposition-pass", TeamTactic::oppositionPass, 2, "f16", 330},
+    {"crossover-break", TeamTactic::crossoverBreak, 4, "f16", 120}, {"heart", TeamTactic::heart, 2, "f16", 330},
+    {"flat-heart", TeamTactic::heart, 2, "p51d", 420}, {"missing-man", TeamTactic::missingMan, 4, "f16", 330},
+    {"sky-writing", TeamTactic::skyWriting, 5, "f16", 330},
+};
+
+void display(const DisplayCase& c)
+{
+    using T = TeamTactic;
+    Sky sky;
+    const bool wide = c.what == T::tacticalTurn;
+    const GeoPoint stage = moved({47, 11, 4000}, {25000, 3000, 0});
+    TeamOrder order;
+    order.tactic = c.what;
+    order.point = stage;
+    order.text = "SEN";
+    if (wide) order.heading = 90 * kDeg;
+    std::vector<Aircraft*> team;
+    for (int i = 0; i < c.members; ++i) {
+        order.members.push_back("a" + str(i));
+        const double right = 45.0 * ((i + 1) / 2) * (i % 2 ? 1 : -1);
+        team.push_back(&sky.add(order.members.back(), c.model, wide ? Vec3{0, 1000.0 * i, 0} : Vec3{-0.8 * std::abs(right), right, 0}, 0, 0, 4000));
+        if (i && !wide) accept(team.back()->pilot().joinFormation("a0", right, 0.8 * std::abs(right), 0));
+    }
+    sky.fly(15);
+    for (Aircraft* a : team) accept(a->pilot().flyTogether(order));
+    Apart apart;
+    std::vector<double> over(team.size(), 1e9);
+    std::vector<GeoPoint> smoke;
+    int step = 0;
+    double steepest = 0;
+    sky.fly(c.seconds, [&] {
+        apart.look(sky);
+        ++step;
+        for (std::size_t i = 0; i < team.size(); ++i) {
+            const Vec3 gap = offsetNed(stage, team[i]->state().position);
+            over[i] = std::min(over[i], std::hypot(gap.x, gap.y));
+            steepest = std::max(steepest, -team[i]->state().forward.z);
+            if (team[i]->pilot().smoke() && step % 30 == 0) smoke.push_back(team[i]->state().position);
+        }
+        return false;
+    });
+    apart.check(18);
+    if (c.what == T::bombBurst) measure("goes up, sine", steepest, 0.7, 1);
+    if (c.what == T::oppositionPass)
+        for (double d : over) measure("passes the point at, m", d, 0, 150);
+    if (c.what == T::missingMan) check(sky.heard("leaving the formation"), "nobody left");
+    if (c.what == T::heart || c.what == T::skyWriting) {
+        // The drawing: as wide as it should be, and there on both sides.
+        double least[3] = {1e9, 1e9, 1e9}, most[3] = {-1e9, -1e9, -1e9};
+        for (const GeoPoint& p : smoke) {
+            const Vec3 gap = offsetNed(stage, p);
+            const double at[] = {gap.x, gap.y, -gap.z};
+            for (int k = 0; k < 3; ++k) least[k] = std::min(least[k], at[k]), most[k] = std::max(most[k], at[k]);
+        }
+        check(smoke.size() > 50, "hardly any smoke");
+        const bool standing = c.what == T::heart && c.model == std::string("f16");
+        measure("width of the drawing, m", most[1] - least[1], 300, 9000);
+        measure(standing ? "height of the drawing, m" : "length of the drawing, m", standing ? most[2] - least[2] : most[0] - least[0], 500, 9000);
+        measure("off the middle, part of the width", std::abs(most[1] + least[1]) / (most[1] - least[1]), 0, 0.15);
+        for (const Aircraft* a : team) check(!a->pilot().smoke(), "still smoking");
+    }
+    if (c.what == T::pitchOut || c.what == T::tacticalTurn || c.what == T::skyWriting)
+        for (std::size_t i = 1; i < team.size(); ++i) check(team[i]->pilot().leader() == "a0", team[i]->name() + ": " + team[i]->pilot().task());
 }
 
 void avoidance()
@@ -946,6 +1522,7 @@ int main(int argc, char** argv)
             const char* names[] = {"loop", "immelmann", "split-s", "barrel-roll", "aileron-roll", "half-cuban-eight", "wingover"};
             for (int f = 0; f < 7; ++f)
                 cases.emplace_back(std::string(names[f]) + "/" + id, [id, f] { figure(id, Figure(f)); });
+            for (const FigureCase& c : kMoreFigures) cases.emplace_back("figures/" + id + "/" + c.name, [id, &c] { anotherFigure(id, c); });
         }
     }
     for (const auto& [l, w] : std::vector<std::pair<std::string, std::string>>{
@@ -954,6 +1531,40 @@ int main(int argc, char** argv)
         cases.emplace_back("formation/" + w + "-on-" + l, [l = l, w = w] { formation(l, w); });
     for (const std::string id : {"a320", "b737"}) cases.emplace_back("high/" + id, [id] { highUp(id); });
     for (const std::string id : {"a4", "f15", "f16", "p51d", "t38"}) cases.emplace_back("dive/" + id, [id] { pullUpFromDive(id); });
+    for (const std::string id : {"c172", "c130", "a320", "f16"})
+        for (const auto& [name, run] : std::vector<std::pair<std::string, void (*)(const std::string&)>>{
+                 {"holding", holding}, {"search", searching}, {"arrival", arrival}, {"drawn-line", drawnLine}})
+            cases.emplace_back(name + "/" + id, [run = run, id] { run(id); });
+    for (const auto& [name, e, models] : std::vector<std::tuple<std::string, Exercise, std::vector<std::string>>>{
+             {"zoom-climb", Exercise::zoomClimb, {"f16", "p51d"}}, {"emergency-descent", Exercise::emergencyDescent, {"a320", "c172"}},
+             {"slow-flight", Exercise::slowFlight, {"f16", "c130"}}, {"supersonic-dash", Exercise::supersonicDash, {"f15", "f16"}},
+             {"weightless", Exercise::weightless, {"c130", "f16"}}, {"low-pass", Exercise::lowPass, {"f16", "c130"}},
+             {"glide", Exercise::glide, {"f16", "c172"}}, {"high-alpha", Exercise::highAlphaPass, {"f16", "f15"}}})
+        for (const std::string& id : models) cases.emplace_back("exercise/" + name + "/" + id, [e = e, id] { exercise(id, e); });
+    for (const auto& [name, what] : std::vector<std::pair<std::string, Tactic>>{
+             {"pure-pursuit", Tactic::purePursuit}, {"lead-pursuit", Tactic::leadPursuit}, {"lag-pursuit", Tactic::lagPursuit},
+             {"high-yo-yo", Tactic::highYoYo}, {"low-yo-yo", Tactic::lowYoYo}, {"lag-roll", Tactic::lagRoll},
+             {"displacement-roll", Tactic::displacementRoll}, {"flat-scissors", Tactic::flatScissors},
+             {"rolling-scissors", Tactic::rollingScissors}, {"break-turn", Tactic::breakTurn},
+             {"defensive-spiral", Tactic::defensiveSpiral}, {"extend", Tactic::extend}, {"energy-fight", Tactic::energyFight},
+             {"angles-fight", Tactic::anglesFight}})
+        cases.emplace_back("tactic/" + name, [what = what] { tactic(what); });
+    cases.emplace_back("tactic/intercept", [] { interception(Tactic::intercept); });
+    cases.emplace_back("tactic/identify", [] { interception(Tactic::identify); });
+    for (const TeamCase& c : kTeamCases) cases.emplace_back(std::string("team/") + c.name, [&c] { teamTactic(c); });
+    cases.emplace_back("team/refusals", teamRefusals);
+    for (const char* id : {"f16", "t38", "p51d"}) {
+        cases.emplace_back(std::string("together/loop/") + id, [id] { figureTogether(id, Figure::loop); });
+        cases.emplace_back(std::string("together/barrel-roll/") + id, [id] { figureTogether(id, Figure::barrelRoll); });
+    }
+    cases.emplace_back("together/wingover/f16", [] { figureTogether("f16", Figure::wingover); });
+    cases.emplace_back("shapes/f16", [] { changePlaces("f16", 7); });
+    cases.emplace_back("shapes/a320", [] { changePlaces("a320", 5); });
+    cases.emplace_back("shapes/flights-of-four/f16", [] { flightsOfFour("f16"); });
+    cases.emplace_back("shapes/flights-of-four/c172", [] { flightsOfFour("c172"); });
+    for (const DisplayCase& c : kDisplays) cases.emplace_back(std::string("display/") + c.name, [&c] { display(c); });
+    cases.emplace_back("sequence", sequence);
+    cases.emplace_back("by-hand", byHand);
     cases.emplace_back("avoidance", avoidance);
     cases.emplace_back("chase", chase);
     cases.emplace_back("mock-fight", mockFight);

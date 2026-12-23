@@ -1191,12 +1191,19 @@ double Pilot::recoveryLoss(const State& s) const
     // its top speed suggests: it has to start and stop, and in a fast dive the ailerons do not get to that speed.
     const double rolling = 0.6 + tilted / (0.5 * model_.rollRate);
     const double sink = s.velocity.z + kGravity * rolling;
-    const double level = std::hypot(s.velocity.x, s.velocity.y), v = std::hypot(level, sink);
-    // Then the pull, as hard as pullUp() asks for and the wings can give at the speed of that moment.
-    const double faster = std::pow(v / std::max(1.0, norm(s.velocity)), 2);
-    const double wings = model_.liftSlope * s.qbar * faster / model_.tuneQbar * 0.92 * model_.maxAlpha;
-    const double extra = std::max(0.3, 0.9 * std::min(0.7 * model_.maxLoad, wings) - 1) * kGravity;
-    return 0.5 * (s.velocity.z + sink) * rolling + v * (v - level) / extra;
+    const double level = std::hypot(s.velocity.x, s.velocity.y);
+    double lost = 0.5 * (s.velocity.z + sink) * rolling;
+    // Then the pull, as hard as pullUp() asks for and the wings can give. A slow aircraft falls until it is fast enough for that.
+    const double wings = model_.liftSlope * s.qbar / model_.tuneQbar * 0.92 * model_.maxAlpha / std::max(1.0, dot(s.velocity, s.velocity));
+    constexpr double tick = 0.25;
+    double v = std::hypot(level, sink), dive = std::atan2(sink, level);
+    for (int i = 0; i < 240 && dive > 0; ++i) {
+        const double load = 0.9 * std::min(0.7 * model_.maxLoad, wings * v * v);
+        lost += v * std::sin(dive) * tick;
+        dive -= std::max(kGravity * (load - std::cos(dive)) / v, 0.01) * tick;
+        v += kGravity * std::sin(dive) * tick;
+    }
+    return lost;
 }
 
 bool Pilot::tooLow(const State& s) const

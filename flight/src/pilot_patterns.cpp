@@ -280,9 +280,9 @@ Pilot::Sideways Pilot::flyAppointment(const State& s, Appointment& a, double dt)
     const double calibrated = (needed - wind) * s.calibrated / s.airspeed;
     speed_ = clamp(calibrated + 0.6 * (calibrated - s.calibrated), least, 0.95 * model_.maxSpeed);
     phase_ = text("%.1f km to go", away / 1000);
-    // Too early even at the slowest: a full circle takes the time away, as long as the rest can still be flown in time.
+    // Too early even at the slowest: a full circle takes the time away, if there is enough of it for that.
     const double circle = 2 * kPi * v / (kGravity * std::tan(model_.bank));
-    if (a.turned <= 0 && calibrated < 0.97 * least && away / std::max(1.0, a.left - 1.1 * circle) < 0.9 * tasFor(s, 0.95 * model_.maxSpeed))
+    if (a.turned <= 0 && calibrated < 0.97 * least && away / std::max(1.0, a.left - 2 * circle) < tasFor(s, model_.cruiseSpeed) + wind)
         a.turned = 2 * kPi, a.lastTrack = track;
     if (a.turned > 0) {
         a.turned -= wrapPi(track - a.lastTrack);
@@ -290,6 +290,13 @@ Pilot::Sideways Pilot::flyAppointment(const State& s, Appointment& a, double dt)
         speed_ = std::max(least, std::min(speed_, model_.cruiseSpeed));
         phase_ += ", circling to lose time";
         return {kGravity * std::tan(model_.bank), model_.bank};
+    }
+    // Not enough for a circle: a detour, wide at first, that ends at the point.
+    const double slow = tasFor(s, least) + wind;
+    if (a.left > 15 && needed < 0.98 * slow) {
+        const double aside = std::min(75 * kDeg, 1.5 * std::acos(clamp(needed / slow, 0, 1)));
+        phase_ += ", going the long way round";
+        return towards(s, wrap2Pi(to + aside), track, Side::shortest, model_.bank);
     }
     return towards(s, to, track, Side::shortest, model_.bank);
 }

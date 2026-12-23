@@ -25,6 +25,12 @@ export const freePort = () => new Promise(resolve => {
 
 export const sleep = seconds => new Promise(resolve => setTimeout(resolve, seconds * 1000));
 
+// Between two aircraft, from their instruments.
+export const metres = (a, b) => {
+    const x = (b.longitudeDeg - a.longitudeDeg) * 111320 * Math.cos((a.latitudeDeg * Math.PI) / 180), y = (b.latitudeDeg - a.latitudeDeg) * 111320;
+    return Math.hypot(x, y, (b.altitudeFt - a.altitudeFt) * 0.3048);
+};
+
 // Needs APP, or SEN, the path of the sen program, with the packages of this repository on the library path.
 // `online` lets it see other programs, and them see it.
 export async function startSen(config = 'config/fleet.yaml', { online = false } = {}) {
