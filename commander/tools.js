@@ -1,5 +1,5 @@
 // What the commander can do: the same commands that the web page has, but for several aircraft at a time.
-import { FORMATIONS, FIGURES, kindOf } from '../web/js/orders.js';
+import { DISPLAYS, EXERCISES, FIGURES, FORMATIONS, SEARCHES, SMOKES, TACTICS, TEAM_TACTICS, kindOf, places, teamOrder } from '../web/js/catalog.js';
 import { distanceBetween, pointFrom } from '../web/js/fleet.js';
 
 const text = description => ({ type: 'string', description });
@@ -30,10 +30,25 @@ export const TOOLS = [
         object({ aircraft, points: list(object({ ...point, altitude_ft: altitude, speed_kt: speed }), 'The points in order.'), repeat: { type: 'boolean' } }, ['aircraft', 'points'])),
     tool('orbit', 'Circles over a point. Several aircraft sent to the same point get altitudes 1000 ft apart.',
         object({ aircraft, ...point, radius_km: num('8 when left out.', 1, 100), anticlockwise: { type: 'boolean' } }, ['aircraft'])),
-    tool('form_up', 'Makes aircraft join a leader in a formation. The leader keeps its task; order it separately where to go. It can be a contact; over one that is too slow, such as a vehicle or a ship, they circle.',
-        object({ leader: text('Name of the leader, an aircraft or a contact.'), followers: aircraft, shape: one(Object.keys(FORMATIONS), 'Vic when left out.'), spacing_m: num('60 when left out. Use 150 or more for airliners and transports.', 15, 2000) }, ['leader', 'followers'])),
-    tool('fly_figure', 'Flies an aerobatic figure, then goes on straight and level. Only for models marked aerobatic.',
-        object({ aircraft, figure: one(Object.keys(FIGURES)), side: one(['left', 'right'], 'Where to roll, for figures that roll.') }, ['aircraft', 'figure'])),
+    tool('form_up', 'Makes aircraft join a leader in a formation. Ordered again with another shape, they change places. They stay with a leader who flies a loop, barrel roll, wingover, lazy eight or chandelle. The leader keeps its task; order it separately where to go. It can be a contact; over one that is too slow, such as a vehicle or a ship, they circle.',
+        object({ leader: text('Name of the leader, an aircraft or a contact.'), followers: aircraft, shape: one(Object.keys(FORMATIONS), 'Vic when left out.'), spacing_m: num('60 when left out. Use 150 or more for airliners and transports.', 15, 2000), flights_of_four: { type: 'boolean', description: 'For eight or more: every four fly a finger four, and the flights make the shape.' } }, ['leader', 'followers'])),
+    tool('fly_figure', 'Flies aerobatic figures one after the other, then goes on straight and level. Only for models marked aerobatic; each refuses what its model does not come out of well.',
+        object({ aircraft, figures: { ...list(one(Object.keys(FIGURES)), 'Up to 12.'), maxItems: 12 }, side: one(['left', 'right'], 'Where to roll, for figures that roll.') }, ['aircraft', 'figures'])),
+    tool('fly_exercise', 'Flies something that test pilots do: a zoom climb, an emergency descent, very slow flight, a supersonic dash, weightless parabolas, a low pass, a glide or a pass at high angle of attack.',
+        object({ aircraft, exercise: one(Object.keys(EXERCISES)) }, ['aircraft', 'exercise'])),
+    tool('best_climb', 'Climbs as fast as the model can.', object({ aircraft, altitude_ft: altitude }, ['aircraft', 'altitude_ft'])),
+    tool('hold', 'Waits on a racetrack over a point, as air traffic control would ask for. Several aircraft get altitudes 1000 ft apart.',
+        object({ aircraft, ...point, inbound_deg: num('True course of the leg towards the point.', 0, 360), leg_km: num('8 when left out.', 1, 200), side: one(['right', 'left'], 'Which way to turn. Right when left out.') }, ['aircraft', 'inbound_deg'])),
+    tool('search_area', 'Looks over an area line by line. Several aircraft fly the same lines, so give each its own area.',
+        object({ aircraft, ...point, pattern: one(Object.keys(SEARCHES)), size_km: num('How wide the area is.', 2, 300), spacing_km: num('From one line to the next.', 0.2, 100), heading_deg: num('Of the first line. 0 when left out.', 0, 360) }, ['aircraft', 'pattern', 'size_km', 'spacing_km'])),
+    tool('arrive_at', 'Is over a point at a given moment: neither early nor late.', object({ aircraft, ...point, in_seconds: num('From now.', 10, 7200) }, ['aircraft', 'in_seconds'])),
+    tool('fly_line', 'Follows a smooth line through points in space, each with its altitude, as well as the model can.',
+        object({ aircraft, points: list(object({ ...point, altitude_ft: altitude }, ['altitude_ft']), 'The points in order, two or more.') }, ['aircraft', 'points'])),
+    tool('use_tactic', `One particular way to fly against one rival, or to meet it: ${Object.keys(TACTICS).join(', ')}. All of it is flying, nobody fires. intercept ends behind the rival; identify comes up beside it, rocks the wings and leads it away.`,
+        object({ aircraft, tactic: one(Object.keys(TACTICS)), rival: text('Name of an aircraft or a contact.') }, ['aircraft', 'tactic', 'rival'])),
+    tool('team_tactic', `Several aircraft do something together, the first one leads. ${needsOf(TEAM_TACTICS)}`, together(TEAM_TACTICS)),
+    tool('display', `A display team flies something for the public, the first one leads. ${needsOf(DISPLAYS)}`, together(DISPLAYS)),
+    tool('smoke', 'Makes smoke for a display, in a colour, or stops it.', object({ aircraft, colour: one(Object.keys(SMOKES)) }, ['aircraft', 'colour'])),
     tool('chase', 'Gets behind another aircraft or a contact and stays there, whatever it does. Circles over what is too slow for that, such as a vehicle or a ship.',
         object({ aircraft, target: text('Name of the aircraft or contact to follow.'), distance_m: num('300 when left out.', 100, 5000) }, ['aircraft', 'target'])),
     tool('evade', 'Shakes off these rivals whenever they come up from behind.', object({ aircraft, rivals: list({ type: 'string' }, 'Names of aircraft or contacts.') }, ['aircraft', 'rivals'])),
@@ -52,6 +67,17 @@ export const TOOLS = [
     tool('wait', 'Lets time pass before the next step of an order, then gives the new picture. Ends early when a new order comes in.', object({ seconds: num('', 1, 120) }, ['seconds'])),
 ];
 
+function needsOf(tactics) {
+    return Object.entries(tactics).map(([id, { needs, from }]) => `${id} takes ${from} or more${needs.length ? ` and needs ${needs.join(', ')}` : ''}.`).join(' ');
+}
+
+function together(tactics) {
+    return object({
+        aircraft, what: one(Object.keys(tactics)), rivals: list({ type: 'string' }, 'Names of aircraft or contacts.'), charge: text('Whom to escort.'), ...point,
+        heading_deg: num('Where the threat is, or which way to fly.', 0, 360), size_km: num('How large it is. 20 when left out.', 0.5, 200), text: text('What to write in the sky, up to 16 letters and digits.'),
+    }, ['aircraft', 'what']);
+}
+
 function tool(name, description, input_schema) {
     return { name, description, input_schema };
 }
@@ -64,6 +90,7 @@ export function wrong(schema, value, where = 'input') {
     if (type === 'number' && !(value >= (schema.minimum ?? -Infinity) && value <= (schema.maximum ?? Infinity))) return `${where} must be from ${schema.minimum} to ${schema.maximum}`;
     if (type === 'array') {
         if (value.length < (schema.minItems ?? 0)) return `${where} is empty`;
+        if (value.length > (schema.maxItems ?? Infinity)) return `${where} has more than ${schema.maxItems} entries`;
         for (const [i, item] of value.entries()) {
             const problem = wrong(schema.items, item, `${where}[${i}]`);
             if (problem) return problem;
@@ -154,6 +181,12 @@ export async function carryOut(fleet, name, input, wait) {
         })));
     };
     const who = input.aircraft ? known(input.aircraft) : [];
+    // Several aircraft over the same place: one above the other.
+    const apart = async () => {
+        if (who.length < 2) return;
+        const base = Math.round(fleet.aircraft.get(who[0]).instruments.altitudeFt / 1000) * 1000;
+        await tell(who, 'setAltitude', (_, i) => [base + 1000 * i]);
+    };
 
     switch (name) {
     case 'look':
@@ -176,19 +209,62 @@ export async function carryOut(fleet, name, input, wait) {
     case 'orbit': {
         const at = place(input);
         await tell(who, 'orbit', [at.lat, at.lon, input.radius_km ?? 8, !input.anticlockwise]);
-        if (who.length > 1) {
-            const base = Math.round(fleet.aircraft.get(who[0]).instruments.altitudeFt / 1000) * 1000;
-            await tell(who, 'setAltitude', (_, i) => [base + 1000 * i]);
-        }
+        await apart();
         break;
     }
     case 'form_up':
         seen([input.leader]);
         known(input.followers);
-        await tell(input.followers.filter(n => n !== input.leader), 'joinFormation', (_, i) => [input.leader, ...FORMATIONS[input.shape ?? 'Vic'](i, input.spacing_m ?? 60)]);
+        for (const [n, ...place] of places(input.leader, input.followers.filter(n => n !== input.leader), input.shape ?? 'Vic', input.spacing_m ?? 60, input.flights_of_four))
+            await tell([n], 'joinFormation', place);
         break;
     case 'fly_figure':
-        await tell(who, 'flyFigure', [input.figure, input.side ?? 'right']);
+        await tell(who, 'flyFigures', [input.figures, input.side ?? 'right']);
+        break;
+    case 'fly_exercise':
+        await tell(who, 'flyExercise', [input.exercise]);
+        break;
+    case 'best_climb':
+        await tell(who, 'climbBest', [input.altitude_ft]);
+        break;
+    case 'hold': {
+        const at = place(input);
+        await tell(who, 'holdOver', [at.lat, at.lon, input.inbound_deg, input.leg_km ?? 8, input.side ?? 'right']);
+        await apart();
+        break;
+    }
+    case 'search_area': {
+        const at = place(input);
+        await tell(who, 'searchArea', [input.pattern, at.lat, at.lon, input.heading_deg ?? 0, input.size_km, input.spacing_km]);
+        break;
+    }
+    case 'arrive_at': {
+        const at = place(input);
+        await tell(who, 'arriveAt', [at.lat, at.lon, input.in_seconds]);
+        break;
+    }
+    case 'fly_line':
+        await tell(who, 'flyLine', [input.points.map(p => ({ latitudeDeg: place(p).lat, longitudeDeg: place(p).lon, altitudeFt: p.altitude_ft, speedKt: 0 }))]);
+        break;
+    case 'use_tactic':
+        seen([input.rival]);
+        await tell(who, 'useTactic', [input.tactic, input.rival]);
+        break;
+    case 'team_tactic':
+    case 'display': {
+        const { needs, from } = { ...TEAM_TACTICS, ...DISPLAYS }[input.what];
+        if (who.length < from) throw new Mistake(`${input.what} takes ${from} aircraft or more`);
+        if (needs.includes('rivals') && ['patrol', 'sweep', 'escort', 'weave', 'lufbery', 'split', 'wingman'].indexOf(input.what) < 0 && !input.rivals) throw new Mistake(`${input.what} needs rivals`);
+        for (const need of ['charge', 'text']) if (needs.includes(need) && !input[need]) throw new Mistake(`${input.what} needs ${need}`);
+        const order = teamOrder(input.what, who, {
+            rivals: input.rivals ? seen(input.rivals) : [], charge: input.charge ? seen([input.charge])[0] : '', text: input.text,
+            point: needs.includes('point') ? place(input) : null, headingDeg: input.heading_deg ?? fleet.aircraft.get(who[0]).instruments.headingDeg, sizeKm: input.size_km,
+        });
+        await tell(who, 'flyTogether', [order]);
+        break;
+    }
+    case 'smoke':
+        await tell(who, 'setSmoke', [input.colour]);
         break;
     case 'chase':
         seen([input.target]);
