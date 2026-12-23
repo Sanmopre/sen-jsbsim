@@ -36,6 +36,13 @@ build:
       - class: fleet.CommandPostImpl
         name: commandManager
         bus: my.commands
+      - class: fleet.CameraManagerImpl
+        name: cameraManager
+        bus: my.cameras
+        viewBus: my.views
+        irisBus: their.iris
+        startSensors: []
+        startCameras: []
       - class: fleet.WebFolderImpl
         name: pageManager
         bus: local.fleet_page
@@ -44,6 +51,7 @@ build:
         controlBus: local.web
         fleetBus: my.manager
         commandBus: my.commands
+        cameraBus: my.cameras
 
   - name: traffic
     freqHz: 30

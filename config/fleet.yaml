@@ -50,6 +50,14 @@ build:
       - class: fleet.CommandPostImpl
         name: commandManager
         bus: fleet.control # The page has to know it too: commandBus below.
+      - class: fleet.CameraManagerImpl
+        name: cameraManager
+        bus: fleet.control # The page has to know it too: cameraBus below.
+        viewBus: ig.env # the cameras and sensors for Iris, which listens there
+        irisBus: iris.control # what Iris answers: the publishBus of its configuration
+        # The cameras to begin with. More can be made on the web page, which can also copy them for these two lists.
+        startSensors: []
+        startCameras: []
       - class: fleet.WebFolderImpl
         name: pageManager
         bus: local.fleet_page
@@ -58,3 +66,4 @@ build:
         controlBus: local.jsonrpc_control # controlBusName of jsonrpc, if that is set above
         fleetBus: fleet.control # the bus of fleetManager
         commandBus: fleet.control # the bus of commandManager
+        cameraBus: fleet.control # the bus of cameraManager

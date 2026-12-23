@@ -33,7 +33,7 @@ test('everything is on the bus that the configuration names', async () => {
         recordingBus: 'my.recordings',
     });
     const heard = {};
-    for (const bus of ['my.manager', 'my.commands', 'my.aircraft', 'my.entities', 'my.effects', 'my.detonations', 'my.contacts', 'my.recordings',
+    for (const bus of ['my.manager', 'my.commands', 'my.aircraft', 'my.entities', 'my.effects', 'my.detonations', 'my.contacts', 'my.recordings', 'my.cameras', 'my.views', 'ig.env',
         'ig.result', 'fleet.aircraft', 'fleet.control', 'local.contacts']) heard[bus] = await listen(bus);
 
     await fleet.until(() => fleet.aircraft.has('viper1') && fleet.contacts.has('rafale'));
@@ -42,8 +42,12 @@ test('everything is on the bus that the configuration names', async () => {
     assert.ok((await fleet.order('viper1', 'fireBullets', 1)).accepted);
     assert.ok((await fleet.detonate(47.1, 11.4, 5000)).accepted);
     await fleet.until(() => fleet.flares.size > 0 && fleet.shots.size > 0, 5);
+    await fleet.watchCameras();
+    const settings = { fov: null, clip: null, mirror: 'none', sensorObject: '' };
+    const situation = { position: { x: 3, y: 0, z: 1 }, orientation: { yaw: 0, pitch: 0, roll: 0 } };
+    assert.ok((await fleet.setCamera({ name: 'nose', ...settings, kind: { type: 'fleet.AttachedCamera', value: { entity: 'viper1', situation } } })).accepted);
     await fleet.report('nobody');
-    await fleet.until(() => fleet.online && heard['my.detonations'].events.length > 0, 5);
+    await fleet.until(() => fleet.online && heard['my.detonations'].events.length > 0 && heard['my.views'].objects.size > 0, 5);
 
     const seen = Object.fromEntries(Object.entries(heard).map(([bus, { objects }]) => [bus, Object.fromEntries(objects)]));
     assert.deepEqual(seen, {
@@ -55,7 +59,9 @@ test('everything is on the bus that the configuration names', async () => {
         'my.detonations': { detonationManager: 'base.MunitionEventSource' },
         'my.contacts': { rafale: 'fleet.Contact' },
         'my.recordings': { recordingManager: 'fleet.RecordingManager' },
-        'ig.result': {}, 'fleet.aircraft': {}, 'fleet.control': {}, 'local.contacts': {},
+        'my.cameras': { cameraManager: 'fleet.CameraManager' },
+        'my.views': { nose: 'iris.AttachView' },
+        'ig.env': {}, 'ig.result': {}, 'fleet.aircraft': {}, 'fleet.control': {}, 'local.contacts': {},
     });
     assert.equal(heard['my.detonations'].events[0][1], 'munitionDetonation');
     await stop();

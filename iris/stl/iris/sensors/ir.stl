@@ -1,0 +1,90 @@
+import "iris/common.stl"
+import "iris/sensors/sensor.stl"
+
+package iris;
+
+// Quantities of an IR camera
+quantity<f64, f64>       IrGain           [min: 0.0];                    // Contrast over the sensor's scene range (1 = all of it, higher stretches a narrower span)
+
+// Gain control of an IR camera
+enum IrGainMode : u8
+{
+  automatic,  // Gain and level follow the image's histogram
+  manual      // Gain and level are the sensor's manualGain and manualLevel
+}
+
+// Colour palette of the IR image
+enum IrPalette : u8
+{
+  whiteHot,  // Grey scale, hot is white (hot is black with the sensor's blackHot)
+  ironbow,   // Black, purple, orange, yellow, white
+  rainbow,   // Blue to red
+  green      // Night-vision green
+}
+
+// What the IR image shows
+enum IrDisplay : u8
+{
+  sensor,       // The sensor's image
+  temperature,  // The temperature of the surfaces, coloured from temperatureMinC to temperatureMaxC (a check of the thermal model)
+  emissivity    // The emissivity of the surfaces (a check of the materials)
+}
+
+// The IR camera's pipeline stages, each one on or off
+struct IrStages
+{
+  atmosphere   : bool,  // Transmission and path radiance of the air
+  clouds       : bool,  // Clouds in the band
+  optics       : bool,  // Blur of the optics and the detector
+  lag          : bool,  // Detector time constant (smear of moving scenes)
+  noise        : bool,  // Temporal noise (NETD)
+  fixedPattern : bool,  // Fixed-pattern noise of the focal plane array
+  drift        : bool,  // Offset drift between corrections
+  columnNoise  : bool,  // Column noise of the read-out
+  defects      : bool,  // Dead pixels
+  quantization : bool,  // Digitisation (ADC bits)
+  agc          : bool,  // Automatic gain control
+  dde          : bool,  // Digital detail enhancement
+  symbology    : bool,  // Settings readout drawn over the image
+  nuc          : bool,  // Shutter non-uniformity corrections (the image freezes for a moment)
+  frameRate    : bool   // The sensor's frame rate (frames held between its frames)
+}
+
+// If not set, every stage is on but symbology
+optional<IrStages> MaybeIrStages;
+
+// What an IR camera does now (published by Iris in ViewFeedback, twice a second)
+struct IrStatus
+{
+  horizontalFovDeg : FieldOfViewDeg,  // Horizontal field of view (degrees)
+  verticalFovDeg   : FieldOfViewDeg,  // Vertical field of view (degrees)
+  spanMinC         : Celsius,         // Scene temperature at the black end of the gain control's span (degrees Celsius)
+  spanMaxC         : Celsius,         // Scene temperature at the white end of the gain control's span (degrees Celsius)
+  airC             : Celsius,         // Air temperature of the thermal model (degrees Celsius)
+  nuc              : bool,            // A non-uniformity correction is under way (the image is frozen)
+  nucCount         : u32,             // Non-uniformity corrections done since the camera started
+  gpuMs            : Milliseconds     // GPU time of the IR pipeline per frame (milliseconds)
+}
+
+// What Iris makes of an InfraredSensor on one view (published by Iris in ViewFeedback)
+struct InfraredFeedback
+{
+  status : IrStatus  // What the camera does now
+}
+
+// Thermal infrared camera (the iris_ir module): the views that name it in sensorObject show the scene's thermal image
+// (temperatures from a heat model of the day, radiance in the band through the air, the detector and its
+// processing). Published by the host.
+class InfraredSensor : extends BaseSensor
+{
+  var gainMode          : IrGainMode;     // Automatic or manual gain and level
+  var manualGain        : IrGain;         // Gain of the manual mode (1 = the sensor's whole scene range); 0: 4
+  var manualLevel       : Fraction;       // Level of the manual mode (0 dark .. 1 bright)
+  var palette           : IrPalette;      // Colour palette of the image
+  var blackHot          : bool;           // Hot is black (whiteHot palette only)
+  var display           : IrDisplay;      // What the image shows: the sensor's image, or a check of the model
+  var temperatureMinC   : Celsius;        // Display temperature: temperature at the cold end of the colour scale (degrees Celsius); max not above min (both 0): -10 .. 60
+  var temperatureMaxC   : Celsius;        // Display temperature: temperature at the hot end of the colour scale (degrees Celsius)
+  var visibilityKm      : Kilometers;     // Meteorological visibility of the air (kilometres); 0: the scene's
+  var stages            : MaybeIrStages;  // Stages of the image pipeline on / off; not set: all but symbology
+}

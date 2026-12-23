@@ -1,0 +1,3 @@
+The files in stl/iris are Iris' own, copied unmodified from project/types/stl/iris in https://github.com/Sanmopre/Iris at e234ec3
+(interface version 1.1): the ones that cameras, their sensors and what Iris answers about them are made of. Both programs have to agree
+on these types, so do not edit them here. Copy them again when the interface of Iris gets a new major version.
