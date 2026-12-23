@@ -149,6 +149,7 @@ test('recordings right after each other are all there', async () => {
     for (const path of paths) {
         const reply = await fleet.play(path);
         assert.ok(reply.accepted, reply.message);
+        await fleet.until(() => fleet.recorder.state === 'playing', 5); // the news of it can come after the answer
         await fleet.until(isIdle, 5);
     }
     await fleet.until(() => fleet.aircraft.size === 4, 5);
