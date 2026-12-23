@@ -34,7 +34,7 @@ public:
     const std::vector<flight::Visitor>& visitors() const { return visitors_; }
 
 private:
-    using Platforms = sen::Subscription<rpr::PlatformInterface>;
+    using Platforms = sen::Subscription<sen::Object>;
 
     std::shared_ptr<sen::ObjectSource> bus_;
     std::shared_ptr<Platforms> platforms_;

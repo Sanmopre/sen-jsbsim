@@ -86,6 +86,14 @@ enum BlastSize : u8
   large
 }
 
+// What recordingManager is busy with.
+enum RecordingState : u8
+{
+  idle,
+  recording,
+  playing
+}
+
 struct Waypoint
 {
   latitudeDeg  : f64,

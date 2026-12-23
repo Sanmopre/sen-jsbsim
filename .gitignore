@@ -6,3 +6,4 @@ setup.sh
 /dist/
 node_modules/
 .sen/
+/recordings/

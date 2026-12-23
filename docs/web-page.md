@@ -102,6 +102,19 @@ and are gone. The pilots look out for each other, so that is rare. Either way it
 
 ![An explosion below an F-16](images/explosion.jpg)
 
+## Recording and playing
+
+**Record** starts a recording of everything that happens, a scenario too, and **Stop** ends it. It goes to the folder `recordings`
+next to the program, with the date and time as its name; the news say where. With all 23 aircraft
+of the Huelva scenario a minute takes about 30 MB.
+
+**Play recording** plays a recording of sen. Give the path of its folder on the computer where the fleet runs, or choose one that
+was made here. It can come from any program that uses sen: aircraft, vehicles and ships that are not of this fleet appear as those
+of [other programs](#aircraft-vehicles-and-ships-of-other-programs). Meanwhile the live fleet waits, and nobody can be given
+orders. When the recording is over, or with **Stop**, the fleet goes on from where it was.
+
+![A recording of the mock fight over Huelva while it plays](images/recording.jpg)
+
 ## The Huelva scenario
 
 **Scenario**, then **Play**. It removes the aircraft that are there, and then plays for about six minutes: fourteen blue aircraft
