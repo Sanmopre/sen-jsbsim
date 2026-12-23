@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<model name="P-51D Mustang" category="warbird" jsbsim="p51d" dis="1.2.225.1.0.0.0">
+  <limits max-load-g="6.5" min-load-g="-2" max-alpha-deg="14" min-speed-kt="110" max-speed-kt="430"
+          max-mach="0.72" ceiling-ft="38000" roll-rate-deg-s="85" roll-accel-deg-s2="220"/>
+  <cruise speed-kt="220" altitude-ft="10000" bank-deg="40" load-change-g="0.45" climb-fpm="2500" descent-fpm="2500"
+          course-gain="0.4"/>
+  <aerobatics entry-speed-kt="300" entry-load-g="4.5"/>
+  <!-- Written by tools/tune. -->
+  <gains qbar-pa="9521" lift-slope-g-rad="34.9" roll-scaling="0.233" pitch-scaling="0.117"
+         roll-p="1.095" roll-i="1.205" roll-ff="0.2499"
+         pitch-p="2.213" pitch-i="8" pitch-ff="0.7512" pitch-load="1.375"
+         yaw-slip="10" yaw-rate="5"/>
+  <setup>
+    <set property="fcs/mixture-cmd-norm" value="0.5"/>
+    <set property="fcs/advance-cmd-norm" value="0.85"/>
+  </setup>
+  <!-- Handed over by the flight simulator that this JSBSim model was made for. -->
+  <links>
+    <link from="fcs/throttle-cmd-norm" to="/controls/engines/engine/throttle"/>
+    <link from="propulsion/engine/map-inhg" to="/engines/engine/mp-inhg"/>
+  </links>
+  <!-- Surfaces: radians, positive with the trailing edge down (rudder: to the left). Positions: 0 in, 1 out. -->
+  <parts>
+    <part type="rudder" metric="azimuth" property="fcs/rudder-pos-rad"/>
+    <part type="leftAileron" metric="elevation" property="fcs/left-aileron-pos-rad"/>
+    <part type="rightAileron" metric="elevation" property="fcs/right-aileron-pos-rad"/>
+    <part type="leftStabilatorStabilatorNumber1" metric="elevation" property="fcs/elevator-pos-rad"/>
+    <part type="rightStabilatorStabilatorNumber2" metric="elevation" property="fcs/elevator-pos-rad"/>
+    <part type="leftFlap" metric="elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
+    <part type="rightFlap" metric="elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
+    <part type="landingGear" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearNose" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearLeftMain" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearRightMain" metric="position" property="gear/gear-pos-norm"/>
+    <part type="propellerNumber1" metric="rotationRate" property="propulsion/engine/propeller-rpm" scale="0.10472"/>
+  </parts>
+</model>

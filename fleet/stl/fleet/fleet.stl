@@ -1,0 +1,115 @@
+import "stl/fleet/types.stl"
+
+package fleet;
+
+// One aircraft with a pilot on board. Its rpr.Aircraft twin, with the same name, is on the entity bus.
+class SmartAircraft
+{
+  var model       : ModelInfo [static_no_config];
+  var team        : Team      [static_no_config];
+  var instruments : Instruments;
+  var mission     : Mission  [confirmed];
+  var parts       : PartList [confirmed];
+
+  // Fly a heading. Also ends any other task, as do the commands below it.
+  // @param headingDeg true heading
+  // @param side which way round to turn
+  fn flyHeading(headingDeg : f64, side : Side) -> Reply;
+
+  // Change altitude, without ending the task.
+  fn setAltitude(altitudeFt : f64) -> Reply;
+
+  // Change speed, without ending the task.
+  fn setSpeed(speedKt : f64) -> Reply;
+
+  // Fly along waypoints. At the end the aircraft circles over the last one.
+  // @param repeat start again after the last one instead
+  fn flyRoute(route : Route, repeat : bool) -> Reply;
+
+  // Circle over a point.
+  fn orbit(latitudeDeg : f64, longitudeDeg : f64, radiusKm : f64, clockwise : bool) -> Reply;
+
+  // Join another aircraft and keep a place next to it.
+  // @param leader name of the other aircraft
+  // @param rightM metres to its right; negative is to its left
+  // @param behindM metres behind it
+  // @param aboveM metres above it; negative is below
+  fn joinFormation(leader : string, rightM : f64, behindM : f64, aboveM : f64) -> Reply;
+
+  // Turn tightly to a heading.
+  fn hardTurn(headingDeg : f64, side : Side, loadG : f64) -> Reply;
+
+  // Fly an aerobatic figure, then go on straight and level.
+  // @param side the side to roll to, where the figure has one
+  fn flyFigure(figure : Figure, side : Side) -> Reply;
+
+  // Get behind another aircraft and stay there, whatever it does.
+  // @param target name of the other aircraft
+  // @param distanceM how far behind it
+  fn chase(target : string, distanceM : f64) -> Reply;
+
+  // Shake off these aircraft when they come up from behind.
+  fn evade(rivals : NameList) -> Reply;
+
+  // Chase one of the rivals, and shake off the ones that get behind. A contest of flying: nobody has weapons.
+  fn mockFight(rivals : NameList) -> Reply;
+
+  // Drop the task and fly straight and level.
+  fn levelOff() -> Reply;
+
+  // Something worth telling: a waypoint passed, a figure finished, an aircraft avoided.
+  event news(text : string) [confirmed];
+}
+
+// Runs the simulation: makes and removes aircraft and sets the weather.
+class FleetManager
+{
+  // Folder with the aircraft models of this repository.
+  var modelFolder  : string [static];
+  // Folder of JSBSim, the one with aircraft/ and engine/ in it.
+  var jsbsimFolder : string [static];
+  // Bus where the aircraft appear as fleet.SmartAircraft.
+  var aircraftBus  : string [static];
+  // Bus where the aircraft appear as rpr.Aircraft.
+  var entityBus    : string [static];
+  // The aircraft to begin with.
+  var scenario     : StartList [static];
+
+  var models  : ModelList [static_no_config];
+  var weather : Weather [confirmed];
+
+  fn spawn(start : Start) -> Reply;
+  fn remove(name : string) -> Reply;
+  fn setWeather(weather : Weather) -> Reply;
+}
+
+// Where orders in plain language go in and answers come out. The program that understands them, the commander, connects
+// from outside; see commander/.
+class CommandPost
+{
+  // Whether a commander is listening, and which model it uses.
+  var online       : bool [confirmed];
+  var commander    : string [confirmed];
+  var conversation : Conversation [confirmed];
+
+  // Give an order. The answer arrives in the conversation.
+  // @return the number of the order
+  fn giveOrder(text : string) -> u32;
+
+  // For the commander: an order has come in.
+  event ordered(order : u32, text : string) [confirmed];
+  // For the commander: say something about an order.
+  fn answer(order : u32, text : string, finished : bool);
+  // For the commander: tell that it is there. To be repeated every few seconds.
+  fn report(commander : string);
+}
+
+// Puts the files of a folder on the web server of sen's jsonrpc component.
+class WebFolder
+{
+  var folder     : string [static];
+  // Where the page appears, such as "/fleet".
+  var path       : string [static];
+  // Bus of the web server. Must be the controlBusName of the jsonrpc component.
+  var controlBus : string [static];
+}

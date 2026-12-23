@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<model name="F-15C Eagle" category="fighter" jsbsim="f15" dis="1.2.225.1.5.3.0">
+  <limits max-load-g="8" min-load-g="-2.5" max-alpha-deg="22" min-speed-kt="170" max-speed-kt="750"
+          max-mach="2.0" ceiling-ft="55000" roll-rate-deg-s="180" roll-accel-deg-s2="400"/>
+  <cruise speed-kt="350" altitude-ft="25000" bank-deg="50" load-change-g="0.5" climb-fpm="8000" descent-fpm="6000"
+          course-gain="0.5"/>
+  <engine dry-throttle="0.5" throttle-range="2"/>
+  <setup>
+    <set property="propulsion/tank[0]/contents-lbs" value="4000"/>
+    <set property="propulsion/tank[1]/contents-lbs" value="4000"/>
+  </setup>
+  <aerobatics entry-speed-kt="480" entry-load-g="5"/>
+  <!-- Written by tools/tune. -->
+  <gains qbar-pa="18671" lift-slope-g-rad="13.3" roll-scaling="0.56" pitch-scaling="0.28"
+         roll-p="0.2794" roll-i="0.4366" roll-ff="0.6112"
+         pitch-p="1.076" pitch-i="1.63" pitch-ff="2.738" pitch-load="0.7333"
+         yaw-slip="10" yaw-rate="5"/>
+  <!-- Surfaces: radians, positive with the trailing edge down (rudder: to the left). Positions: 0 in, 1 out. -->
+  <parts>
+    <part type="rudder" metric="azimuth" property="fcs/rudder-pos-rad"/>
+    <part type="leftAileron" metric="elevation" property="fcs/left-aileron-pos-rad"/>
+    <part type="rightAileron" metric="elevation" property="fcs/right-aileron-pos-rad"/>
+    <part type="leftStabilatorStabilatorNumber1" metric="elevation" property="fcs/elevator-pos-rad"/>
+    <part type="rightStabilatorStabilatorNumber2" metric="elevation" property="fcs/elevator-pos-rad"/>
+    <part type="speedBrake" metric="position" property="fcs/speedbrake-pos-norm"/>
+    <part type="landingGear" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearNose" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearLeftMain" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearRightMain" metric="position" property="gear/gear-pos-norm"/>
+  </parts>
+</model>

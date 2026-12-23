@@ -1,0 +1,60 @@
+#pragma once
+
+#include "entity.h"
+
+#include "stl/fleet/fleet.stl.h"
+
+#include "flight/fleet.h"
+
+#include <functional>
+#include <memory>
+
+namespace fleet {
+
+// Takes the orders for one aircraft and shows what it does. It lives only as long as it is on the bus, but somebody may
+// still hold it after that, so the aircraft itself can go away first.
+class SmartAircraftImpl final : public SmartAircraftBase {
+    SEN_NOCOPY_NOMOVE(SmartAircraftImpl)
+
+public:
+    // `isFlying` tells whether an aircraft with that name exists.
+    SmartAircraftImpl(flight::Aircraft& aircraft, Team team, std::uint16_t number,
+                      std::function<bool(const std::string&)> isFlying);
+    ~SmartAircraftImpl() override = default;
+
+    const std::shared_ptr<Entity>& entity() const { return entity_; }
+
+    // Publishes the state that the aircraft had at `time`. The instruments are only read when asked, since people do not
+    // need them as often.
+    void show(sen::TimeStamp time, bool instruments);
+
+    // The aircraft is gone.
+    void retire() { aircraft_ = nullptr; }
+
+protected:
+    Reply flyHeadingImpl(f64 headingDeg, const Side& side) override;
+    Reply setAltitudeImpl(f64 altitudeFt) override;
+    Reply setSpeedImpl(f64 speedKt) override;
+    Reply flyRouteImpl(const Route& route, bool repeat) override;
+    Reply orbitImpl(f64 latitudeDeg, f64 longitudeDeg, f64 radiusKm, bool clockwise) override;
+    Reply joinFormationImpl(const std::string& leader, f64 rightM, f64 behindM, f64 aboveM) override;
+    Reply hardTurnImpl(f64 headingDeg, const Side& side, f64 loadG) override;
+    Reply flyFigureImpl(const Figure& figure, const Side& side) override;
+    Reply chaseImpl(const std::string& target, f64 distanceM) override;
+    Reply evadeImpl(const NameList& rivals) override;
+    Reply mockFightImpl(const NameList& rivals) override;
+    Reply levelOffImpl() override;
+
+private:
+    // Hands a command to the pilot, unless one of the numbers in it is not a number.
+    Reply tell(std::initializer_list<double> numbers, const std::function<flight::Reply(flight::Pilot&)>& command);
+
+    // Why these cannot be the rivals of this aircraft, or nothing if they can.
+    std::string wrongWith(const NameList& rivals) const;
+
+    flight::Aircraft* aircraft_;
+    std::function<bool(const std::string&)> isFlying_;
+    std::shared_ptr<Entity> entity_;
+};
+
+} // namespace fleet

@@ -1,0 +1,114 @@
+# Smart aircraft fleet: plan
+
+Remote-controlled aircraft that fly like aircraft. Each one has a full JSBSim flight model and its own
+pilot logic. A web page and an LLM command any number of them at a high level ("get behind Viper 2",
+"hold over the bay"), and every one of them is published on sen as an `rpr.Aircraft`, so Iris can draw it.
+
+This replaces the first prototype (terminal UI, joystick, one aircraft).
+
+Status marks: `[x]` works and is tested, `[~]` in progress, `[ ]` not started.
+
+## Priorities
+
+1. **Realistic movement.** Nothing ever sets an aircraft's position, attitude or speed after it spawns.
+   All control goes through the same stick, rudder, throttle and gear inputs a pilot has, and JSBSim works
+   out the motion. If the aircraft cannot do something, it does not happen.
+2. **Several aircraft models** in the same run, each with its own limits and handling.
+3. **Many aircraft** at once, commanded from one web page or by the LLM.
+4. **Full `rpr.Aircraft` data**, including every moving part the flight model has.
+
+## Layers
+
+| Layer | Rate | Job |
+|---|---|---|
+| Flight model (JSBSim) | 120 Hz | Aerodynamics, engines, fuel, landing gear, wind and turbulence |
+| Autopilot | 120 Hz | Turns wanted bank, load factor and speed into stick, rudder and throttle, inside the model's limits |
+| Manoeuvres | 120 Hz | Flies a task: route, orbit, formation, loop, barrel roll, chase, mock fight... |
+| Commands on sen | on demand | Methods on each aircraft. Each is checked and answered with accepted, or refused and why |
+| LLM commander | on an order | Reads the situation, turns an order in plain language into commands |
+
+The LLM is slow and can be wrong, so it never touches the controls. If it is late or offline the aircraft
+keep flying their last task. The web page and the LLM use the same commands.
+
+```
+ browser (web GUI) ──┐ WebSocket            ┌── LLM commander (Node)  
+                     └──► sen jsonrpc ◄─────┘
+                              │
+                        sen objects
+              ┌───────────────┼───────────────┐
+        fleet manager    aircraft 1..n     command post   
+                              │
+                      autopilot + JSBSim ──► rpr.Aircraft on ig.result ──► Iris
+```
+
+## Pieces
+
+| Folder | What |
+|---|---|
+| `flight/` | C++ library: JSBSim aircraft, autopilot, pilot. Knows nothing about sen, so it is tested alone |
+| `models/` | One file per aircraft model: limits, cruise, gains, DIS code, moving parts. `models/jsbsim/` has two corrected JSBSim aircraft |
+| `fom/` | The RPR FOM 2.0 as a sen package |
+| `fleet/` | sen package: the STL interface and the objects that publish the library |
+| `web/` | The web page, plain JavaScript without a build step. `js/sen.js` and `js/fleet.js` also serve the commander and the tests |
+| `web/scenarios/` | The mock fight over Huelva |
+| `commander/` | The LLM commander, Node 22 |
+| `config/` | The sen configuration |
+| `tools/` | `tune` finds the gains of a model, `get-sen.sh` downloads sen, `play.js` plays the scenario without a browser |
+| `tests/` | Flight tests (C++), commander and end-to-end tests (JavaScript) |
+
+## Decisions
+
+- **The simulation library first, sen second.** `flight/` runs hundreds of times faster than real time without sen, which
+  makes it possible to fly every model through every manoeuvre in under a minute.
+- **The gains are computed, not guessed.** `tools/tune` flies each model many times and picks the gains, with limits on
+  how hard they may be and on how fast a hand moves the stick. Without those limits the tuner finds jittery controls.
+- **Position goes out with dead reckoning.** A new position is sent only when a receiver that extrapolates would be more than
+  2 cm or 0.06 degrees off. Twenty-three aircraft take well under one processor core.
+- **The commander uses the Claude Messages API directly**, with one tool for each command. Its tools check every input,
+  refusals of the pilots go back to the model, and a new order cuts a wait short.
+- **The page works without internet.** Relief comes from open elevation tiles if there is a connection.
+- **Pilots differ a little.** In a mock fight some pull harder than others, always the same for the same name, and nobody can
+  pull hard for long. Otherwise equal aircraft would circle for ever.
+
+## Corrections to JSBSim aircraft
+
+- **F-16:** the yaw damper overwrote the pilot's rudder, so the aircraft slipped through every turn.
+- **C-130:** the engines push directly instead of through a propeller, because JSBSim takes the thrust of a turbine for power there
+  and leaves 80 N per engine. The propellers on the bus turn at the constant 1020 rpm of the real ones.
+- **F-15:** the afterburner only lights when the throttle goes to 2, so its model file has `throttle-range="2"`.
+- **F-16 and F-15** take off with more fuel than JSBSim gives them, enough for a long mock fight.
+
+## Steps
+
+- [x] 0. Build sen 0.7.2 (the version Iris uses) and JSBSim 1.3.1
+- [x] 1. Flight library: spawn in the air, hold bank, load factor, altitude, heading, speed
+- [x] 2. Handling tuned for each of the ten models
+- [x] 3. Manoeuvres: route, orbit, hard turn, formation, seven figures, avoiding others
+- [x] 4. Wind and turbulence
+- [x] 5. sen objects: fleet manager, aircraft, complete `rpr.Aircraft` with articulated parts
+- [x] 6. Chase, evade and mock fight. Flying only, without weapons
+- [x] 7. Web page
+- [x] 8. LLM commander. Tested with a stand-in for Claude; not yet tried with the real one, which needs an account
+- [x] 9. Scenario over Huelva: 14 against 5 of mixed models, two aerobatic pilots, a transport and an airliner
+- [x] 10. End-to-end tests and automatic checks on GitHub
+
+Not done: take-off and landing, mountains (the pilots take the sea level as ground), failures, the sen package on Windows.
+
+## Tests
+
+`ctest --test-dir build -j 4 --output-on-failure` runs everything in about six minutes. GitHub runs it for each pull request.
+
+- **Flight tests** (`flight/...`, 150 flights, under a minute) run the real JSBSim models without graphics, faster than real
+  time. In every step of every flight they check that nothing jumps: position against speed, speed against acceleration,
+  attitude against rotation, and that load, angle of attack, speed and roll rate stay inside the limits of the model.
+  On top of that each kind of flight has its own aims: does it hold heading, altitude and speed, also in rough air; does a
+  loop come out where it began; does a formation keep its places in a turn; does nobody touch in a mock fight.
+- **Commander tests** (`commander`) play both the fleet and Claude with stand-ins, so they are repeatable and free.
+- **End-to-end tests** (`e2e/...`) start the real program with the real configuration and connect from outside:
+  - `fleet`: every aircraft has a complete `rpr.Aircraft`, its parts move, and the published movement is smooth for a receiver
+    that extrapolates it (less than half a metre off).
+  - `commander`: an order goes through sen, the commander program and its client library, and comes back. Only the
+    Claude API is played by a local server.
+  - `web`: a real browser drives the page: orders to one and to several, a route on the map, adding, removing, weather.
+  - `huelva`: plays the scenario in about four minutes and watches all 23 aircraft: nobody gets closer than 15 m or
+    lower than 60 m, no order is refused, the flying is as wild as it should be, and the simulation keeps up with the clock.

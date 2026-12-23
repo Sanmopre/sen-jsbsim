@@ -1,0 +1,147 @@
+package fleet;
+
+// Units are the ones pilots use: feet, knots (calibrated airspeed), degrees (true), g.
+
+// Which way round to turn.
+enum Side : u8
+{
+  shortest,
+  left,
+  right
+}
+
+// The side an aircraft is on. Shown by its colour, and published as its force identifier.
+enum Team : u8
+{
+  neutral,
+  blue,
+  red
+}
+
+enum Figure : u8
+{
+  loop,
+  immelmann,
+  splitS,
+  barrelRoll,
+  aileronRoll,
+  halfCubanEight,
+  wingover
+}
+
+// The answer of a pilot to a command. A refused command changes nothing.
+struct Reply
+{
+  accepted : bool,
+  message  : string  // what the pilot does now, or why not
+}
+
+// What an aircraft model can do.
+struct ModelInfo
+{
+  id              : string,  // the name to spawn it with, such as "f16"
+  name            : string,
+  category        : string,  // fighter, trainer, warbird, transport or light
+  minSpeedKt      : f64,
+  maxSpeedKt      : f64,
+  cruiseSpeedKt   : f64,
+  cruiseAltitudeFt : f64,
+  ceilingFt       : f64,
+  maxLoadG        : f64,
+  aerobatic       : bool
+}
+sequence<ModelInfo> ModelList;
+
+struct Waypoint
+{
+  latitudeDeg  : f64,
+  longitudeDeg : f64,
+  altitudeFt   : f64,  // 0 keeps the altitude
+  speedKt      : f64   // 0 keeps the speed
+}
+sequence<Waypoint> Route;
+sequence<string> NameList;
+
+// Where an aircraft starts.
+struct Start
+{
+  name         : string,  // unique, without spaces
+  model        : string,
+  latitudeDeg  : f64,
+  longitudeDeg : f64,
+  altitudeFt   : f64,
+  headingDeg   : f64,
+  speedKt      : f64,     // 0 for the cruise speed of the model
+  team         : Team
+}
+sequence<Start> StartList;
+
+struct Weather
+{
+  windFromDeg : f64,
+  windKt      : f64,
+  turbulence  : f64  // 0 calm, 1 light, 3 moderate, 5 severe, 7 extreme (MIL-F-8785C)
+}
+
+// What the instruments of an aircraft show.
+struct Instruments
+{
+  latitudeDeg     : f64,
+  longitudeDeg    : f64,
+  altitudeFt      : f64,
+  heightFt        : f64,  // above the ground
+  headingDeg      : f64,
+  trackDeg        : f64,
+  rollDeg         : f64,
+  pitchDeg        : f64,
+  speedKt         : f64,  // calibrated airspeed
+  trueSpeedKt     : f64,
+  groundSpeedKt   : f64,
+  mach            : f64,
+  verticalFpm     : f64,
+  loadG           : f64,
+  angleOfAttackDeg : f64,
+  sideslipDeg     : f64,
+  fuelKg          : f64,
+  fuelPercent     : f64,
+  afterburner     : bool,
+  stickRoll       : f64,  // -1 left .. 1 right
+  stickPitch      : f64,  // -1 push .. 1 pull
+  rudder          : f64,  // -1 left .. 1 right
+  throttle        : f64,  // 0 .. 1
+  speedbrake      : f64   // 0 .. 1
+}
+
+// What the pilot is busy with.
+struct Mission
+{
+  task             : string,
+  phase            : string,
+  leader           : string,  // whom it flies formation on, or empty
+  chasing          : string,  // whom it is trying to get behind, or empty
+  avoiding         : string,  // the aircraft it is getting out of the way of, or empty
+  targetAltitudeFt : f64,
+  targetSpeedKt    : f64,
+  targetHeadingDeg : f64,     // -1 when the task has no fixed heading
+  route            : Route,
+  nextWaypoint     : u32
+}
+
+// One moving part of the airframe, as it is published on the rpr.Aircraft.
+struct PartPosition
+{
+  part   : string,
+  metric : string,
+  value  : f64  // radians, radians per second, or 0 .. 1 for a position
+}
+sequence<PartPosition> PartList;
+
+// One line of the conversation with the commander.
+struct Message
+{
+  order    : u32,     // the order that this line belongs to
+  from     : string,  // "you" or "commander"
+  text     : string,
+  finished : bool     // the last line about this order
+}
+sequence<Message> Conversation;

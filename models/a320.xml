@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<model name="Airbus A320" category="transport" jsbsim="A320" dis="1.2.71.87.32.1.0">
+  <limits max-load-g="2.5" min-load-g="0.2" max-alpha-deg="10" min-speed-kt="170" max-speed-kt="340"
+          max-mach="0.8" ceiling-ft="39000" roll-rate-deg-s="14" roll-accel-deg-s2="14"/>
+  <cruise speed-kt="280" altitude-ft="30000" bank-deg="25" load-change-g="0.2" climb-fpm="2200" descent-fpm="2200"
+          course-gain="0.13"/>
+  <!-- Written by tools/tune. -->
+  <gains qbar-pa="11866" lift-slope-g-rad="11.4" roll-scaling="1.2" pitch-scaling="0.509"
+         roll-p="5" roll-i="8" roll-ff="0.5304"
+         pitch-p="4.508" pitch-i="10" pitch-ff="0.3194" pitch-load="1.513"
+         yaw-slip="10" yaw-rate="5"/>
+  <!-- Surfaces: radians, positive with the trailing edge down (rudder: to the left). Positions: 0 in, 1 out. -->
+  <parts>
+    <part type="rudder" metric="azimuth" property="fcs/rudder-pos-rad"/>
+    <part type="leftAileron" metric="elevation" property="fcs/left-aileron-pos-rad"/>
+    <part type="rightAileron" metric="elevation" property="fcs/right-aileron-pos-rad"/>
+    <part type="leftStabilatorStabilatorNumber1" metric="elevation" property="fcs/elevator-pos-rad"/>
+    <part type="rightStabilatorStabilatorNumber2" metric="elevation" property="fcs/elevator-pos-rad"/>
+    <part type="leftFlap" metric="elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
+    <part type="rightFlap" metric="elevation" property="fcs/flap-pos-deg" scale="0.0174533"/>
+    <part type="speedBrake" metric="position" property="fcs/speedbrake-pos-norm"/>
+    <part type="landingGear" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearNose" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearLeftMain" metric="position" property="gear/gear-pos-norm"/>
+    <part type="landingGearRightMain" metric="position" property="gear/gear-pos-norm"/>
+  </parts>
+</model>

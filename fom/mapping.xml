@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!--
+  Sen mapping for the RPR FOM 2.0 modules in rpr/.
+  The events below are part of the type of rpr.PhysicalEntity, and so of rpr.Aircraft. They are declared exactly as
+  Iris declares them, so that both programs agree on the type. The fleet never emits them.
+-->
+<senMapping>
+    <class name="BaseEntity.PhysicalEntity">
+        <event hlaInteraction="Collision"/>
+        <event hlaInteraction="CollisionElastic"/>
+        <event hlaInteraction="WeaponFire"/>
+    </class>
+</senMapping>

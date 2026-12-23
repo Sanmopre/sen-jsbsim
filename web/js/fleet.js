@@ -1,0 +1,179 @@
+// The fleet as the web page, the scenarios, the tests and the commander see it.
+import { Sen } from './sen.js';
+
+const KEEP = 4; // positions kept for each aircraft, to draw smoothly between them
+
+export class Fleet extends EventTarget {
+    aircraft = new Map();
+    models = [];
+    weather = { windFromDeg: 0, windKt: 0, turbulence: 0 };
+    conversation = [];
+    online = false;    // whether a commander is there
+    commander = '';
+    connected = false;
+    clock = Infinity;  // our clock minus the one of the simulation, ms
+
+    constructor(url, { rateHz = 15 } = {}) {
+        super();
+        this.sen = new Sen(url);
+        this.rateHz = rateHz;
+    }
+
+    async connect() {
+        this.sen.onClose = () => {
+            this.connected = false;
+            this.#tell('disconnected');
+        };
+        await this.sen.open();
+        await this.sen.watch('control', 'SELECT * FROM fleet.control', {
+            added: (name, values) => this.#control(name, values),
+            changed: (name, values) => this.#control(name, values),
+            event: (name, event, args) => this.#tell(event, args),
+        });
+        await this.sen.watch('aircraft', 'SELECT fleet.SmartAircraft FROM fleet.aircraft', {
+            rateHz: this.rateHz,
+            added: (name, values) => {
+                this.aircraft.set(name, { name, samples: [], trail: [], ...values });
+                this.#tell('added', name);
+            },
+            removed: name => {
+                this.aircraft.delete(name);
+                this.#tell('removed', name);
+            },
+            changed: (name, values, time) => this.#moved(name, values, time),
+            event: (name, event, [text]) => this.#tell('news', { name, text }),
+        });
+        this.connected = true;
+        this.#tell('connected');
+        return this;
+    }
+
+    close() {
+        this.sen.close();
+    }
+
+    // Commands to one aircraft: flyHeading, setAltitude, flyRoute, ... Answers { accepted, message }.
+    order(name, method, ...args) {
+        return this.sen.invoke('aircraft', name, method, ...args);
+    }
+
+    // start: { name, model, latitudeDeg, longitudeDeg, altitudeFt, headingDeg, speedKt, team }
+    spawn(start) {
+        return this.sen.invoke('control', 'manager', 'spawn', { altitudeFt: 10000, headingDeg: 0, speedKt: 0, team: 'neutral', ...start });
+    }
+
+    remove(name) {
+        return this.sen.invoke('control', 'manager', 'remove', name);
+    }
+
+    setWeather(weather) {
+        return this.sen.invoke('control', 'manager', 'setWeather', weather);
+    }
+
+    giveOrder(text) {
+        return this.sen.invoke('control', 'commandPost', 'giveOrder', text);
+    }
+
+    answer(order, text, finished) {
+        return this.sen.invoke('control', 'commandPost', 'answer', order, text, finished);
+    }
+
+    report(commander) {
+        return this.sen.invoke('control', 'commandPost', 'report', commander);
+    }
+
+    // Resolves once `test()` holds; looks again whenever something changes.
+    until(test, seconds = 30) {
+        return new Promise((resolve, reject) => {
+            const end = Date.now() + seconds * 1000;
+            const look = () => {
+                if (test()) resolve();
+                else if (Date.now() > end) reject(new Error('waited in vain'));
+                else setTimeout(look, 50);
+            };
+            look();
+        });
+    }
+
+    #control(name, values) {
+        if (name === 'manager') {
+            if (values.models) this.models = values.models;
+            if (values.weather) this.weather = values.weather;
+        }
+        if (name === 'commandPost') {
+            for (const key of ['conversation', 'online', 'commander']) if (key in values) this[key] = values[key];
+        }
+        this.#tell('control');
+    }
+
+    #moved(name, values, time) {
+        const a = this.aircraft.get(name);
+        if (!a) return;
+        Object.assign(a, values);
+        if (values.mission) this.#tell('mission', name);
+        if (!values.instruments) return;
+        this.clock = Math.min(this.clock + 0.02, Date.now() - time);
+        a.samples.push({ time, ...values.instruments });
+        if (a.samples.length > KEEP) a.samples.shift();
+        const last = a.trail.at(-1);
+        if (!last || time - last.time > 400) {
+            const { latitudeDeg: lat, longitudeDeg: lon, altitudeFt, headingDeg: heading, pitchDeg: pitch, rollDeg: roll } = values.instruments;
+            a.trail.push({ time, lat, lon, alt: altitudeFt * 0.3048, heading, pitch, roll });
+            if (a.trail.length > 300) a.trail.shift();
+        }
+    }
+
+    #tell(type, detail) {
+        this.dispatchEvent(new CustomEvent(type, { detail }));
+    }
+}
+
+// Where an aircraft is at this very moment, for drawing. It lags a little, so that it always lies between two positions.
+export function poseOf(aircraft, clock) {
+    const s = aircraft.samples;
+    if (!s.length) {
+        const i = aircraft.instruments;
+        return i && { lat: i.latitudeDeg, lon: i.longitudeDeg, alt: i.altitudeFt * 0.3048, heading: i.headingDeg, pitch: i.pitchDeg, roll: i.rollDeg };
+    }
+    const at = Date.now() - clock - 130;
+    let i = s.length - 1;
+    while (i > 0 && s[i].time > at) --i;
+    const a = s[i], b = s[Math.min(i + 1, s.length - 1)];
+    const f = b.time > a.time ? Math.min(1, Math.max(0, (at - a.time) / (b.time - a.time))) : 0;
+    const mix = (x, y) => x + (y - x) * f;
+    // Angles go the short way round.
+    const turn = (x, y) => x + ((((y - x) % 360) + 540) % 360 - 180) * f;
+    return {
+        lat: mix(a.latitudeDeg, b.latitudeDeg), lon: mix(a.longitudeDeg, b.longitudeDeg), alt: mix(a.altitudeFt, b.altitudeFt) * 0.3048,
+        ...straightUp(a, b, f, turn, mix),
+    };
+}
+
+// Near the vertical heading and roll jump by half a turn together; there, take the nearest attitude instead of mixing.
+function straightUp(a, b, f, turn, mix) {
+    const near = f < 0.5 ? a : b;
+    if (Math.abs(a.pitchDeg) > 70 || Math.abs(b.pitchDeg) > 70)
+        return { heading: near.headingDeg, pitch: near.pitchDeg, roll: near.rollDeg };
+    return { heading: turn(a.headingDeg, b.headingDeg), pitch: mix(a.pitchDeg, b.pitchDeg), roll: turn(a.rollDeg, b.rollDeg) };
+}
+
+const EARTH = 6371000, RAD = Math.PI / 180;
+
+// The point at `distance` metres in direction `bearing` (degrees) from here.
+export function pointFrom({ lat, lon }, bearing, distance) {
+    const d = distance / EARTH, p = lat * RAD, b = bearing * RAD;
+    const q = Math.asin(Math.sin(p) * Math.cos(d) + Math.cos(p) * Math.sin(d) * Math.cos(b));
+    const l = lon * RAD + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p), Math.cos(d) - Math.sin(p) * Math.sin(q));
+    return { lat: q / RAD, lon: ((l / RAD + 540) % 360) - 180 };
+}
+
+export function distanceBetween(a, b) {
+    const p = a.lat * RAD, q = b.lat * RAD;
+    const h = Math.sin((q - p) / 2) ** 2 + Math.cos(p) * Math.cos(q) * Math.sin(((b.lon - a.lon) * RAD) / 2) ** 2;
+    return 2 * EARTH * Math.asin(Math.sqrt(h));
+}
+
+export function bearingTo(a, b) {
+    const p = a.lat * RAD, q = b.lat * RAD, l = (b.lon - a.lon) * RAD;
+    return (Math.atan2(Math.sin(l) * Math.cos(q), Math.cos(p) * Math.sin(q) - Math.sin(p) * Math.cos(q) * Math.cos(l)) / RAD + 360) % 360;
+}

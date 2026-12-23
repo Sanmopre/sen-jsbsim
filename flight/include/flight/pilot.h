@@ -1,0 +1,168 @@
+#pragma once
+
+#include "flight/airframe.h"
+#include "flight/autopilot.h"
+#include "flight/model.h"
+
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+namespace flight {
+
+// Another aircraft, as the pilot sees it.
+struct Traffic {
+    std::string id;
+    std::string leader; // whom it flies formation on, if anyone
+    std::string chasing; // whom it is after in a mock fight, if anyone
+    GeoPoint position;
+    Vec3 velocity;      // NED, m/s
+    Vec3 acceleration;  // NED, m/s^2
+    bool settled = true; // false in its first moments
+};
+
+struct Waypoint {
+    GeoPoint position;              // the altitude counts only if hasAltitude
+    bool hasAltitude = false;
+    std::optional<double> speed;    // calibrated, m/s
+};
+
+enum class Side { left, right, shortest };
+
+enum class Figure { loop, immelmann, splitS, barrelRoll, aileronRoll, halfCubanEight, wingover };
+const char* toString(Figure figure);
+
+// The answer to a command. A refused command changes nothing.
+struct Reply {
+    bool accepted = true;
+    std::string message;
+};
+
+// The pilot: keeps flying the last task it was given, and says no to what the aircraft cannot do.
+class Pilot {
+public:
+    explicit Pilot(const Model& model);
+
+    // Commands. Angles in radians, distances in metres, speeds calibrated in m/s.
+    Reply setHeading(double heading, Side side);
+    Reply setAltitude(double altitude);
+    Reply setSpeed(double calibrated);
+    Reply flyRoute(std::vector<Waypoint> route, bool loop);
+    Reply orbit(const GeoPoint& centre, double radius, bool clockwise);
+    // Hold a place relative to another aircraft: metres to its right, behind and above it.
+    Reply joinFormation(const std::string& leader, double right, double behind, double above);
+    // A tight turn at `load` g to a heading.
+    Reply hardTurn(double heading, Side side, double load);
+    Reply flyFigure(Figure figure, bool toTheRight);
+    // Get behind another aircraft and stay there, whatever it does.
+    Reply chase(const std::string& target, double distance);
+    // Shake off these aircraft when they come up from behind.
+    Reply evade(std::vector<std::string> rivals);
+    // Both: chase one of the rivals, unless one of them is behind.
+    Reply mockFight(std::vector<std::string> rivals);
+    // Stop what you are doing and fly straight and level.
+    Reply levelOff();
+
+    // The task for the aircraft from now on, before it flies for the first time.
+    void takeOver(const State& state);
+    // One tick: looks at the aircraft and its surroundings, decides what to ask of the autopilot.
+    Demand fly(const State& state, const std::vector<Traffic>& traffic, const std::string& ownId, const Autopilot& autopilot,
+               double dt);
+
+    // Whether it has been in the air for long enough to look out for others.
+    bool settled() const { return age_ >= 2; }
+    void setFloor(double metresAboveGround) { floor_ = metresAboveGround; }
+
+    // For display.
+    std::string task() const;
+    std::string phase() const { return phase_; }
+    std::string leader() const;
+    std::string chasing() const;
+    std::string avoiding() const { return avoiding_; }
+    double targetAltitude() const { return altitude_; }
+    double targetSpeed() const { return speed_; }
+    std::optional<double> targetHeading() const;
+    std::vector<Waypoint> route() const;
+    std::size_t nextWaypoint() const;
+    // Things worth telling, in order. Cleared by the call.
+    std::vector<std::string> takeNews();
+
+private:
+    struct Cruise { double heading = 0; Side side = Side::shortest; };
+    struct Route { std::vector<Waypoint> points; std::size_t next = 0; bool loop = false; std::optional<GeoPoint> from; };
+    struct Orbit { GeoPoint centre; double radius = 0; bool clockwise = true; };
+    struct Formation { std::string leader; double right = 0, behind = 0, above = 0; bool close = false; bool lost = false; };
+    struct HardTurn { double heading = 0; Side side = Side::right; double load = 1; };
+    struct Aerobatics {
+        Figure figure = Figure::loop;
+        double sign = 1;       // +1 to the right
+        int stage = 0;
+        double stageTime = 0;
+        double turned = 0;     // angle flown or rolled so far, rad
+        Vec3 ahead, across;    // entry direction and the horizontal to its right
+        double entryRate = 0;  // rad/s, how fast the flight path turns at the entry speed
+        double entrySpeed = 0;
+        double entryAltitude = 0;
+        double lastRoll = 0;
+        Vec3 lastPath;
+    };
+    // A contest of flying: who gets behind whom.
+    struct Duel {
+        std::vector<std::string> rivals;
+        bool attack = true, defend = true;
+        double distance = 300; // m, how far behind the other one to stay
+        std::string target, threat;
+        double onTail = 0;     // s spent behind the target
+        double tired = 0;      // 0 fresh .. 1 cannot pull hard any more
+        double defending = 0;  // s since the threat came up
+        double chosen = 0;     // s since the target was chosen
+        std::optional<GeoPoint> arena; // where it began, so that it does not drift away
+    };
+    using Task = std::variant<Cruise, Route, Orbit, Formation, HardTurn, Aerobatics, Duel>;
+
+    struct Sideways { double acceleration = 0; double bank = 0; }; // m/s^2 to the right, and the most bank to use
+
+    Demand cruise(const State& s, const Autopilot& ap, Sideways turn, double dt);
+    Sideways towards(const State& s, double course, double current, Side side, double bank) const;
+    Sideways flyRoute(const State& s, Route& route);
+    Sideways flyOrbit(const State& s, const Orbit& orbit) const;
+    std::optional<Demand> flyFormation(const State& s, Formation& f, const std::vector<Traffic>& traffic, const Autopilot& ap,
+                                       double dt);
+    Demand flyHardTurn(const State& s, const HardTurn& turn, const Autopilot& ap, double dt);
+    Demand flyAerobatics(const State& s, Aerobatics& a, const Autopilot& ap, double dt);
+    Demand flyDuel(const State& s, Duel& duel, const std::vector<Traffic>& traffic, const std::string& ownId,
+                   const Autopilot& ap, double dt);
+    // The most load worth pulling: beyond it the speed goes and the turn gets slower instead of tighter.
+    double usableLoad(const State& s, const Autopilot& ap) const;
+    Demand pullUp(const State& s) const;
+    bool tooLow(const State& s) const;
+    void lookOut(const State& s, const std::vector<Traffic>& traffic, const std::string& ownId, double dt);
+
+    double tasFor(const State& s, double calibrated) const;
+    double limitedSpeed(const State& s, double calibrated) const;
+    double turnRadius(double trueSpeed, double bank) const;
+    void become(Task task);
+    void say(std::string text) { news_.push_back(std::move(text)); }
+
+    Model model_;
+    Task task_ = Cruise{};
+    double altitude_ = 0;
+    double speed_ = 0;
+    double routeAltitude_ = 0;
+    double age_ = 0; // s, counted until the pilot has settled in
+    double floor_ = 150;
+    double climb_ = 0;          // m/s^2, the vertical acceleration asked for last
+    double speedChange_ = 0;    // m/s^2 along the path, smoothed
+    bool climbLimited_ = false; // climbing as steeply as the engine allows
+    State last_;
+    std::string phase_;
+    std::string avoiding_;
+    double avoidAltitude_ = 0;
+    double avoidClear_ = 0;
+    bool pullingUp_ = false;
+    bool lowFuel_ = false;
+    std::vector<std::string> news_;
+};
+
+} // namespace flight
