@@ -32,6 +32,7 @@ throttle and gear. You say what to do, from a web page or in plain language, and
 ## Documentation
 
 - [The web page](docs/web-page.md): every view, order and dialog, with pictures.
+- [The commander](docs/commander.md): orders in plain language, and choosing the language model, also one on your computer.
 - [On the sen bus](docs/bus.md): what is published, how to show it in Iris, and how to command it from another program.
 - [Plan and design](planning.md): how it works inside, what is where, the decisions, and how it is tested.
 
@@ -82,41 +83,28 @@ number in [CMakeLists.txt](CMakeLists.txt). So to make the next release, change 
 The page is served on this computer only. To reach it from others set `address: 0.0.0.0` in
 [config/fleet.yaml](config/fleet.yaml), and mind that there is no password.
 
+## Talk to the pilots
+
+Hold `T`, say "Viper one, turn left heading two seven zero, climb to 25,000 feet", and let go. The pilot does it and answers aloud. Orders
+that are short like this need nothing else: [what you can say](docs/web-page.md#talking-to-the-pilots).
+
+![Three orders by radio at the bottom left, with the answers of the pilots](docs/images/radio.jpg)
+
 ## Commander
 
-The commander understands what the [short orders](docs/web-page.md#talking-to-the-pilots) do not, such as "blue team, climb to
-25,000 ft and circle over Huelva". Which language model does the thinking is a setting, `use` in
-[config/commander.json](config/commander.json):
-
-| `use` | Model |
-|---|---|
-| `claude` | Claude Opus 5.6 through the Claude API. The default |
-| `ollama` | One on your computer, in [Ollama](https://ollama.com) |
-| `lmstudio` | One on your computer, in [LM Studio](https://lmstudio.ai) |
-| `other` | Any other with an API like the chat completions of OpenAI: llama.cpp, vLLM, or a service on the internet. Fill in its `url` and `model` |
-
-Then start it, or let the release do so:
+For anything longer, such as "blue team, climb to 25,000 ft and circle over Huelva", there is the commander, a program with a language model behind
+it. Choose the model with `use` in [config/commander.json](config/commander.json): `claude` (the default, needs `ANTHROPIC_API_KEY`), `ollama` or
+`lmstudio` for one on your own computer, or `other` for any server with an API like OpenAI's. A release starts the commander by itself; in the
+repository:
 
 ```sh
 cd commander
 npm install        # only for Claude
-node main.js       # --use ollama --model qwen3.5:9b and so on come before the settings
+node main.js       # or: node main.js --use ollama --model qwen3.5:9b
 ```
 
-- **A local model** has to be able to call tools, and needs a context of 16,000 tokens or more, better 32,000. The orders come with all
-  commands and the whole picture, and a server with less cuts off the beginning without a word. For Ollama:
-  `OLLAMA_CONTEXT_LENGTH=32768 ollama serve`, and `ollama pull qwen3.5:9b`. Tell the commander the same number in `context`. Without a
-  graphics card the first order takes minutes, the next ones less. It was tried with Qwen 3.5 4B.
-  The llama.cpp server wants port 8080 like the fleet, so give it another one.
-- **Claude** needs `ANTHROPIC_API_KEY`, or `ant auth login`
-  ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)). Opus 5.6 needs an account with 30-day data
-  retention. Orders are billed to your account.
-- With each order the positions and names of the aircraft go to the model: with a local one they stay on your computer.
-- A key for another service goes in the environment variable that `keyVariable` names, never in the file.
-- `effort` is how long the model may think, where it knows that setting. `none`, as set for Ollama, answers fastest.
-
-If the commander is off or slow, the aircraft go on with their last command. Another kind of API takes one more file in
-[commander/services/](commander/services.js).
+[The commander, and its language model](docs/commander.md) has the setup of each, step by step. Mind there what it says about the context of a local
+model. If the commander is off or slow, the aircraft go on with their last command.
 
 ## On the bus
 
