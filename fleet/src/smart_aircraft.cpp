@@ -2,6 +2,7 @@
 
 #include "convert.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace fleet {
@@ -129,6 +130,12 @@ Reply SmartAircraftImpl::mockFightImpl(const NameList& rivals)
 {
     if (const std::string wrong = wrongWith(rivals); !wrong.empty()) return {false, wrong};
     return tell({}, [&](flight::Pilot& p) { return p.mockFight({rivals.begin(), rivals.end()}); });
+}
+
+Reply SmartAircraftImpl::dropFlaresImpl(u32 count)
+{
+    if (!aircraft_) return {false, "this aircraft has left"};
+    return toReply(aircraft_->dropFlares(static_cast<int>(std::min<u32>(count, 1000))));
 }
 
 Reply SmartAircraftImpl::levelOffImpl()

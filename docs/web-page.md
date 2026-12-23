@@ -1,0 +1,100 @@
+# The web page
+
+Start the fleet (see the [README](../README.md#build-and-run-linux)) and open <http://localhost:8080/fleet/>. The pictures
+here are of the aircraft that the configuration starts with, over the Alps, and of the Huelva scenario.
+
+![The page with one F-16 selected](images/overview.jpg)
+
+- **Left:** all aircraft with their speed, altitude and task. The colour is the team.
+- **Middle:** the view, with the path that each aircraft has flown.
+- **Right:** instruments and orders for the selected aircraft.
+- **Bottom left:** the conversation with the commander, and the news: figures finished, waypoints passed, answers of the pilots.
+
+## Looking around
+
+| Button | View |
+|---|---|
+| **Map** | From above, north is up. Drag to move |
+| **Around** | Drag to turn around the aircraft that the camera follows |
+| **Behind** | From behind the aircraft |
+| **Tour** | Goes from one aircraft to the next by itself, to where the most is going on |
+
+The wheel zooms. Shift or the right mouse button with a drag moves the view. Far away, aircraft are drawn larger than they are.
+
+## Choosing aircraft
+
+Click on one in the list or in the view. With Ctrl or Shift you add more, and **All**, **Blue** and **Red** choose a whole group.
+Orders go to every aircraft that is chosen. If a pilot cannot do something, the news say why.
+
+## Orders
+
+### Fly
+
+Heading, altitude, speed and hard turns. Altitude and speed do not end what the aircraft is doing; a heading does.
+
+**Drop flares** lets go of up to 20 burning flares, four a second. They fall and burn out after five seconds. They are only
+there to be seen.
+
+![Flares falling behind an F-16](images/flares.jpg)
+
+### Route
+
+Press **Mark points**, click on the ground, in any view, and then **Fly the route**. **Circle the last point** makes the
+aircraft circle there instead.
+
+![Marking a route on the map](images/route.jpg)
+
+### Formation
+
+With several aircraft chosen, pick the leader, a shape and the spacing, and press **Join up**. With one aircraft chosen, it
+joins the leader you pick.
+
+![Four F-16s on their way to Huelva, with the panel for formations](images/formation.jpg)
+
+### Aerobatics
+
+Seven figures, for the models that are made for them. The pilot first gets to the right speed, and refuses if there is not
+enough height.
+
+![A P-51 coming down from a loop](images/aerobatics.jpg)
+
+### Chase
+
+**Chase** gets behind another aircraft and stays there. In a **Mock fight** every pilot tries to get behind a rival, and
+**Shake them off** only defends. It is a contest of flying, without weapons.
+
+### Parts
+
+Every moving part, as it is published on sen, while it moves.
+
+![An F-16 in a hard turn, with the positions of its moving parts](images/parts.jpg)
+
+## Adding and removing aircraft
+
+**Add aircraft** puts one or several in the air in the middle of the view. **Remove** takes away the ones that are chosen.
+
+![The dialog to add aircraft](images/add.jpg)
+
+## Weather
+
+**Weather** sets the wind and the turbulence for everybody.
+
+## Explosions
+
+Press **Explosion** and click on the ground. It harms nobody. Aircraft that touch each other or reach sea level also explode,
+and are gone. The pilots look out for each other, so that is rare. Either way it is told in the news and on the sen bus.
+
+![An explosion below an F-16](images/explosion.jpg)
+
+## The Huelva scenario
+
+**Scenario**, then **Play**. It removes the aircraft that are there, and then plays for about six minutes: fourteen blue aircraft
+meet five red ones over the coast of Huelva, with formations, aerobatics, a mock fight, and a fly-past with flares. Keep the
+page open while it plays, and try **Tour**.
+
+![The mock fight over Huelva](images/huelva.jpg)
+
+## Orders in plain language
+
+With the [commander](../README.md#commander) running, write in the box at the bottom left, for example "blue team, climb to
+25,000 ft and circle over Huelva".

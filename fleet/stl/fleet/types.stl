@@ -52,6 +52,14 @@ struct ModelInfo
 }
 sequence<ModelInfo> ModelList;
 
+// How big an explosion looks.
+enum BlastSize : u8
+{
+  small,
+  medium,
+  large
+}
+
 struct Waypoint
 {
   latitudeDeg  : f64,

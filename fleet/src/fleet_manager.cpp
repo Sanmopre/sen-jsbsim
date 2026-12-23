@@ -1,4 +1,5 @@
 #include "convert.h"
+#include "effects.h"
 #include "smart_aircraft.h"
 
 #include "stl/fleet/fleet.stl.h"
@@ -37,6 +38,8 @@ public:
         fleet_.emplace(getModelFolder(), getJsbsimFolder());
         aircraftBus_ = api.getSource(getAircraftBus());
         entityBus_ = api.getSource(getEntityBus());
+        detonations_ = std::make_shared<Detonations>("detonations");
+        entityBus_->add(detonations_);
 
         ModelList models;
         for (const flight::Model& m : fleet_->models()) models.push_back(describe(m));
@@ -53,6 +56,7 @@ public:
         time_ = now;
         if (passed > kLongestStep) log_->warn("the simulation lost {:.1f} s: this computer is too slow or was asleep", passed);
         fleet_->advance(std::clamp(passed, 0.0, kLongestStep));
+        for (const flight::Crash& crash : fleet_->takeCrashes()) showCrash(crash);
 
         sinceInstruments_ += passed;
         const bool instruments = sinceInstruments_ >= kInstrumentPeriod - 1e-6;
@@ -61,6 +65,7 @@ public:
         const sen::TimeStamp shown =
             now - sen::Duration(std::chrono::nanoseconds(static_cast<std::int64_t>(fleet_->pending() * 1e9)));
         for (auto& [name, aircraft] : aircraft_) aircraft->show(shown, instruments);
+        showFlares(shown);
     }
 
 protected:
@@ -90,10 +95,7 @@ protected:
     {
         const auto it = aircraft_.find(name);
         if (it == aircraft_.end()) return {false, "there is no aircraft called " + name};
-        it->second->retire();
-        entityBus_->remove(it->second->entity());
-        aircraftBus_->remove(it->second);
-        aircraft_.erase(it);
+        withdraw(it);
         fleet_->remove(name);
         return {true, name + " has left"};
     }
@@ -108,11 +110,61 @@ protected:
         return {true, "the weather has changed"};
     }
 
+    Reply detonateImpl(f64 latitudeDeg, f64 longitudeDeg, f64 altitudeFt, const BlastSize& size) override
+    {
+        if (!(std::abs(latitudeDeg) <= 90 && std::abs(longitudeDeg) <= 180)) return {false, "that is not a position on the map"};
+        if (!(altitudeFt >= -2000 && altitudeFt <= 100000)) return {false, "an explosion can be between -2000 and 100000 ft"};
+        detonations_->tell({latitudeDeg, longitudeDeg, altitudeFt * flight::kFoot}, size);
+        detonated(latitudeDeg, longitudeDeg, altitudeFt, size, "an explosion");
+        return {true, "exploded"};
+    }
+
 private:
+    using Flying = std::map<std::string, std::shared_ptr<SmartAircraftImpl>>;
+
+    // Takes an aircraft off both buses.
+    void withdraw(Flying::iterator it)
+    {
+        it->second->retire();
+        entityBus_->remove(it->second->entity());
+        aircraftBus_->remove(it->second);
+        aircraft_.erase(it);
+    }
+
+    void showCrash(const flight::Crash& crash)
+    {
+        for (const std::string& name : crash.aircraft)
+            if (const auto it = aircraft_.find(name); it != aircraft_.end()) withdraw(it);
+        detonations_->tell(crash);
+        const std::string text = crash.aircraft.size() == 1 ? crash.aircraft.front() + " hit the ground"
+                                                            : crash.aircraft.front() + " and " + crash.aircraft.back() + " collided";
+        log_->info("{}", text);
+        detonated(crash.position.lat, crash.position.lon, crash.position.alt / flight::kFoot, BlastSize::large, text);
+    }
+
+    // Every burning flare is on the entity bus, and no other.
+    void showFlares(sen::TimeStamp time)
+    {
+        std::map<std::uint32_t, std::shared_ptr<FlareEntity>> burning;
+        for (const flight::Flare& flare : fleet_->flares()) {
+            const auto it = flares_.find(flare.id);
+            const bool fresh = it == flares_.end();
+            const auto entity = fresh ? std::make_shared<FlareEntity>(flare.id) : it->second;
+            entity->show(flare, time);
+            if (fresh) entityBus_->add(entity);
+            else flares_.erase(it);
+            burning[flare.id] = entity;
+        }
+        for (const auto& [id, burnt] : flares_) entityBus_->remove(burnt);
+        flares_ = std::move(burning);
+    }
+
     std::shared_ptr<spdlog::logger> log_;
     std::optional<flight::Fleet> fleet_;
     std::shared_ptr<sen::ObjectSource> aircraftBus_, entityBus_;
-    std::map<std::string, std::shared_ptr<SmartAircraftImpl>> aircraft_;
+    std::shared_ptr<Detonations> detonations_;
+    Flying aircraft_;
+    std::map<std::uint32_t, std::shared_ptr<FlareEntity>> flares_;
     std::optional<sen::TimeStamp> time_;
     double sinceInstruments_ = 0;
     std::uint16_t number_ = 0;

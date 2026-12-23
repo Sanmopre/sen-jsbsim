@@ -1,7 +1,7 @@
 // The view: aircraft, their trails and the ground in 3D, with a camera that also makes it a map.
 import {
     BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, DynamicDrawUsage, Euler, Fog, HemisphereLight,
-    Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3, WebGLRenderer,
+    Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, SphereGeometry, Vector3, WebGLRenderer,
 } from '../vendor/three.js';
 import { Ground, Plane } from './ground.js';
 import { buildPlane } from './planes.js';
@@ -11,6 +11,8 @@ const RAD = Math.PI / 180;
 const TEAMS = { blue: new Color(0x4fa3ff), red: new Color(0xff5a47), neutral: new Color(0xf0dca0) };
 const LONGEST = 300; // points of a trail
 const HAZE = 0x9db4c2;
+const BLASTS = { small: 15, medium: 40, large: 90 }; // m, how far the fire of an explosion reaches
+const BLAST_TIME = 2.5; // s
 
 export class World {
     selected = new Set();
@@ -18,6 +20,9 @@ export class World {
     onPlace = null;       // set while the user marks points on the ground: ({ lat, lon })
     #planes = new Map();
     #points = [];
+    #flares = new Map();  // name to its light
+    #blasts = [];         // { mesh, size, begin }
+    #ball = new SphereGeometry(1, 16, 12);
     #view = 'around';
     #follow = null;       // name of the aircraft that the camera follows
     #camera = new PerspectiveCamera(45, 1, 1, 6e6);
@@ -137,6 +142,15 @@ export class World {
         if (this.#follow === name) this.#follow = null;
     }
 
+    explode({ lat, lon, alt, size }) {
+        if (!this.plane) return;
+        const mesh = new Mesh(this.#ball, new MeshBasicMaterial({ color: 0xffc36b, transparent: true, depthWrite: false }));
+        mesh.position.set(this.plane.x(lon), alt, this.plane.z(lat));
+        mesh.visible = false; // until the next picture gives it a size
+        this.#scene.add(mesh);
+        this.#blasts.push({ mesh, size: BLASTS[size], begin: performance.now() });
+    }
+
     draw(now) {
         if (!this.plane) return;
         const seconds = Math.min(0.2, (now - this.#last) / 1000);
@@ -164,6 +178,7 @@ export class World {
             this.#ribbon(aircraft, plane, eye);
             this.#mast(plane);
         }
+        this.#fires(eye);
         this.#route();
         this.renderer.render(this.#scene, this.#camera);
         this.#write(w, h);
@@ -226,6 +241,41 @@ export class World {
         trail.geometry.setDrawRange(0, Math.max(0, (n / 2 - 1) * 6));
     }
 
+    // Flares and explosions. Like the aircraft they are drawn larger than life when they are far away.
+    #fires(eye) {
+        for (const [name, light] of this.#flares) {
+            if (this.fleet.flares.has(name)) continue;
+            this.#scene.remove(light);
+            light.material.dispose();
+            this.#flares.delete(name);
+        }
+        for (const [name, { lat, lon, alt, velocity: [north, east, down], time }] of this.fleet.flares) {
+            let light = this.#flares.get(name);
+            if (!light) {
+                light = new Mesh(this.#ball, new MeshBasicMaterial({ color: 0xfff0c0 }));
+                this.#scene.add(light);
+                this.#flares.set(name, light);
+            }
+            const t = Math.min(1, (Date.now() - time) / 1000);
+            light.position.set(this.plane.x(lon) + east * t, alt - down * t, this.plane.z(lat) - north * t);
+            light.scale.setScalar(Math.max(0.6, eye.distanceTo(light.position) * 0.0025) * (0.85 + 0.3 * Math.random()));
+        }
+        this.#blasts = this.#blasts.filter(({ mesh, size, begin }) => {
+            const age = (performance.now() - begin) / 1000 / BLAST_TIME;
+            if (age >= 1) {
+                this.#scene.remove(mesh);
+                mesh.material.dispose();
+                return false;
+            }
+            mesh.visible = true;
+            mesh.scale.setScalar(Math.max(size, eye.distanceTo(mesh.position) * 0.012) * (1 - (1 - age) ** 4));
+            // From fire to smoke.
+            mesh.material.color.setRGB(1 - 0.75 * age, 0.65 - 0.4 * age, 0.25);
+            mesh.material.opacity = 0.9 * (1 - age);
+            return true;
+        });
+    }
+
     // A thin line down to the ground, to judge height and place.
     #mast({ mast, group }) {
         const { x, y, z } = group.position;
@@ -279,6 +329,10 @@ export class World {
             const away = at.distanceTo(this.#camera.position);
             place(p.element, at, 0, 0, !p.place || (away < 260000 && this.#look.away > 1500) || (this.#view === 'map' && away < 1.5e6));
         }
+    }
+
+    heightAt({ lat, lon }) {
+        return this.ground.height(this.plane.x(lon), this.plane.z(lat));
     }
 
     // Where a point of the window meets the ground.

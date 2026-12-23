@@ -1,0 +1,3 @@
+Base.xml is Iris' own FOM module, copied unmodified from project/types/fom/base in https://github.com/Sanmopre/Iris:
+the base.MunitionEventSource and base.CollisionEventSource classes, which carry RPR FOM 2.0 interactions as sen events.
+../mapping.xml says which interactions each class emits.

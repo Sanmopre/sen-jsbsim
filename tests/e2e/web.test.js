@@ -78,6 +78,21 @@ test('orders to several at once: a formation', async () => {
     assert.equal(mission('herky').leader, '');
 });
 
+test('flares and an explosion', async () => {
+    await pick('airbus');
+    await tab('Fly');
+    await page.getByRole('button', { name: 'Around' }).click();
+    await page.getByLabel('Flares').fill('12');
+    await page.getByRole('button', { name: 'Drop flares' }).click();
+    await page.waitForFunction(() => fleetPage.fleet.flares.size >= 6);
+    await shot('flares');
+    await page.getByRole('button', { name: 'Explosion' }).click();
+    await page.mouse.click(620, 600);
+    await page.waitForFunction(() => /an explosion/.test(document.querySelector('#news').textContent));
+    await shot('explosion');
+    assert.equal(await page.locator('#hint').isVisible(), false);
+});
+
 test('a route marked on the ground', async () => {
     await pick('airbus');
     await page.getByRole('button', { name: 'Map' }).click();

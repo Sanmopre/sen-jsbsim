@@ -150,4 +150,13 @@ sen::util::GeodeticSituation situationOf(const flight::State& s, sen::TimeStamp 
     return g;
 }
 
+rpr::EntityIdentifierStruct identifier(std::uint16_t number)
+{
+    rpr::EntityIdentifierStruct id;
+    id.federateIdentifier.siteID = 1;
+    id.federateIdentifier.applicationID = 1;
+    id.entityNumber = number;
+    return id;
+}
+
 } // namespace fleet

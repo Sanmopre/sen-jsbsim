@@ -8,11 +8,19 @@ throttle and gear. You say what to do, from a web page or in plain language, and
 - **Ten models:** F-16C, F-15C, A-4F, T-38A, P-51D, C-130H, Boeing 737, Airbus A320, Cessna 172 and 310.
 - **Commands:** heading, altitude, speed, routes, orbits, hard turns, formations, seven aerobatic figures, chasing,
   shaking off and mock fights. It is all about flying: there are no weapons.
+- **Flares and explosions**, kept simple: flares that fall and burn out, and an explosion where aircraft collide or hit the
+  ground, or wherever you ask for one. They are there to be seen and fool or harm nobody.
 - **Web page:** the whole fleet in 3D over real relief, or as a map, with instruments, trails and orders for one or many.
 - **Commander:** a program that turns orders in plain language into commands, with the help of Claude.
 - **A scenario over Huelva, Spain:** fourteen aircraft against five in a mock fight, with formations and aerobatics.
 
-What is where, and how it is tested, is in [planning.md](planning.md).
+![The web page: an F-16 over the Alps with its instruments and orders](docs/images/overview.jpg)
+
+## Documentation
+
+- [The web page](docs/web-page.md): every view, order and dialog, with pictures.
+- [On the sen bus](docs/bus.md): what is published, how to show it in Iris, and how to command it from another program.
+- [Plan and design](planning.md): how it works inside, what is where, the decisions, and how it is tested.
 
 ## Build and run (Linux)
 
@@ -54,9 +62,9 @@ their last command.
 
 | Bus | What |
 |---|---|
-| `ig.result` | One `rpr.Aircraft` for each aircraft: position with dead reckoning, moving parts, engines, lights, team. For image generators such as Iris |
+| `ig.result` | One `rpr.Aircraft` for each aircraft: position with dead reckoning, moving parts, engines, lights, team. One `rpr.Expendables` for each burning flare. The `base.MunitionEventSource` called `detonations`, whose `munitionDetonation` events are the explosions. For image generators such as Iris |
 | `fleet.aircraft` | One [`fleet.SmartAircraft`](fleet/stl/fleet/fleet.stl) for each aircraft: instruments, task, and the commands |
-| `fleet.control` | The fleet manager (add and remove aircraft, weather) and the command post (orders in plain language) |
+| `fleet.control` | The fleet manager (add and remove aircraft, weather, explosions) and the command post (orders in plain language) |
 
 ## Another aircraft model
 
@@ -67,6 +75,8 @@ autopilot, and `build/tests/flight_tests` flies the model through everything tha
 ## Know before you fly
 
 - Aircraft start in the air. There is no take-off or landing.
+- Aircraft that touch each other or the ground (the sea level) explode and are gone. The pilots look out for each other, so
+  this is rare.
 - The pilots know the sea level as ground. They do not see mountains, so keep them high over the Alps.
 - The relief of the web page comes from the [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/). Without
   internet it shows land, sea and borders from [Natural Earth](https://www.naturalearthdata.com/).

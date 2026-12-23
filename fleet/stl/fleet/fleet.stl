@@ -54,6 +54,10 @@ class SmartAircraft
   // Chase one of the rivals, and shake off the ones that get behind. A contest of flying: nobody has weapons.
   fn mockFight(rivals : NameList) -> Reply;
 
+  // Let go of burning flares, four a second. They only look good: nothing is fooled by them.
+  // @param count 1 to 20
+  fn dropFlares(count : u32) -> Reply;
+
   // Drop the task and fly straight and level.
   fn levelOff() -> Reply;
 
@@ -70,7 +74,7 @@ class FleetManager
   var jsbsimFolder : string [static];
   // Bus where the aircraft appear as fleet.SmartAircraft.
   var aircraftBus  : string [static];
-  // Bus where the aircraft appear as rpr.Aircraft.
+  // Bus where the aircraft appear as rpr.Aircraft, the flares as rpr.Expendables, and the explosions as events.
   var entityBus    : string [static];
   // The aircraft to begin with.
   var scenario     : StartList [static];
@@ -81,6 +85,13 @@ class FleetManager
   fn spawn(start : Start) -> Reply;
   fn remove(name : string) -> Reply;
   fn setWeather(weather : Weather) -> Reply;
+
+  // Show an explosion somewhere. It is only there to be seen: no aircraft is harmed.
+  fn detonate(latitudeDeg : f64, longitudeDeg : f64, altitudeFt : f64, size : BlastSize) -> Reply;
+
+  // Something exploded: aircraft that hit each other or the ground, or a call of detonate. The entity bus has the same as
+  // a munitionDetonation of its base.MunitionEventSource.
+  event detonated(latitudeDeg : f64, longitudeDeg : f64, altitudeFt : f64, size : BlastSize, text : string) [confirmed];
 }
 
 // Where orders in plain language go in and answers come out. The program that understands them, the commander, connects

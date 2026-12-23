@@ -2,10 +2,12 @@
 
 #include "flight/airframe.h"
 #include "flight/autopilot.h"
+#include "flight/effects.h"
 #include "flight/pilot.h"
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -29,6 +31,16 @@ public:
     Airframe& airframe() { return airframe_; }
     const Airframe& airframe() const { return airframe_; }
     Traffic seenByOthers() const;
+    double span() const { return span_; } // m
+
+    // Whether others can hit it. Not in its first two seconds, so that a group can be put in the air one by one.
+    bool solid() const { return shown_ >= 2; }
+
+    static constexpr int kMostFlares = 20;
+    // Lets go of flares one after the other, to the left and the right in turn.
+    Reply dropFlares(int count);
+    // The flare that leaves the aircraft in this step, if one does.
+    std::optional<Flare> releaseFlare(double dt);
 
 private:
     std::string name_;
@@ -38,6 +50,11 @@ private:
     Pilot pilot_;
     Demand demand_;
     Controls controls_;
+    double span_ = 0;
+    double shown_ = 0; // s since it appeared
+    int flaresToDrop_ = 0;
+    double untilFlare_ = 0; // s
+    bool flareToTheRight_ = false;
 };
 
 // All aircraft of the simulation, advancing together.
@@ -57,15 +74,26 @@ public:
     void setWeather(const Weather& weather);
     const Weather& weather() const { return weather_; }
 
+    // The flares that are burning now.
+    const std::vector<Flare>& flares() const { return flares_; }
+    // The crashes since the last call. The aircraft in them are no longer in the fleet.
+    std::vector<Crash> takeCrashes();
+
     // Advances everything by `seconds`, in steps of Airframe::kStep. What is left over is kept for the next call.
     void advance(double seconds);
     // How far the aircraft are behind the time asked for: less than one step.
     double pending() const { return pending_; }
 
 private:
+    void stepFlares();
+    void findCrashes();
+
     std::vector<Model> models_;
     std::string jsbsimRoot_;
     std::map<std::string, std::unique_ptr<Aircraft>> aircraft_;
+    std::vector<Flare> flares_;
+    std::vector<Crash> crashes_;
+    std::uint32_t flareId_ = 0;
     Weather weather_;
     double pending_ = 0; // s
     std::uint32_t seed_ = 0;

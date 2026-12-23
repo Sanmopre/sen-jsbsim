@@ -342,7 +342,9 @@ Demand Pilot::cruise(const State& s, const Autopilot& ap, Sideways turn, double 
     const Vec3 path = normalized(s.airVelocity, s.forward);
     const double v = s.airspeed;
     const double gamma = std::asin(clamp(-path.z, -1, 1));
-    const double wantedSpeed = limitedSpeed(s, speed_);
+    // High up the Mach number is the limit. Stay below where the nose comes up against overspeed, or the aircraft climbs away.
+    const double fastest = tasFor(s, model_.maxSpeed);
+    const double wantedSpeed = std::min(limitedSpeed(s, speed_), 0.97 * fastest);
 
     // Altitude: a climb rate that fades out so that the level-off is as gentle as the start of the climb.
     const double target = avoiding_.empty() ? altitude_ : avoidAltitude_;
@@ -365,7 +367,6 @@ Demand Pilot::cruise(const State& s, const Autopilot& ap, Sideways turn, double 
         if (wantedGamma < steepest - 0.004 && missing < 1) climbLimited_ = false;
         wantedGamma = std::min(wantedGamma, steepest);
     }
-    const double fastest = tasFor(s, model_.maxSpeed);
     if (v > 0.98 * fastest) wantedGamma = std::max(wantedGamma, gamma + (speedChange_ + 0.3 * (v - 0.98 * fastest)) / kGravity);
 
     const double pull = clamp(0.9 * v * (wantedGamma - gamma), -gentle, gentle);

@@ -4,8 +4,8 @@ target_compile_definitions(flight_tests PRIVATE
   MODEL_FOLDER="${CMAKE_SOURCE_DIR}/models" JSBSIM_FOLDER="${CMAKE_SOURCE_DIR}/submodules/jsbsim")
 
 # One test for each kind of flight, so that ctest can run them side by side.
-foreach(kind level turn climb speed rough-air route orbit hard-turn pull-up parts loop immelmann split-s barrel-roll
-        aileron-roll half-cuban-eight wingover formation avoidance chase mock-fight many refusals)
+foreach(kind level high turn climb speed rough-air route orbit hard-turn pull-up parts loop immelmann split-s barrel-roll
+        aileron-roll half-cuban-eight wingover formation avoidance chase mock-fight many flares crashes refusals)
   add_test(NAME flight/${kind} COMMAND flight_tests ${kind})
 endforeach()
 
@@ -21,6 +21,6 @@ if(NODE)
         "SEN=${sen_root}/bin/sen;LD_LIBRARY_PATH=${sen_root}/lib:${CMAKE_BINARY_DIR}/lib")
     endforeach()
     # These need the computer to themselves: they check that the simulation keeps up, or draw without a graphics card.
-    set_tests_properties(e2e/web e2e/huelva PROPERTIES RUN_SERIAL TRUE)
+    set_tests_properties(e2e/fleet e2e/web e2e/huelva PROPERTIES RUN_SERIAL TRUE)
   endif()
 endif()
