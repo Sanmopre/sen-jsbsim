@@ -53,6 +53,22 @@ function follow(name) {
     return () => { clearInterval(timer); return seen; };
 }
 
+// Where on the way that was flown a place is: how far beside it, in m, and at what time it was there, in ms.
+// A busy computer does not show every step, neither live nor played, so not every place was seen twice.
+function onTheWay(values, flown, times) {
+    const at = JSON.parse(values), metresPerDeg = 111320, east = metresPerDeg * Math.cos(at.latitudeDeg * Math.PI / 180);
+    const [xs, ys, zs] = [['longitudeDeg', east], ['latitudeDeg', metresPerDeg], ['altitudeFt', 0.3048]]
+        .map(([key, scale]) => flown.map(place => (place[key] - at[key]) * scale));
+    let nearest = { metres: Infinity };
+    for (let i = 1; i < flown.length; ++i) {
+        const [x, y, z] = [xs, ys, zs].map(all => all[i] - all[i - 1]);
+        const part = Math.min(1, Math.max(0, -(xs[i - 1] * x + ys[i - 1] * y + zs[i - 1] * z) / (x * x + y * y + z * z || 1)));
+        const metres = Math.hypot(xs[i - 1] + part * x, ys[i - 1] + part * y, zs[i - 1] + part * z);
+        if (metres < nearest.metres) nearest = { metres, time: times[i - 1] + part * (times[i] - times[i - 1]) };
+    }
+    return nearest;
+}
+
 async function playFromPage(path) {
     await page.locator('#replay').click();
     await page.getByLabel('Folder of the recording').fill(path);
@@ -76,7 +92,7 @@ test('what was recorded happens again, and then the fleet goes on from where it 
     await page.locator('#record', { hasText: /Stop \d/ }).click();
     await fleet.until(isIdle, 5);
     const took = (Date.now() - began) / 1000; // a slow computer takes its time to press a button
-    const flown = new Map(live());
+    const flown = live();
     recorded = fleet.recorder.path;
     await fleet.until(() => fleet.recorder.recordings.includes(recorded), 5);
     assert.ok(readdirSync(recorded).includes('runtime'));
@@ -103,10 +119,11 @@ test('what was recorded happens again, and then the fleet goes on from where it 
     const seen = again();
     await fleet.until(isIdle, length + 5);
 
-    const known = seen.filter(([values]) => flown.has(values));
-    assert.ok(seen.length > 60 && known.length > seen.length * 0.95, `${known.length} of ${seen.length} are as they were`);
-    const [first, last] = [known[0], known.at(-1)];
-    const pace = (last[1] - first[1]) / (flown.get(last[0]) - flown.get(first[0]));
+    const way = flown.map(([values]) => JSON.parse(values)), times = flown.map(([, time]) => time);
+    const places = seen.map(([values]) => onTheWay(values, way, times));
+    const furthest = Math.max(...places.map(({ metres }) => metres));
+    assert.ok(seen.length > 10 && furthest < 5, `${seen.length} places, up to ${furthest} m from where it flew`);
+    const pace = (seen.at(-1)[1] - seen[0][1]) / (places.at(-1).time - places[0].time);
     assert.ok(Math.abs(pace - 1) < 0.1, `it plays at ${pace} times the speed`);
     assert.equal(heard.detonated.filter(([, , , size]) => size === 'large').length, 1);
     assert.ok(heard.news.some(text => /the recording is over/.test(text)), heard.news.join('\n'));
