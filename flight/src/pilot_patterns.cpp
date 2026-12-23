@@ -368,9 +368,9 @@ Demand Pilot::flyLine(const State& s, Line& line, const Autopilot& ap, double dt
     const auto away = [&](std::size_t i) { return norm(line.points[i] - here); };
     // The nearest point, only ever forward and not far, since a line may cross itself.
     const std::size_t last = line.points.size() - 1, reach = std::min(last, line.next + 40);
-    for (std::size_t i = line.next + 1; i <= reach; ++i)
+    const bool joined = line.approach == 2;
+    for (std::size_t i = line.next + 1; joined && i <= reach; ++i)
         if (away(i) < away(line.next)) line.next = i;
-    const bool joined = line.next > 0 || line.approach == 2;
     if (line.next >= last || (line.next + 3 >= last && dot(line.points[last] - here, path) < 0)) {
         if (line.smokeTo > 0) smoke_ = false;
         say(text("the line is finished, never more than %.0f m off it", line.worst));
@@ -383,24 +383,36 @@ Demand Pilot::flyLine(const State& s, Line& line, const Autopilot& ap, double dt
     if (!joined) {
         // First to its beginning, and in its direction.
         const Vec3 along = normalized(line.points[std::min<std::size_t>(last, 5)] - line.points[0]);
-        const double range = away(0), radius = turnRadius(v, model_.aerobatic ? 0.8 : model_.bank);
+        const double range = away(0), bank = model_.aerobatic ? 1.1 : model_.bank, radius = turnRadius(v, 0.9 * bank);
         const Vec3 level = normalized(flat(along), flat(path));
         const double before = -dot(here - line.points[0], level), aside = norm(flat(here - line.points[0] + level * before));
         const bool pointing = angleBetween(flat(path), level) < 0.5;
-        if (line.approach == 0 && before > 2 * v && aside < 0.25 * before && pointing) line.approach = 1;
-        const Vec3 gate = line.points[0] - level * (4 * radius) - here;
-        if (line.approach == 0 && norm(flat(gate)) < 1.2 * radius) line.approach = 1;
-        if (range < 3 * v && pointing && aside < 1.5 * v) line.approach = 2;
-        else if (line.approach == 1 && before < v) line.approach = 0; // missed it, once more
+        if (line.approach == 0 && before > 4 * v && aside < 0.12 * before && pointing) line.approach = 1;
+        if (range < 3 * v && angleBetween(flat(path), level) < 0.2 && aside < (model_.aerobatic ? 0.4 : 1.2) * v) line.approach = 2;
+        else if (line.approach == 1 && before < v) line.approach = 0, line.side = 0; // missed it, once more
         phase_ = text("%.1f km to its beginning", range / 1000);
         altitude_ = line.origin.alt + line.apart * clamp((range - 15 * v) / (10 * v), 0, 1);
-        const double bank = model_.aerobatic ? std::max(0.8, model_.bank) : model_.bank;
         if (line.approach == 1) {
-            Sideways turn = followLine(s, line.origin, course(level));
+            Sideways turn = followLine(s, moved(line.origin, line.points[0]), course(level), model_.aerobatic ? 5 : 0);
             turn.bank = bank;
             return cruise(s, ap, turn, dt);
         }
-        return cruise(s, ap, towards(s, course(gate), course(s.airVelocity), Side::shortest, bank), dt);
+        // Straight to a circle that touches the line some seconds before its beginning, and around it, left or right: whatever is shorter.
+        const double r = 1.2 * radius, track = course(s.velocity);
+        const Vec3 gate = line.points[0] - level * (5 * v) - here, across_{-level.y, level.x, 0};
+        const auto way = [&](double side) { // to the point where the circle begins, and along it
+            const Vec3 centre = flat(gate + across_ * (side * r));
+            const double far = norm(centre), touch = far > r ? std::asin(r / far) : kPi / 2 + 1.5 * (1 - far / r);
+            return std::pair{wrap2Pi(course(centre) - side * touch), std::sqrt(std::max(0.0, far * far - r * r))};
+        };
+        if (line.side == 0) {
+            const auto length = [&](double side) {
+                const auto [to, straight] = way(side);
+                return straight + r * (std::abs(wrapPi(to - track)) + wrap2Pi(side * (course(level) - to)));
+            };
+            line.side = length(1) < length(-1) ? 1 : -1;
+        }
+        return cruise(s, ap, towards(s, way(line.side).first, track, Side::shortest, bank), dt);
     }
 
     phase_ = text("%d %% flown, %.0f m off", int(100 * line.next / last), away(line.next));

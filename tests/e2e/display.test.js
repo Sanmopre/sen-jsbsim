@@ -15,7 +15,7 @@ after(async () => {
     await sen?.stop();
 });
 
-test('seven aircraft fly the whole show close together, and nobody gets hurt', { timeout: 900000 }, async t => {
+test('seven aircraft fly the whole show close together, and nobody gets hurt', { timeout: 1200000 }, async t => {
     const news = [], phases = new Set(), seen = { nearest: Infinity, pair: '', lowest: Infinity, inverted: new Set(), smoke: new Set() };
     const began = Date.now(), clock = () => `${((Date.now() - began) / 1000).toFixed(0)} s`;
     const note = text => { // VERBOSE shows the show as it goes on

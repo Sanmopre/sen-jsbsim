@@ -253,7 +253,7 @@ Demand Pilot::flyDisplay(const State& s, Team& team, const std::vector<const Tra
         // Two sides fly at each other and pass right over the point, each keeping to its right.
         const bool second = index % 2;
         const Vec3 my = second ? ahead * -1 : ahead, mine{-my.y, my.x, 0};
-        const double way = course(my), gate = 55 * tasFor(s, model_.cruiseSpeed);
+        const double way = course(my), gate = 40 * tasFor(s, model_.cruiseSpeed);
         const double lane = 45.0 + 60 * (index / 2);
         const double left = -dot(off, my), radius = turnRadius(v, model_.bank);
         // How far the others are from the point, on average.

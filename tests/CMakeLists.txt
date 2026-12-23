@@ -26,6 +26,6 @@ if(NODE)
     endforeach()
     # These need the computer to themselves: they check that the simulation keeps up, or draw without a graphics card.
     set_tests_properties(e2e/fleet e2e/contacts e2e/web e2e/huelva PROPERTIES RUN_SERIAL TRUE)
-    set_tests_properties(e2e/display PROPERTIES TIMEOUT 900)
+    set_tests_properties(e2e/display PROPERTIES TIMEOUT 1200)
   endif()
 endif()

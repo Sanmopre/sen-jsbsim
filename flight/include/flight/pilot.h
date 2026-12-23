@@ -285,7 +285,8 @@ private:
         std::vector<Vec3> points; // close together, NED from the origin
         double apart = 0; // m higher on the way to its beginning
         std::size_t next = 0;
-        int approach = 0;
+        int approach = 0;         // 0 on the way to where it can line up, 1 lined up with its beginning, 2 on it
+        double side = 0;          // 1 when it lines up in a turn to the right, -1 to the left
         std::size_t smokeFrom = 0, smokeTo = 0; // points between which to make smoke
         double worst = 0;         // m, farthest from the line so far
     };
