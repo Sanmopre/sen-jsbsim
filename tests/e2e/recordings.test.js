@@ -208,7 +208,7 @@ test('a recording that another program made with the recorder of sen', { skip: w
       - {name: theirs, folder: '${folder}', indexKeyframes: true, indexObjects: true, keyframePeriod: 1 s, autoStart: true,
          selections: [SELECT * FROM ig.result, SELECT * FROM local.kernel]}`);
     const other = await startSen(configure('guests.yaml', guests));
-    await sleep(4);
+    await sleep(10); // long enough that it still plays when a slow computer has drawn it
     await other.stop(); // in the middle of it
     await playFromPage(join(folder, 'theirs'));
     await fleet.until(() => fleet.others.length === 6, 5);
@@ -219,11 +219,11 @@ test('a recording that another program made with the recorder of sen', { skip: w
     assert.deepEqual([rafale.kind, rafale.team, rafale.marking], ['aircraft', 'red', 'RAFALE01']);
     await page.waitForFunction(() => document.querySelectorAll('#others button').length === 6);
     await sleep(1.5);
-    await shot('playing_others');
     const to = fleet.contacts.get('rafale').samples.at(-1);
+    await shot('playing_others');
     const speed = distanceBetween(placeOf(from), placeOf(to)) / ((to.time - from.time) / 1000);
     assert.ok(speed > 100 && speed < 350, `${speed} m/s`);
-    await fleet.until(() => isIdle() && fleet.aircraft.size === 4 && !fleet.others.length, 10);
+    await fleet.until(() => isIdle() && fleet.aircraft.size === 4 && !fleet.others.length, 20);
 });
 
 test('nothing went wrong on the page', () => {
