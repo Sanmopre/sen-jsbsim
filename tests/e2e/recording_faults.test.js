@@ -173,10 +173,10 @@ test('files that end too early', { timeout: 120000 }, async () => {
     }
 });
 
-// Not in `runtime`: the web server of sen 0.7.2 reads the values in it by itself, and ends the program when they make no sense.
+// Not in `runtime` and `types`: the web server of sen 0.7.2 ends the program when a value or a text from them makes no sense.
 test('files with wrong bytes in them', { timeout: 240000 }, async () => {
     const random = dice(7);
-    for (const name of readdirSync(recorded).filter(name => name !== 'runtime')) {
+    for (const name of readdirSync(recorded).filter(name => !/runtime|types/.test(name))) {
         for (let i = 0; i < 12; ++i) {
             await survives(`${name} with wrong bytes, ${i}`, copy => {
                 const bytes = readFileSync(join(copy, name));
