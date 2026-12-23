@@ -1,0 +1,63 @@
+import "iris/common.stl"
+
+package iris;
+
+// Mirroring of a view's image
+enum MirrorMode : u8
+{
+  none,                   // Not mirrored
+  horizontal,             // Flipped left to right
+  vertical,               // Flipped top to bottom
+  horizontalAndVertical   // Flipped both ways (turned half a turn)
+}
+
+// Near and far planes of a view's frustum: what is closer than near or further than far is not drawn
+struct Clip
+{
+  near : DistanceF32,  // Distance from the camera to the near plane (metres, > 0)
+  far  : DistanceF32   // Distance from the camera to the far plane (metres, > near)
+}
+
+// If not set, Iris' own planes: the near plane from the camera's height above the terrain, the far plane at the horizon
+optional<Clip> MaybeClip;
+
+// Field of view as the angle of each edge of the frustum from the view axis (left and bottom negative for a centred
+// view). When right <= left (or top <= bottom) the values are read as half-angles of a centred view instead. The image
+// is letterboxed to the frustum's aspect, so the four angles are exact.
+struct FoV
+{
+  left   : FrustumAngleDeg,  // Angle of the left edge from the view axis (degrees, positive right)
+  right  : FrustumAngleDeg,  // Angle of the right edge from the view axis (degrees, positive right)
+  top    : FrustumAngleDeg,  // Angle of the top edge from the view axis (degrees, positive up)
+  bottom : FrustumAngleDeg   // Angle of the bottom edge from the view axis (degrees, positive up)
+}
+
+// If not set, the sensor's field of view (the focal length of an ElectroOpticSensor, the optics of an InfraredSensor),
+// else Iris' default vertical field of view
+optional<FoV> MaybeFoV;
+
+// Base View object. Interface from which AttachView, FreeView and GimbalView inherit. Views are the cameras Iris
+// renders: the host publishes them, one object per view, on a bus Iris queries (ig.env by default), and
+// DisplayConfiguration.viewports places them in the window. What Iris makes of each view is published by Iris as its
+// ViewFeedback.
+class BaseView
+{
+  var fov          : MaybeFoV;               // Field of view; not set: the sensor's, else Iris' default
+  var clip         : MaybeClip;              // Near and far planes; not set: Iris' own
+  var mirror       : MirrorMode;             // Mirroring of the image
+  var sensorObject : string     [confirmed]; // Sen name of the sensor the view sees through (an ElectroOpticSensor or an InfraredSensor the host publishes); empty: the plain image
+}
+
+// View attached to an entity: it moves and turns with it
+class AttachView : extends BaseView
+{
+  var entity    : string     [confirmed];  // Entity the view is attached to (its Sen object name, or its marking); the view waits while it is not there
+  var situation : Situation;               // Position (x forward, y right, z up) and orientation (yaw, pitch, roll) of the view in the entity's coordinate system
+}
+
+// View at a fixed place on the Earth, attached to no entity
+class FreeView : extends BaseView
+{
+  var position    : GeodeticPosition;  // Where the view is (WGS84)
+  var orientation : Orientation;       // Where it looks, in the local north-east-down frame (yaw 0: north, pitch 0: level)
+}

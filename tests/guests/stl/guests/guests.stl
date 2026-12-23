@@ -36,3 +36,10 @@ class GuestHost
 
   fn leave(name : string);
 }
+
+// Stands in for the image generator Iris: takes the cameras and sensors from a bus and answers like Iris, without drawing anything.
+class IrisStandIn
+{
+  var viewBus    : string [static];
+  var publishBus : string [static];
+}

@@ -1,6 +1,6 @@
 // The view: aircraft, their trails and the ground in 3D, with a camera that also makes it a map.
 import {
-    BufferAttribute, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Euler, Fog, HemisphereLight,
+    BufferAttribute, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Euler, Fog, Group, HemisphereLight,
     Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, SphereGeometry, Vector3, WebGLRenderer,
 } from '../vendor/three.js';
 import { Ground, Plane } from './ground.js';
@@ -14,10 +14,23 @@ const HAZE = 0x9db4c2;
 const BLASTS = { small: 15, medium: 40, large: 90 }; // m, how far the fire of an explosion reaches
 const BLAST_TIME = 2.5; // s
 
+const FRUSTUM = new LineBasicMaterial({ color: 0xffe08a });
+
+// The edges of the field of view of a camera for Iris in degrees from its axis, and the height between them.
+function edgesOf({ fov }) {
+    let { left = -39.6, right = 39.6, top = 25, bottom = -25 } = fov ?? {}; // what Iris takes by itself, on a wide screen
+    if (right <= left) left = -left; // half-angles, as Iris reads them
+    if (top <= bottom) bottom = -bottom;
+    return { left, right, top, bottom, fov: Math.min(170, Math.max(0.1, top - bottom)) };
+}
+
 export class World {
     selected = new Set();
     onPick = () => {};    // (name or null, whether to add it to the selection)
     onPlace = null;       // set while the user marks points on the ground: ({ lat, lon })
+    cameras = false;      // whether to show the cameras for Iris
+    through = null;       // name of the camera for Iris that the view looks through, or null
+    #frusta = new Map();  // name of a camera to { lines, label, shape }
     #planes = new Map();
     #points = [];
     #flares = new Map();  // name to its light
@@ -69,6 +82,7 @@ export class World {
     get view() { return this.#view; }
 
     look(view, name = this.#follow) {
+        this.through = null;
         this.#view = view;
         if (view === 'map') {
             Object.assign(this.#look, { turn: 0, tilt: 89.9 * RAD, away: Math.max(this.#look.away, 60000) });
@@ -82,6 +96,7 @@ export class World {
     }
 
     follow(name) {
+        this.through = null;
         this.#follow = name;
     }
 
@@ -91,7 +106,7 @@ export class World {
         if (!poses.length) return;
         const centre = poses.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(poses.length);
         const reach = Math.max(...poses.map(p => p.distanceTo(centre)));
-        this.#follow = null;
+        this.#follow = this.through = null;
         this.#view = tilt > 80 ? 'map' : 'around';
         Object.assign(this.#look, { centre, tilt: Math.min(tilt, 89.9) * RAD, turn: tilt > 80 ? 0 : 30 * RAD, away: Math.max(400, reach * 3.2) });
     }
@@ -106,6 +121,22 @@ export class World {
     }
 
     get away() { return this.#look.away; }
+
+    // Where the view is seen from: metres and degrees.
+    get eye() {
+        const { x, y, z } = this.#camera.position, to = this.#camera.getWorldDirection(new Vector3());
+        return { lat: this.plane.lat(z), lon: this.plane.lon(x), alt: y, yaw: Math.atan2(to.x, -to.z) / RAD, pitch: Math.asin(to.y) / RAD };
+    }
+
+    // A good place for a camera on an entity: metres forward, right and up.
+    seat(name, place) {
+        const { length = 15, span = 12 } = this.#planes.get(name)?.shape ?? {};
+        const [x, y, z] = {
+            Cockpit: [length * 0.35, 0, length * 0.12], Behind: [-length * 2, 0, length * 0.45], Belly: [length * 0.1, 0, -length * 0.12],
+            'Left wing': [0, -span * 0.55, length * 0.05], Tail: [-length * 0.5, 0, length * 0.3],
+        }[place].map(v => Math.round(v * 10) / 10);
+        return { x, y, z };
+    }
 
     // The points of a route or the centre of a circle, as the user marks them.
     mark(points) {
@@ -167,6 +198,7 @@ export class World {
         }
         for (const [name, plane] of this.#planes) this.#pose(name, plane);
         this.#aim();
+        this.#lookThrough();
         const eye = this.#camera.position;
         this.ground.update(eye, this.#look.centre);
         this.#scene.fog.near = Math.max(60000, eye.y * 3);
@@ -183,6 +215,7 @@ export class World {
         }
         this.#fires(eye);
         this.#shooting(eye);
+        this.#showCameras(eye);
         this.#route();
         this.renderer.render(this.#scene, this.#camera);
         this.#write(w, h);
@@ -215,6 +248,84 @@ export class World {
         this.#camera.updateProjectionMatrix();
         this.#camera.lookAt(look.centre);
         this.#camera.updateMatrixWorld();
+    }
+
+    // Where a camera for Iris is and looks, or nothing while its entity is not here. `grown`: as if the entity were as large as it is drawn.
+    #cameraPose({ name, kind: { type, value } }, grown) {
+        const turned = (yaw, pitch, roll) => {
+            const body = new Group();
+            body.rotation.set(pitch * RAD, -yaw * RAD, -roll * RAD, 'YXZ');
+            return body.quaternion;
+        };
+        if (type === 'fleet.FreeCamera') {
+            const { position: p, orientation: o } = value;
+            return { at: new Vector3(this.plane.x(p.lon), p.alt, this.plane.z(p.lat)), turn: turned(o.yaw, o.pitch, o.roll) };
+        }
+        const plane = this.#planes.get(value.entity);
+        if (!plane) return null;
+        const body = plane.group.quaternion.clone(), p = value.position ?? value.situation.position;
+        const at = new Vector3(p.y, p.z, -p.x).multiplyScalar(grown ? plane.zoom ?? 1 : 1).applyQuaternion(body).add(plane.group.position);
+        if (value.situation) {
+            const o = value.situation.orientation;
+            return { at, turn: body.multiply(turned(o.yaw, o.pitch, o.roll)) };
+        }
+        // Iris turns the gimbal and tells where it looks. Without Iris only fixed angles are known.
+        const status = this.fleet.feedback.get(name)?.gimbal?.status;
+        if (status) return { at, turn: turned(status.azimuthDeg, status.elevationDeg, 0) };
+        const { pan = 0, tilt = 0 } = value.function.type === 'iris.GimbalAngles' ? value.function.value : {};
+        return { at, turn: body.multiply(turned(pan, tilt, 0)) };
+    }
+
+    #lookThrough() {
+        const camera = this.through && this.fleet.cameras.get(this.through), pose = camera && this.#cameraPose(camera, false);
+        const { fov = 45 } = pose ? edgesOf(camera) : {};
+        if (this.#camera.fov !== fov) {
+            this.#camera.fov = fov;
+            this.#camera.updateProjectionMatrix();
+        }
+        if (!pose) return;
+        this.#camera.near = 0.5;
+        this.#camera.updateProjectionMatrix();
+        this.#camera.position.copy(pose.at);
+        this.#camera.quaternion.copy(pose.turn);
+        this.#camera.updateMatrixWorld();
+        if (!this.#follow) this.#look.centre.copy(new Vector3(0, 0, -2000).applyQuaternion(pose.turn).add(pose.at));
+    }
+
+    // The cameras for Iris as pyramids that open to where they look.
+    #showCameras(eye) {
+        const there = this.cameras ? this.fleet.cameras : new Map();
+        for (const [name, { lines, label }] of this.#frusta) {
+            if (there.has(name)) continue;
+            this.#scene.remove(lines);
+            lines.geometry.dispose();
+            label.remove();
+            this.#frusta.delete(name);
+        }
+        for (const [name, camera] of there) {
+            let frustum = this.#frusta.get(name);
+            if (!frustum) {
+                const lines = new LineSegments(new BufferGeometry(), FRUSTUM);
+                lines.frustumCulled = false;
+                this.#scene.add(lines);
+                frustum = { lines, label: this.#label(name, 'camera') };
+                this.#frusta.set(name, frustum);
+            }
+            const { lines } = frustum, pose = this.#cameraPose(camera, true), { left, right, top, bottom } = edgesOf(camera);
+            lines.visible = Boolean(pose) && !this.through;
+            const shape = [left, right, top, bottom].join();
+            if (frustum.shape !== shape) {
+                frustum.shape = shape;
+                const corners = [[left, top], [right, top], [right, bottom], [left, bottom]].map(([x, y]) => new Vector3(Math.tan(x * RAD), Math.tan(y * RAD), -1).normalize());
+                const tip = new Vector3();
+                lines.geometry.dispose();
+                lines.geometry = new BufferGeometry().setFromPoints(corners.flatMap((c, i) => [tip, c, c, corners[(i + 1) % 4]]));
+            }
+            if (!pose) continue;
+            lines.position.copy(pose.at);
+            lines.quaternion.copy(pose.turn);
+            lines.scale.setScalar(Math.max(4, eye.distanceTo(pose.at) * 0.09));
+        }
     }
 
     // A band as wide as the wings that shows where the aircraft has been and how it was banked.
@@ -360,6 +471,7 @@ export class World {
             plane.label.classList.toggle('on', on);
             plane.screen = place(plane.label, plane.group.position, 14, -24, true);
         }
+        for (const { lines, label } of this.#frusta.values()) place(label, lines.position, 8, 6, lines.visible);
         for (const p of this.#points) {
             const x = this.plane.x(p.lon), z = this.plane.z(p.lat);
             const at = new Vector3(x, this.ground.height(x, z), z);
@@ -407,6 +519,7 @@ export class World {
             Object.assign(was, { x: e.clientX, y: e.clientY });
             moved += Math.abs(dx) + Math.abs(dy);
             if (moved < 5) return;
+            this.through = null;
             // On the map a drag moves the map; elsewhere it turns the camera, and with Shift or the right button moves it.
             if (this.#view === 'map' || e.shiftKey || e.buttons === 2) {
                 this.#follow = null;

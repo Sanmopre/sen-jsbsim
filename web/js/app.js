@@ -1,4 +1,5 @@
 // The page: lists, instruments, orders and the conversation with the commander.
+import { CameraPanel } from './cameras.js';
 import { Fleet } from './fleet.js';
 import { World } from './world.js';
 import { kindOf, panels } from './orders.js';
@@ -316,6 +317,18 @@ $('blast').onclick = () => app.place('Click on the ground to set off an explosio
     if (!reply.accepted) tell('Explosion', reply.message);
 });
 
+// ---- cameras for Iris ----
+
+const cameras = new CameraPanel(app, $('camera_box'));
+function showCameras(on) {
+    app.stopPlacing();
+    cameras.shown = on;
+    $('panel').hidden = on;
+    $('cameras_open').setAttribute('aria-pressed', on);
+}
+$('cameras_open').onclick = () => showCameras(!cameras.shown);
+$('cameras_close').onclick = () => showCameras(false);
+
 // ---- scenario ----
 
 let stopScenario = null;
@@ -456,8 +469,10 @@ world.places(new URL('../data/places.json', import.meta.url));
     requestAnimationFrame(frame);
 })(0);
 
-globalThis.fleetPage = { ...app, app, select, setView, playScenario: options => playScenario(huelva, options) };
-fleet.connect().catch(error => {
+globalThis.fleetPage = { ...app, app, cameras, select, setView, playScenario: options => playScenario(huelva, options) };
+fleet.connect().then(() => {
+    fleet.watchCameras().catch(error => tell('Cameras', `there is no cameraManager: ${error.message}`));
+}).catch(error => {
     $('link').className = 'lost';
     $('link').textContent = error.message;
     setTimeout(() => location.reload(), 3000);
