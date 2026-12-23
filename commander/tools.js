@@ -201,8 +201,10 @@ export async function carryOut(fleet, name, given, wait, heard = []) {
     const answers = [];
     const tell = async (names, method, args) => {
         answers.push(...await Promise.all(names.map(async (n, i) => {
-            const reply = await fleet.order(n, method, ...(typeof args === 'function' ? args(n, i) : args));
+            const given = typeof args === 'function' ? args(n, i) : args, reply = await fleet.order(n, method, ...given);
             heard.push({ name: n, ...reply });
+            // The next command may come before the news of this one.
+            if (reply.accepted && ['setAltitude', 'climbBest'].includes(method)) Object.assign(fleet.aircraft.get(n)?.mission ?? {}, { targetAltitudeFt: given[0] });
             return `${n}: ${reply.accepted ? reply.message : `REFUSED, ${reply.message}`}`;
         })));
     };
@@ -210,7 +212,9 @@ export async function carryOut(fleet, name, given, wait, heard = []) {
     // Several aircraft over the same place: one above the other.
     const apart = async () => {
         if (who.length < 2) return;
-        const base = Math.round(fleet.aircraft.get(who[0]).instruments.altitudeFt / 1000) * 1000;
+        // Around the altitude that it is on its way to, not the one where it happens to be.
+        const { mission, instruments } = fleet.aircraft.get(who[0]);
+        const base = Math.round((mission.targetAltitudeFt ?? instruments.altitudeFt) / 1000) * 1000;
         await tell(who, 'setAltitude', (_, i) => [base + 1000 * i]);
     };
 

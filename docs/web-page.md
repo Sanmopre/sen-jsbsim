@@ -284,10 +284,27 @@ Short orders in English are understood by the page itself, at once and without a
 | Questions | "status", "say fuel", "what's your position", "radio check" |
 
 A heading or a figure can go with a height and a speed: "Viper one, turn north, climb to 20,000 feet, speed 400 knots". What the page does not
-understand to the last word goes to the [commander](../README.md#commander), which also takes several steps, places by name and other
+understand to the last word goes to the [commander](commander.md), which also takes several steps, places by name and other
 languages: "blue team, climb to 25,000 ft and circle over Huelva".
 
-**Voices** switches the voices off and on. In **Settings** are the language that you speak, the crackle, and **Understand speech on this
-computer**. Without that the browser sends what you say to its own speech service, Google's for Chrome. Not every browser can do either: Chrome and
-Edge understand speech, and where one cannot, the button is grey. The microphone only works on `localhost` and `https` addresses, so not on
-the page of another computer.
+If it cannot be done, the pilot says why: "Herky, unable, this aircraft is not built for aerobatics". When several are called, the first one
+answers for all who can.
+
+### The settings of the radio
+
+**Voices** switches the voices off and on. The rest is in **Settings**:
+
+![The settings of the radio](images/radio-settings.jpg)
+
+- **You speak:** the language that the browser listens for. The short orders are English; the commander takes the others.
+- **Understand speech on this computer:** without it, the browser sends what you say to its own speech service, Google's for Chrome. With it,
+  nothing leaves your computer. The browser downloads the language the first time. Where it cannot do that, the setting is grey.
+- **Crackle of the radio:** the click and hiss around each call.
+
+### If nobody hears you
+
+- The browser asks for the microphone the first time. If you said no, allow it next to the address of the page.
+- A grey **Hold to talk** means that this browser does not understand speech. Chrome and Edge do. Writing works everywhere.
+- The microphone only works on `localhost` and `https` addresses, so not on the page of another computer.
+- Names are hard for speech recognition. One that is nearly right counts, and names like Viper, Falcon or Eagle work better than codes.
+- If pilots only answer in writing, the browser has no voices: the settings then say so. On Linux it may need a package such as `speech-dispatcher`.

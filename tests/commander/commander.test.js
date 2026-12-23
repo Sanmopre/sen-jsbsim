@@ -268,6 +268,9 @@ test('every tool reaches the aircraft', async () => {
     // Aircraft over the same point get different altitudes.
     const orbit = await last('orbit', { aircraft: two, latitude: 37, longitude: -7 });
     assert.deepEqual(orbit.filter(o => o[1] === 'setAltitude').map(o => o[2]), [20000, 21000]);
+    // Also when they are still on their way to another one.
+    await run('best_climb', { aircraft: two, altitude_ft: 25000 });
+    assert.deepEqual((await last('orbit', { aircraft: two, latitude: 37, longitude: -7 })).filter(o => o[1] === 'setAltitude').map(o => o[2]), [25000, 26000]);
     await run('add_aircraft', { name: 'new1', model: 'f16', latitude: 37, longitude: -7, team: 'red' });
     assert.equal(fleet.spawned.team, 'red');
     assert.match(picture(fleet), /new1/);
