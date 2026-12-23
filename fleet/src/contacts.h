@@ -18,10 +18,10 @@ namespace fleet {
 
 class ContactImpl;
 
-// Finds the platforms that other programs publish on the entity bus, and shows each as a fleet.Contact.
+// Finds the platforms that other programs publish on the platform bus, and shows each as a fleet.Contact.
 class Contacts {
 public:
-    Contacts(sen::kernel::KernelApi& api, const std::string& entityBus, const std::string& contactBus);
+    Contacts(sen::kernel::KernelApi& api, const std::string& platformBus, const std::string& contactBus);
     ~Contacts();
     SEN_NOCOPY_NOMOVE(Contacts)
 

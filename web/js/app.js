@@ -6,7 +6,7 @@ import { drawHorizon } from './horizon.js';
 import * as huelva from '../scenarios/huelva.js';
 
 const $ = id => document.getElementById(id);
-const fleet = new Fleet(new URLSearchParams(location.search).get('sen') ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
+const fleet = new Fleet(new URLSearchParams(location.search).get('sen') ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`, { page: new URL('.', location.href) });
 const world = new World($('view'), $('labels'), fleet);
 const selected = world.selected;
 const rows = new Map();

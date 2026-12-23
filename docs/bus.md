@@ -1,19 +1,44 @@
 # On the sen bus
 
 What the fleet publishes, and how to command it from another program. The full interface, with every field, is in
-[fleet.stl](../fleet/stl/fleet/fleet.stl) and [types.stl](../fleet/stl/fleet/types.stl). The names of the buses are set in
-[config/fleet.yaml](../config/fleet.yaml).
+[fleet.stl](../fleet/stl/fleet/fleet.stl) and [types.stl](../fleet/stl/fleet/types.stl). The names of the buses are the
+ones of [config/fleet.yaml](../config/fleet.yaml), where [each can be changed](#choosing-the-buses).
 
 | Bus | Object | Class | What |
 |---|---|---|---|
 | `ig.result` | one for each aircraft, with its name | `rpr.Aircraft` | The aircraft for image generators and other simulations |
 | `ig.result` | `flare_<n>` | `rpr.Expendables` | A burning flare, for as long as it burns |
 | `ig.result` | `missile_<n>`, `bullet_<n>` | `rpr.Munition` | A missile or a bullet, for as long as it flies |
-| `ig.result` | `detonations` | `base.MunitionEventSource` | Explosions, as events |
+| `ig.result` | `detonationManager` | `base.MunitionEventSource` | Explosions, as events |
 | `fleet.aircraft` | one for each aircraft, with its name | `fleet.SmartAircraft` | Instruments, task and commands |
 | `local.contacts` | one for each platform of another program, with its name | `fleet.Contact` | What it is, who publishes it, and where it is. Only within this program |
-| `fleet.control` | `manager` | `fleet.FleetManager` | Adding and removing aircraft, weather, explosions |
-| `fleet.control` | `commandPost` | `fleet.CommandPost` | Orders in plain language |
+| `fleet.control` | `fleetManager` | `fleet.FleetManager` | Adding and removing aircraft, weather, explosions |
+| `fleet.control` | `commandManager` | `fleet.CommandPost` | Orders in plain language |
+
+## Choosing the buses
+
+Every bus is a setting of an object in [config/fleet.yaml](../config/fleet.yaml), which sen reads. A bus is written
+`<session>.<bus>`. All of them have to be there: sen does not start without one, and says which is missing.
+
+| Object | Setting | Direction | What | As it comes |
+|---|---|---|---|---|
+| `fleetManager` | `bus` | out | `fleetManager` itself | `fleet.control` |
+| | `aircraftBus` | out | `fleet.SmartAircraft` | `fleet.aircraft` |
+| | `entityBus` | out | `rpr.Aircraft` | `ig.result` |
+| | `effectBus` | out | Flares, missiles and bullets | `ig.result` |
+| | `detonationBus` | out | `detonationManager` | `ig.result` |
+| | `contactBus` | out | `fleet.Contact` | `local.contacts` |
+| | `platformBus` | in | The platforms of other programs | `ig.result` |
+| `commandManager` | `bus` | out | `commandManager` itself | `fleet.control` |
+| `pageManager` | `bus` | out | `pageManager` itself | `local.fleet_page` |
+| | `controlBus` | in | sen's web server, the `controlBusName` of `jsonrpc` | `local.jsonrpc_control` |
+| | `fleetBus` | in | `fleetManager`, for the page: the same as its `bus` | `fleet.control` |
+| | `commandBus` | in | `commandManager`, for the page: the same as its `bus` | `fleet.control` |
+
+- The web page, the commander and `tools/play.js` need no settings of their own. They read `fleetBus` and `commandBus` from
+  `buses.json`, which is served with the page, and the other buses from `fleetManager`.
+- `aircraftBus` and `entityBus` have to differ, and so do `contactBus` and `platformBus`: both have objects of the same names.
+- Iris has the buses that it listens to in its own configuration. Change them there too.
 
 ## The aircraft: `rpr.Aircraft`
 
@@ -48,7 +73,7 @@ who fired in `firingObjectIdentifier`, and who was reached, if anyone, in `targe
 
 ## Shots: `weaponFire`
 
-An event of the `rpr.Aircraft` that fires: one for each missile, and one for each whole burst of bullets.
+An event of the `rpr.Aircraft` that fires, on the `entityBus`: one for each missile, and one for each whole burst of bullets.
 
 | Field | Missile | Burst of bullets |
 |---|---|---|
@@ -61,7 +86,7 @@ An event of the `rpr.Aircraft` that fires: one for each missile, and one for eac
 
 ## Explosions: `munitionDetonation`
 
-An event of `detonations`, with the fields of the RPR FOM. The class comes from Iris.
+An event of `detonationManager`, with the fields of the RPR FOM. The class comes from Iris.
 
 | Field | Two aircraft collide | An aircraft hits the ground | `detonate` was called |
 |---|---|---|---|
@@ -89,9 +114,9 @@ SELECT base.MunitionEventSource FROM ig.result
 
 ## Flying with other programs
 
-Whatever is an `rpr.Platform` on the entity bus and comes from another program is a **contact**: `Aircraft`, `GroundVehicle`,
+Whatever is an `rpr.Platform` on the `platformBus` and comes from another program is a **contact**: `Aircraft`, `GroundVehicle`,
 `AmphibiousVehicle`, `SurfaceVessel`, `SubmersibleVessel`, `Spacecraft` and `MultiDomainPlatform`. Take the comment signs from
-the lines about `ether` in [config/fleet.yaml](../config/fleet.yaml), publish on `ig.result` in the other program, and it shows
+the lines about `ether` in [config/fleet.yaml](../config/fleet.yaml), publish on that bus (`ig.result`) in the other program, and it shows
 up by itself. The name of a contact goes wherever a command takes the name of another aircraft:
 
 | Command | A contact that flies fast enough | One that is too slow, or drives, sails or dives |
@@ -137,7 +162,7 @@ A refused command changes nothing.
 | `fireBullets` | 1 to 50 bullets straight ahead, ten a second, only for the picture |
 | `levelOff` | Drops the task |
 
-| On `manager` | What |
+| On `fleetManager` | What |
 |---|---|
 | `spawn`, `remove` | Adds an aircraft in the air, or takes one away |
 | `setWeather` | Wind and turbulence |

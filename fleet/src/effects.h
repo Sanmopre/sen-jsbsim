@@ -13,7 +13,7 @@
 
 namespace fleet {
 
-// A burning flare on the entity bus. It is taken off the bus when it has burnt out.
+// A burning flare on the effect bus. It is taken off the bus when it has burnt out.
 class FlareEntity final : public rpr::ExpendablesBase<> {
     SEN_NOCOPY_NOMOVE(FlareEntity)
 
@@ -28,13 +28,13 @@ private:
     sen::util::SettableDeadReckoner<rpr::BaseEntityBase<>> spatial_;
 };
 
-// What a missile or a bullet is called and which type it has on the entity bus.
+// What a missile or a bullet is called and which type it has on the effect bus.
 std::string nameOf(const flight::Shot& shot);
 rpr::EntityTypeStruct typeOf(flight::Shot::Kind kind);
 // Links the detonation of a shot to the weaponFire that it began with.
 rpr::EventIdentifierStruct eventOf(const flight::Shot& shot);
 
-// A missile or a bullet on the entity bus, for as long as it flies.
+// A missile or a bullet on the effect bus, for as long as it flies.
 class ShotEntity final : public rpr::MunitionBase<> {
     SEN_NOCOPY_NOMOVE(ShotEntity)
 
@@ -49,7 +49,7 @@ private:
     sen::util::SettableDeadReckoner<rpr::BaseEntityBase<>> spatial_;
 };
 
-// Tells the entity bus about explosions.
+// Tells the detonation bus about explosions.
 class Detonations final : public base::MunitionEventSourceBase<> {
     SEN_NOCOPY_NOMOVE(Detonations)
 

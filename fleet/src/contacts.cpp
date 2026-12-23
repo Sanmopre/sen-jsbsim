@@ -140,9 +140,9 @@ private:
     sen::util::GeodeticSituation now_;
 };
 
-Contacts::Contacts(sen::kernel::KernelApi& api, const std::string& entityBus, const std::string& contactBus)
+Contacts::Contacts(sen::kernel::KernelApi& api, const std::string& platformBus, const std::string& contactBus)
     : bus_(api.getSource(contactBus)),
-      platforms_(api.selectAllFrom<rpr::PlatformInterface>(entityBus))
+      platforms_(api.selectAllFrom<rpr::PlatformInterface>(platformBus))
 {
 }
 

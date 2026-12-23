@@ -1,0 +1,55 @@
+# The fleet with a bus of its own for everything, together with a platform of another program.
+load:
+  - name: jsonrpc
+    address: 127.0.0.1
+    port: 8082
+    controlBusName: web
+
+build:
+  - name: simulation
+    freqHz: 60
+    imports: [rpr_fom, fleet]
+    group: 3
+    objects:
+      - class: fleet.FleetManagerImpl
+        name: fleetManager
+        bus: my.manager
+        modelFolder: models
+        jsbsimFolder: submodules/jsbsim
+        aircraftBus: my.aircraft
+        entityBus: my.entities
+        effectBus: my.effects
+        detonationBus: my.detonations
+        contactBus: my.contacts
+        platformBus: their.platforms
+        scenario:
+          - {name: viper1, model: f16, latitudeDeg: 47.10, longitudeDeg: 11.20, altitudeFt: 20000, headingDeg: 90, speedKt: 0, team: blue}
+
+  - name: ground
+    freqHz: 10
+    imports: [fleet]
+    group: 4
+    objects:
+      - class: fleet.CommandPostImpl
+        name: commandManager
+        bus: my.commands
+      - class: fleet.WebFolderImpl
+        name: pageManager
+        bus: local.fleet_page
+        folder: web
+        path: /fleet
+        controlBus: local.web
+        fleetBus: my.manager
+        commandBus: my.commands
+
+  - name: traffic
+    freqHz: 30
+    imports: [rpr_fom, guests]
+    group: 5
+    objects:
+      - class: guests.GuestHostImpl
+        name: host
+        bus: local.guests
+        entityBus: their.platforms
+        guests:
+          - {name: rafale, kind: aircraft, latitudeDeg: 47.12, longitudeDeg: 11.25, altitudeFt: 21000, headingDeg: 90, speedKt: 380, turnDegPerS: 0, force: 2, marking: RAFALE01}

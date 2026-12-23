@@ -15,12 +15,15 @@ export class Fleet extends EventTarget {
     online = false;    // whether a commander is there
     commander = '';
     connected = false;
+    buses = null;      // of the fleet manager: { aircraftBus, contactBus, entityBus, effectBus, detonationBus, platformBus }
     clock = Infinity;  // our clock minus the one of the simulation, ms
 
     #latest = NaN;     // time of the simulation in the last message about an aircraft, ms
 
-    constructor(url, { rateHz = 15 } = {}) {
+    // page: where the fleet serves its web page, if not at /fleet/ next to `url`. The names of the buses come from there.
+    constructor(url, { rateHz = 15, page = new URL('/fleet/', url.replace(/^ws/, 'http')) } = {}) {
         super();
+        this.page = page;
         this.sen = new Sen(url);
         this.rateHz = rateHz;
     }
@@ -30,13 +33,23 @@ export class Fleet extends EventTarget {
             this.connected = false;
             this.#tell('disconnected');
         };
+        const { fleetBus, commandBus } = await this.#findBuses();
         await this.sen.open();
-        await this.sen.watch('control', 'SELECT * FROM fleet.control', {
+        const control = {
             added: (name, values) => this.#control(name, values),
             changed: (name, values) => this.#control(name, values),
             event: (name, event, args) => this.#tell(event, args),
-        });
-        await this.sen.watch('aircraft', 'SELECT fleet.SmartAircraft FROM fleet.aircraft', {
+        };
+        await this.sen.watch('fleet', `SELECT fleet.FleetManager FROM ${fleetBus}`, control);
+        await this.sen.watch('command', `SELECT fleet.CommandPost FROM ${commandBus}`, control);
+        try {
+            await this.until(() => this.buses, 10);
+        } catch {
+            this.close();
+            throw new Error(`there is no fleetManager on ${fleetBus}`);
+        }
+        const { aircraftBus, contactBus, effectBus } = this.buses;
+        await this.sen.watch('aircraft', `SELECT fleet.SmartAircraft FROM ${aircraftBus}`, {
             rateHz: this.rateHz,
             added: (name, values) => {
                 this.aircraft.set(name, { name, samples: [], trail: [], ...values });
@@ -49,7 +62,7 @@ export class Fleet extends EventTarget {
             changed: (name, values, time) => this.#moved(name, values, time),
             event: (name, event, [text]) => this.#tell('news', { name, text }),
         });
-        await this.sen.watch('contacts', 'SELECT fleet.Contact FROM local.contacts', {
+        await this.sen.watch('contacts', `SELECT fleet.Contact FROM ${contactBus}`, {
             rateHz: this.rateHz, events: false,
             added: (name, { track, ...values }) => {
                 this.contacts.set(name, { name, samples: [], trail: [], parts: [], ...values, instruments: track });
@@ -67,14 +80,14 @@ export class Fleet extends EventTarget {
                 if (track) this.#sample(contact, track, time);
             },
         });
-        await this.sen.watch('flares', 'SELECT rpr.Expendables FROM ig.result', {
+        await this.sen.watch('flares', `SELECT rpr.Expendables FROM ${effectBus}`, {
             properties: ['spatial'], events: false, rateHz: this.rateHz,
             added: (name, values) => { if (values.spatial) this.flares.set(name, flareFrom(values.spatial.value)); },
             removed: name => this.flares.delete(name),
             // The last change of a flare can come after its removal.
             changed: (name, values) => { if (values.spatial && this.flares.has(name)) this.flares.set(name, flareFrom(values.spatial.value)); },
         });
-        await this.sen.watch('shots', 'SELECT rpr.Munition FROM ig.result', {
+        await this.sen.watch('shots', `SELECT rpr.Munition FROM ${effectBus}`, {
             properties: ['spatial', 'entityType'], events: false, rateHz: this.rateHz,
             added: (name, { spatial, entityType }) => { if (spatial) this.shots.set(name, { ...flareFrom(spatial.value), time: this.#shownAt(this.#latest), missile: entityType?.category === 1 }); },
             removed: name => this.shots.delete(name),
@@ -106,32 +119,32 @@ export class Fleet extends EventTarget {
 
     // start: { name, model, latitudeDeg, longitudeDeg, altitudeFt, headingDeg, speedKt, team }
     spawn(start) {
-        return this.sen.invoke('control', 'manager', 'spawn', { altitudeFt: 10000, headingDeg: 0, speedKt: 0, team: 'neutral', ...start });
+        return this.sen.invoke('fleet', 'fleetManager', 'spawn', { altitudeFt: 10000, headingDeg: 0, speedKt: 0, team: 'neutral', ...start });
     }
 
     remove(name) {
-        return this.sen.invoke('control', 'manager', 'remove', name);
+        return this.sen.invoke('fleet', 'fleetManager', 'remove', name);
     }
 
     // An explosion that harms nobody. size: small, medium or large
     detonate(latitudeDeg, longitudeDeg, altitudeFt, size = 'medium') {
-        return this.sen.invoke('control', 'manager', 'detonate', latitudeDeg, longitudeDeg, altitudeFt, size);
+        return this.sen.invoke('fleet', 'fleetManager', 'detonate', latitudeDeg, longitudeDeg, altitudeFt, size);
     }
 
     setWeather(weather) {
-        return this.sen.invoke('control', 'manager', 'setWeather', weather);
+        return this.sen.invoke('fleet', 'fleetManager', 'setWeather', weather);
     }
 
     giveOrder(text) {
-        return this.sen.invoke('control', 'commandPost', 'giveOrder', text);
+        return this.sen.invoke('command', 'commandManager', 'giveOrder', text);
     }
 
     answer(order, text, finished) {
-        return this.sen.invoke('control', 'commandPost', 'answer', order, text, finished);
+        return this.sen.invoke('command', 'commandManager', 'answer', order, text, finished);
     }
 
     report(commander) {
-        return this.sen.invoke('control', 'commandPost', 'report', commander);
+        return this.sen.invoke('command', 'commandManager', 'report', commander);
     }
 
     // Resolves once `test()` holds; looks again whenever something changes.
@@ -147,12 +160,27 @@ export class Fleet extends EventTarget {
         });
     }
 
+    // The buses of the two objects that everything starts with. Without a page they are the usual ones.
+    async #findBuses() {
+        let found = {};
+        try {
+            const answer = await fetch(new URL('buses.json', this.page), { cache: 'no-store' });
+            if (answer.ok) found = await answer.json();
+        } catch { /* no page */ }
+        const { fleetBus = 'fleet.control', commandBus = fleetBus } = found;
+        return { fleetBus, commandBus };
+    }
+
     #control(name, values) {
-        if (name === 'manager') {
+        if (name === 'fleetManager') {
+            if (values.aircraftBus) {
+                const { aircraftBus, contactBus, entityBus, effectBus, detonationBus, platformBus } = values;
+                this.buses = { aircraftBus, contactBus, entityBus, effectBus, detonationBus, platformBus };
+            }
             if (values.models) this.models = values.models;
             if (values.weather) this.weather = values.weather;
         }
-        if (name === 'commandPost') {
+        if (name === 'commandManager') {
             for (const key of ['conversation', 'online', 'commander']) if (key in values) this[key] = values[key];
         }
         this.#tell('control');
