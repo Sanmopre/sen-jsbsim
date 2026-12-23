@@ -30,8 +30,8 @@ Controls Autopilot::update(const State& s, const Demand& d, double dt)
         const Vec3 vertical = normalized(across({0, 0, -1}, path), up);
         const double upright = dot(up, vertical);
         if (d.holdVertical && upright > 0.3) load = dot(lift, vertical) / kGravity / upright;
-        // Do not pull hard while the lift still points somewhere else.
-        if (std::abs(error) > 1.0) load = std::min(load, 1.0);
+        // While the lift still points somewhere else, neither pull hard nor push: unloaded, the aircraft rolls best.
+        if (std::abs(error) > 1.0) load = clamp(load, 0.0, 1.0);
     }
 
     roll(s, d, error, dt);
