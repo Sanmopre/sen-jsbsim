@@ -4,7 +4,7 @@ import { FORMATIONS, teamOrder } from '../js/catalog.js';
 import { bearingTo, distanceBetween, pointFrom } from '../js/fleet.js';
 
 export const title = 'Display team: seven with smoke';
-export const about = 'Seven F-16 fly close formations, a loop and a barrel roll together, an opposition pass, a heart and a bomb burst, with smoke. About 12 minutes.';
+export const about = 'Seven F-16 fly close formations, a loop and a barrel roll together, an opposition pass, a heart and a bomb burst, with smoke. About 10 minutes.';
 
 export const TEAM = Array.from({ length: 7 }, (_, i) => `aguila${i + 1}`);
 const [LEADER] = TEAM, SOLOISTS = TEAM.slice(5), OTHERS = TEAM.slice(1, 5);
