@@ -154,6 +154,8 @@ private:
     // The most load worth pulling: beyond it the speed goes and the turn gets slower instead of tighter.
     double usableLoad(const State& s, const Autopilot& ap) const;
     Demand pullUp(const State& s) const;
+    // The height that it takes to come out of the present descent: roll upright, then pull.
+    double recoveryLoss(const State& s) const;
     bool tooLow(const State& s) const;
     void lookOut(const State& s, const std::vector<Traffic>& traffic, const std::string& ownId, double dt);
 

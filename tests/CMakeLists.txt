@@ -4,7 +4,7 @@ target_compile_definitions(flight_tests PRIVATE
   MODEL_FOLDER="${CMAKE_SOURCE_DIR}/models" JSBSIM_FOLDER="${CMAKE_SOURCE_DIR}/submodules/jsbsim")
 
 # One test for each kind of flight, so that ctest can run them side by side.
-foreach(kind level high turn climb speed rough-air route orbit hard-turn pull-up parts loop immelmann split-s barrel-roll
+foreach(kind level high turn climb speed rough-air route orbit hard-turn pull-up dive parts loop immelmann split-s barrel-roll
         aileron-roll half-cuban-eight wingover formation avoidance chase mock-fight visitors many flares shots crashes refusals
         circling/a320 circling/a4 circling/b737 circling/c130 circling/c172 circling/c310 circling/f15 circling/f16 circling/p51d
         circling/t38)

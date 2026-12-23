@@ -377,6 +377,22 @@ void pullUp(const std::string& model)
     measure("least speed, part of the slowest allowed", sky.watches.at("one").slowest / known.minSpeed, 0.85, 99);
 }
 
+// The ground comes up during a split S, when the aircraft is on its back and diving: the pilot has to see in time how much
+// height it takes to roll upright and pull out.
+void pullUpFromDive(const std::string& model)
+{
+    for (const double below : {300.0, 600.0, 900.0}) {
+        Sky sky;
+        Aircraft& a = sky.add("one", model, {}, 0, 0, 7200);
+        accept(a.pilot().flyFigure(Figure::splitS, true));
+        const double keep = a.state().heightAboveGround - below;
+        a.pilot().setFloor(keep / 0.6); // the pilot keeps 0.6 of it in a dive
+        sky.fly(40);
+        check(sky.heard("pulling up"), "did not notice");
+        measure("height kept, less what was asked for, m", sky.watches.at("one").lowest - keep, -60, below);
+    }
+}
+
 void movingParts(const std::string& model)
 {
     Sky sky;
@@ -937,6 +953,7 @@ int main(int argc, char** argv)
              {"c130", "c130"}, {"c172", "c172"}, {"c310", "c310"}})
         cases.emplace_back("formation/" + w + "-on-" + l, [l = l, w = w] { formation(l, w); });
     for (const std::string id : {"a320", "b737"}) cases.emplace_back("high/" + id, [id] { highUp(id); });
+    for (const std::string id : {"a4", "f15", "f16", "p51d", "t38"}) cases.emplace_back("dive/" + id, [id] { pullUpFromDive(id); });
     cases.emplace_back("avoidance", avoidance);
     cases.emplace_back("chase", chase);
     cases.emplace_back("mock-fight", mockFight);
