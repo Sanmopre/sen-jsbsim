@@ -10,7 +10,10 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace fleet {
 
@@ -48,7 +51,9 @@ private:
     std::unique_ptr<sen::kernel::PackageManager> packages_; // has the recorder of sen; before the objects that come from it
     const sen::ClassType* recorderType_ = nullptr;
     std::shared_ptr<sen::NativeObject> recorder_;
-    std::shared_ptr<sen::NativeObject> finished_; // the one before, which still has to write its last lines
+    // The ones before, which still have to write their last lines, and since when.
+    std::vector<std::pair<std::shared_ptr<sen::NativeObject>, sen::TimeStamp>> finished_;
+    std::set<std::string> names_; // of the recordings made; their folders appear a moment later
     std::unique_ptr<Playback> playback_;
     bool fleetAway_ = false;
     std::optional<sen::TimeStamp> now_, began_, changed_;

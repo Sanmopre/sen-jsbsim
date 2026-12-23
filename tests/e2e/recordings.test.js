@@ -84,10 +84,11 @@ test('what was recorded happens again, and then the fleet goes on from where it 
     // Fly on, so that now and then differ.
     await sleep(3);
     const flying = follow('viper2');
+    let left; // where it was at the moment that the recording began to play
+    fleet.addEventListener('recorder', () => { left = placeOf(JSON.parse(flying().at(-1)[0])); }, { once: true });
     heard.news.length = heard.detonated.length = 0;
     await playFromPage(`"${recorded}${sep}"`); // as pasted from a file manager
     await fleet.until(() => fleet.recorder.state === 'playing', 5);
-    const left = placeOf(JSON.parse(flying().at(-1)[0]));
     await fleet.until(() => fleet.aircraft.has('mustang'), 5);
     const again = follow('viper1');
     const { length } = fleet.recorder;
@@ -134,6 +135,24 @@ test('it can be stopped, played again and recorded again', async () => {
     await sleep(1);
     assert.ok((await fleet.stopRecorder()).accepted);
     await fleet.until(() => fleet.recorder.recordings.length === before + 1, 5);
+});
+
+test('recordings right after each other are all there', async () => {
+    const paths = [];
+    for (let i = 0; i < 4; ++i) {
+        assert.ok((await fleet.record()).accepted);
+        if (i === 3) await sleep(0.5);
+        paths.push(/in (.*)/.exec((await fleet.stopRecorder()).message)[1]);
+    }
+    assert.equal(new Set(paths).size, 4);
+    await fleet.until(() => paths.every(path => fleet.recorder.recordings.includes(path)), 5);
+    for (const path of paths) {
+        const reply = await fleet.play(path);
+        assert.ok(reply.accepted, reply.message);
+        await fleet.until(() => fleet.recorder.state === 'playing', 5); // the news of it can come after the answer
+        await fleet.until(isIdle, 5);
+    }
+    await fleet.until(() => fleet.aircraft.size === 4, 5);
 });
 
 test('the tools of sen can read it', { skip: process.platform === 'win32' }, () => {
