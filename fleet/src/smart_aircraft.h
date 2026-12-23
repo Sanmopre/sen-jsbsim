@@ -53,7 +53,7 @@ protected:
     Reply arriveAtImpl(f64 latitudeDeg, f64 longitudeDeg, f64 seconds) override;
     Reply searchAreaImpl(const SearchPattern& pattern, f64 latitudeDeg, f64 longitudeDeg, f64 headingDeg, f64 sizeKm, f64 spacingKm) override;
     Reply flyLineImpl(const Route& points) override;
-    Reply takeStickImpl(f64 roll, f64 pull, f64 rudder, f64 throttle) override;
+    Reply takeStickImpl(f64 roll, f64 pull, f64 rudder, f64 throttle, bool brakes) override;
     Reply useTacticImpl(const Tactic& tactic, const std::string& rival) override;
     Reply flyTogetherImpl(const TeamOrder& order) override;
     Reply setSmokeImpl(const Smoke& smoke) override;

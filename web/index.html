@@ -11,6 +11,8 @@
 <body>
 <canvas id="view" aria-label="View of the aircraft"></canvas>
 <div id="labels" aria-hidden="true"></div>
+<canvas id="hud" aria-label="Head-up display" hidden></canvas>
+<button id="give_back">Give it back to the pilot</button>
 
 <header>
   <h1>Fleet</h1>
@@ -23,6 +25,7 @@
   </div>
   <div class="group">
     <button data-open="scenario">Scenario</button>
+    <button data-open="fly">Fly yourself</button>
     <button data-open="spawn">Add aircraft</button>
     <button id="cameras_open" aria-pressed="false">Cameras</button>
     <button data-open="weather">Weather</button>
@@ -100,6 +103,43 @@
     <label>Heading, ° <input name="heading" type="number" min="0" max="360" value="90"></label>
     <p class="note">It appears in the middle of the view, already flying.</p>
     <div class="row"><button value="cancel" formnovalidate class="quiet">Cancel</button><button value="ok">Add</button></div>
+  </form>
+</dialog>
+
+<dialog id="fly">
+  <form method="dialog">
+    <h2>Fly yourself</h2>
+    <p id="fly_ended" role="status" hidden></p>
+    <label>Flight <select name="what">
+      <option value="duel">Mock fight, one against one</option>
+      <option value="pairs">Mock fight, two against two</option>
+      <option value="huelva">The big mock fight over Huelva</option>
+      <option value="free">Just fly</option>
+      <option value="chosen">Take over the chosen aircraft</option></select></label>
+    <label>Aircraft <select name="model"></select></label>
+    <label>Team <select name="team"><option value="blue">Blue</option><option value="red">Red</option></select></label>
+    <p class="note" id="fly_about"></p>
+    <h3>Controls</h3>
+    <table>
+      <tr><th></th><th>Keyboard</th><th>Gamepad</th></tr>
+      <tr><td>Roll and pitch</td><td>Arrows, down pulls</td><td>Left stick</td></tr>
+      <tr><td>Rudder</td><td>Q, E</td><td>LB, RB</td></tr>
+      <tr><td>Throttle</td><td>W, S</td><td>RT, LT</td></tr>
+      <tr><td>Speed brakes</td><td>B</td><td>D-pad down</td></tr>
+      <tr><td>Look around</td><td>Drag the mouse</td><td>Right stick</td></tr>
+      <tr><td>Look at the rival</td><td>L</td><td>Press the right stick</td></tr>
+      <tr><td>Next rival</td><td>N</td><td>Y</td></tr>
+      <tr><td>Bullets, missile, flares</td><td>Space, M, F</td><td>A, X, B</td></tr>
+      <tr><td>Inside or behind</td><td>V</td><td>Back</td></tr>
+      <tr><td>Give it back</td><td>Escape</td><td>Start</td></tr>
+    </table>
+    <p class="note" id="fly_pad"></p>
+    <label class="tick"><input name="invert" type="checkbox"> Turn the pitch of the stick round</label>
+    <div id="fly_axes" class="wide" hidden>
+      <label>Rudder axis <select name="rudderAxis"></select></label>
+      <label>Throttle axis <select name="throttleAxis"></select></label>
+    </div>
+    <div class="row"><button value="cancel" class="quiet">Close</button><button value="ok">Fly</button></div>
   </form>
 </dialog>
 

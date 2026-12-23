@@ -8,7 +8,7 @@ foreach(kind level high turn climb speed rough-air route orbit hard-turn pull-up
         aileron-roll half-cuban-eight wingover formation avoidance chase mock-fight visitors many flares shots crashes ground refusals
         circling/a320 circling/a4 circling/b737 circling/c130 circling/c172 circling/c310 circling/f15 circling/f16 circling/p51d
         circling/t38 figures/a4 figures/f15 figures/f16 figures/p51d figures/t38 sequence holding search arrival drawn-line
-        exercise by-hand tactic team together shapes display tow)
+        exercise by-hand hand-brakes tactic team together shapes display tow)
   add_test(NAME flight/${kind} COMMAND flight_tests ${kind})
 endforeach()
 

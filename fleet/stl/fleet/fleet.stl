@@ -75,7 +75,8 @@ class SmartAircraft
   // @param pull -1 push .. 1 pull
   // @param rudder -1 left .. 1 right
   // @param throttle 0 .. 1
-  fn takeStick(roll : f64, pull : f64, rudder : f64, throttle : f64) -> Reply;
+  // @param brakes speed brakes out, if the model has them
+  fn takeStick(roll : f64, pull : f64, rudder : f64, throttle : f64, brakes : bool) -> Reply;
 
   // Fly one particular way against a rival, or meet it.
   // @param rival name of the other aircraft, or of a contact

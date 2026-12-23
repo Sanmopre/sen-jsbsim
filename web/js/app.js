@@ -3,18 +3,20 @@ import { CameraPanel } from './cameras.js';
 import { Fleet } from './fleet.js';
 import { World } from './world.js';
 import { kindOf } from './catalog.js';
-import { letGo } from './hand.js';
+import { Cockpit } from './cockpit.js';
+import { gamepad, setTaste, taste } from './hand.js';
 import { panels } from './orders.js';
 import { flyPicture } from './picture.js';
 import { drawHorizon } from './horizon.js';
 import { Radio } from './radio.js';
 import * as display from '../scenarios/display.js';
+import { meet } from '../scenarios/duel.js';
 import * as huelva from '../scenarios/huelva.js';
 
 const SCENARIOS = { huelva, display };
 
 const $ = id => document.getElementById(id);
-const fleet = new Fleet(new URLSearchParams(location.search).get('sen') ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`, { page: new URL('.', location.href) });
+const fleet = new Fleet(new URLSearchParams(location.search).get('sen') ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`, { page: new URL('.', location.href), rateHz: 30 });
 const world = new World($('view'), $('labels'), fleet);
 const selected = world.selected;
 const rows = new Map();
@@ -73,13 +75,15 @@ const app = {
     },
 };
 
+app.cockpit = new Cockpit(app, $('hud'));
+
 // ---- selection ----
 
 function select(names, add = false) {
     if (!add) selected.clear();
     for (const name of names) if (add && names.length === 1 && selected.has(name)) selected.delete(name); else selected.add(name);
     app.stopPlacing();
-    letGo();
+    if (!selected.has(app.cockpit.name)) app.cockpit.leave(); // whoever picks another aircraft lets go of this one
     showSelection();
 }
 
@@ -109,6 +113,7 @@ function pickContact(name) {
 }
 
 world.onPick = (name, add) => {
+    if (app.cockpit.name) return name && app.cockpit.aim(name);
     if (name && !fleet.aircraft.has(name)) return pickContact(name);
     if (touring) setView('around', name);
     if (name) select([name], add);
@@ -283,6 +288,7 @@ for (const button of document.querySelectorAll('[data-open]')) {
         const dialog = $(button.dataset.open);
         if (dialog.id === 'weather') for (const [key, value] of Object.entries(fleet.weather)) dialog.querySelector(`[name=${key}]`).value = value;
         if (dialog.id === 'spawn') aboutModel();
+        if (dialog.id === 'fly') prepareFlight();
         if (dialog.id === 'scenario') $('play_stop').disabled = !stopScenario;
         dialog.returnValue = '';
         dialog.showModal();
@@ -357,6 +363,7 @@ $('play_which').onchange();
 $('scenario').onclose = async () => {
     const choice = $('scenario').returnValue;
     if (choice === 'cancel' || !choice) return;
+    app.cockpit.leave();
     stopScenario?.();
     if (choice === 'stop') return;
     await playScenario(SCENARIOS[$('play_which').value]);
@@ -367,7 +374,7 @@ async function playScenario(scenario, options) {
     const stop = stopScenario = () => { stopped = true; clearTimeout(timer); app.hint(); if (stopScenario === stop) stopScenario = null; };
     // After a stop the promise never settles, so the scenario just ends there.
     const pause = seconds => new Promise(resolve => { if (!stopped) timer = setTimeout(resolve, seconds * 1000); });
-    const teams = () => { if (!touring) world.frame([...fleet.aircraft.values()].filter(a => a.team !== 'neutral').map(a => a.name), 35); };
+    const teams = () => { if (!touring && !app.cockpit.name) world.frame([...fleet.aircraft.values()].filter(a => a.team !== 'neutral').map(a => a.name), 35); };
     const say = text => {
         if (stopped) return;
         app.hint(text);
@@ -383,6 +390,102 @@ async function playScenario(scenario, options) {
         tell('Scenario', error.message);
     }
 }
+
+// ---- flying ----
+
+const flyForm = $('fly').querySelector('form').elements;
+const FLIGHTS = {
+    duel: { about: 'Off the coast of Huelva, against the same model as yours. Whoever is behind the other for 15 seconds wins the round. Nobody is harmed.', rivals: 1 },
+    pairs: { about: 'You and a wingman against two, all in the same model. Whoever is behind the others for 15 seconds wins the round. Nobody is harmed.', rivals: 2, mates: 1 },
+    huelva: { about: 'Fourteen against five, and you are one of them. The teams meet after about a minute.', team: true },
+    free: { about: 'Alone off the coast of Huelva, with any model.', any: true },
+    chosen: { about: '', here: true },
+};
+
+function prepareFlight() {
+    const [name] = selected, none = selected.size !== 1;
+    const chosen = flyForm.what.querySelector('[value=chosen]');
+    chosen.disabled = none;
+    chosen.textContent = none ? 'Take over an aircraft: choose one first' : `Take over ${name}`;
+    if (flyForm.what.value === 'chosen' && none) flyForm.what.value = 'duel';
+    flyForm.invert.checked = taste.invert;
+    aboutFlight();
+    aboutPad();
+}
+
+function aboutFlight() {
+    const { about, any, here, team } = FLIGHTS[flyForm.what.value], model = flyForm.model.value;
+    const able = fleet.models.filter(m => m.category !== 'glider' && (any || m.aerobatic));
+    flyForm.model.replaceChildren(...able.map(m => new Option(m.name, m.id)));
+    flyForm.model.value = able.some(m => m.id === model) ? model : 'f16';
+    flyForm.model.closest('label').hidden = Boolean(here);
+    flyForm.team.closest('label').hidden = !team;
+    $('fly_about').textContent = here ? 'Where it is now.' : `${about} It takes away the aircraft that are here now.`;
+}
+flyForm.what.onchange = aboutFlight;
+
+// Browsers only tell about a gamepad after a button of it was pressed.
+function aboutPad() {
+    const pad = gamepad(), joystick = pad && pad.mapping !== 'standard';
+    write($('fly_pad'), pad ? `Connected: ${pad.id}${joystick ? '. Trigger: bullets, button 2: missile, 3: flares, 4: next rival, 5: speed brakes, 6: look at the rival.' : ''}` : 'No gamepad yet. Plug it in and press a button on it.');
+    $('fly_axes').hidden = !joystick;
+    if (joystick && flyForm.rudderAxis.options.length !== pad.axes.length - 1) {
+        for (const key of ['rudderAxis', 'throttleAxis']) {
+            flyForm[key].replaceChildren(new Option('None', -1), ...pad.axes.slice(2).map((_, i) => new Option('', i + 2)));
+            flyForm[key].value = taste[key] < pad.axes.length ? taste[key] : -1;
+        }
+    }
+    // With its position now, so that one finds out by moving it which is which.
+    if (joystick) for (const key of ['rudderAxis', 'throttleAxis']) for (const o of flyForm[key].options) if (o.value > 0) write(o, `Axis ${o.value}: ${pad.axes[o.value].toFixed(1)}`);
+}
+setInterval(() => { if ($('fly').open) aboutPad(); }, 200);
+flyForm.invert.onchange = () => setTaste({ invert: flyForm.invert.checked });
+for (const key of ['rudderAxis', 'throttleAxis']) flyForm[key].onchange = () => setTaste({ [key]: Number(flyForm[key].value) });
+
+$('fly').onclose = async () => {
+    $('fly_ended').hidden = true;
+    if ($('fly').returnValue !== 'ok') return;
+    const what = flyForm.what.value, model = flyForm.model.value, team = flyForm.team.value;
+    if (what === 'chosen') return app.cockpit.enter([...selected][0]);
+    stopScenario?.();
+    if (touring) setView('around', null);
+    app.hint('Getting ready');
+    try {
+        if (what !== 'huelva') {
+            const { name, rivals } = await meet(fleet, { model, ...FLIGHTS[what] });
+            app.hint();
+            return sitDown(name, rivals);
+        }
+        const name = huelva.SEATS[team], all = huelva.FLIGHTS.reduce((sum, f) => sum + f.count, 0);
+        playScenario(huelva, { seat: { name, model } });
+        const mine = stopScenario;
+        await fleet.until(() => stopScenario !== mine || (fleet.aircraft.has(name) && fleet.aircraft.size >= all), 60);
+        if (stopScenario === mine) sitDown(name, huelva.team(team === 'blue' ? 'red' : 'blue'));
+    } catch (error) {
+        app.hint(`That did not work: ${error.message}`);
+        setTimeout(() => app.hint(), 6000);
+    }
+};
+
+function sitDown(name, rivals) {
+    select([name]);
+    app.cockpit.enter(name, rivals);
+}
+
+app.cockpit.onLeave = (name, gone) => {
+    if (!gone) return setView('behind', name);
+    if (fleet.recorder.state === 'playing') return;
+    // Offer the same again once the explosion has been seen.
+    setTimeout(() => {
+        if (app.cockpit.name || document.querySelector('dialog[open]') || !fleet.connected) return;
+        prepareFlight();
+        $('fly_ended').textContent = `${name} is gone. Another go?`;
+        $('fly_ended').hidden = false;
+        $('fly').returnValue = '';
+        $('fly').showModal();
+    }, 2500);
+};
+$('give_back').onclick = () => app.cockpit.leave();
 
 // ---- recordings ----
 
@@ -515,7 +618,7 @@ fleet.addEventListener('added', ({ detail: name }) => {
     if (fleet.aircraft.size === 1) {
         begin(fleet.aircraft.get(name));
         // The others follow at once; wait for them before pointing the camera.
-        setTimeout(() => { if (!stopScenario) { world.frame([...fleet.aircraft.keys()]); setView(world.view, null); } }, 300);
+        setTimeout(() => { if (!stopScenario && !app.cockpit.name) { world.frame([...fleet.aircraft.keys()]); setView(world.view, null); } }, 300);
     }
     if (contactRows.has(name)) showContacts();
     else world.add(name);

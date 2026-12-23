@@ -117,7 +117,7 @@ public:
     Reply flyExercise(Exercise exercise);
     // A person moves the stick: roll and pull -1..1, rudder -1..1, throttle 0..1. The pilot takes over when the ground
     // comes too near, or when nothing has been heard for a second.
-    Reply takeStick(double roll, double pull, double rudder, double throttle);
+    Reply takeStick(double roll, double pull, double rudder, double throttle, bool brakes = false);
     // Hold a place relative to another aircraft: metres to its right, behind and above it. What is too slow for that, such as a
     // ship, gets circled over instead; the same goes for chase().
     Reply joinFormation(const std::string& leader, double right, double behind, double above);
@@ -303,7 +303,7 @@ private:
         int count = 0;
         std::optional<GeoPoint> from;
     };
-    struct Hand { double roll = 0, pull = 0, rudder = 0, throttle = 0.5; double silence = 0; };
+    struct Hand { double roll = 0, pull = 0, rudder = 0, throttle = 0.5; bool brakes = false; double silence = 0; };
     using Task = std::variant<Cruise, Route, Orbit, Formation, HardTurn, Aerobatics, Duel, Holding, Climb, Appointment, Line, Test, Hand, Team>;
 
     struct Sideways { double acceleration = 0; double bank = 0; }; // m/s^2 to the right, and the most bank to use

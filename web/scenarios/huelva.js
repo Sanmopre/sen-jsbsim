@@ -11,7 +11,7 @@ export const HUELVA = { lat: 37.26, lon: -6.95 };
 const MEETING = { lat: 37.12, lon: -6.98 }; // over the sea, just off Punta Umbría
 
 // Each flight starts in formation behind its first aircraft: how far from the meeting point, and where.
-const FLIGHTS = [
+export const FLIGHTS = [
     { name: 'lince', model: 'f16', count: 4, team: 'blue', from: 262, km: 20, altitudeFt: 17000, shape: 'Diamond', space: 60 },
     { name: 'aguila', model: 'f15', count: 2, team: 'blue', from: 272, km: 20, altitudeFt: 19000, shape: 'Echelon right', space: 80 },
     { name: 'halcon', model: 't38', count: 2, team: 'blue', from: 280, km: 19, altitudeFt: 15000, shape: 'Echelon left', space: 50 },
@@ -30,17 +30,20 @@ const OTHERS = [
 ];
 
 const members = f => Array.from({ length: f.count }, (_, i) => `${f.name}${i + 1}`);
+// Places for a person: not the leader of a flight, whom others follow.
+export const SEATS = { blue: 'lince4', red: 'zorro3' };
 export const team = colour => FLIGHTS.filter(f => f.team === colour).flatMap(members);
 
+// `seat` is one of them that a person flies: { name, model }. It gets no orders.
 // say(text) tells the audience what is going on. pause(seconds) resolves later; it rejects when the scenario is stopped.
-export async function play(fleet, say, pause, { fightSeconds = 200, flyPastSeconds = 90 } = {}) {
+export async function play(fleet, say, pause, { fightSeconds = 200, flyPastSeconds = 90, seat } = {}) {
     const refused = [];
     const spawn = async start => {
         const reply = await fleet.spawn(start);
         if (!reply.accepted) throw new Error(reply.message);
     };
     const order = async (name, method, ...args) => {
-        if (!fleet.aircraft.has(name)) return;
+        if (!fleet.aircraft.has(name) || name === seat?.name) return;
         const reply = await fleet.order(name, method, ...args);
         if (!reply.accepted) refused.push(`${name}: ${reply.message}`);
     };
@@ -58,7 +61,7 @@ export async function play(fleet, say, pause, { fightSeconds = 200, flyPastSecon
         for (const [i, name] of members(f).entries()) {
             const [right, behind, above] = i ? FORMATIONS[f.shape](i - 1, f.space) : [0, 0, 0];
             const at = pointFrom(lead, headingDeg + 90 + (Math.atan2(behind, right) * 180) / Math.PI, Math.hypot(right, behind));
-            await spawn({ name, model: f.model, team: f.team, latitudeDeg: at.lat, longitudeDeg: at.lon, altitudeFt: f.altitudeFt + above / 0.3048, headingDeg });
+            await spawn({ name, model: name === seat?.name ? seat.model : f.model, team: f.team, latitudeDeg: at.lat, longitudeDeg: at.lon, altitudeFt: f.altitudeFt + above / 0.3048, headingDeg });
             await fleet.until(() => fleet.aircraft.has(name), 5);
             if (i) await order(name, 'joinFormation', leader, right, behind, above);
             else await order(leader, 'flyRoute', [{ latitudeDeg: MEETING.lat, longitudeDeg: MEETING.lon, altitudeFt: 0, speedKt: 0 }], false);

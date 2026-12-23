@@ -232,7 +232,7 @@ A refused command changes nothing.
 | `holdOver`, `searchArea` | A holding pattern with the entry that the rules ask for; a ladder, an expanding square or sectors over an area |
 | `arriveAt`, `climbBest` | Over a point after so many seconds; up at full power and the best speed for it |
 | `flyLine` | A smooth line through points in space, with their altitudes |
-| `takeStick` | Flying by hand: roll, pull, rudder and throttle, at least once a second. Else the pilot takes over again |
+| `takeStick` | Flying by hand: roll, pull, rudder, throttle and speed brakes, at least once a second. Else the pilot takes over again |
 | `hardTurn`, `flyFigure`, `flyFigures` | A tight turn, one aerobatic figure, or up to twelve in a row |
 | `flyExercise` | What test pilots do: zoom climb, emergency descent, slow flight, supersonic dash, weightless parabolas, low pass, glide, high angle of attack |
 | `useTactic` | One particular way to fly against a rival, or to meet it: see [The tactics](#the-tactics) |
