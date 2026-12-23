@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <model name="F-15C Eagle" category="fighter" jsbsim="f15" dis="1.2.225.1.5.3.0">
   <limits max-load-g="8" min-load-g="-2.5" max-alpha-deg="22" min-speed-kt="170" max-speed-kt="750"
-          max-mach="2.0" ceiling-ft="55000" roll-rate-deg-s="180" roll-accel-deg-s2="400"/>
+          max-mach="2.0" ceiling-ft="55000" roll-rate-deg-s="100" roll-accel-deg-s2="400"/>
   <cruise speed-kt="350" altitude-ft="25000" bank-deg="50" load-change-g="0.5" climb-fpm="8000" descent-fpm="6000"
           course-gain="0.5"/>
   <engine dry-throttle="0.5" throttle-range="2"/>

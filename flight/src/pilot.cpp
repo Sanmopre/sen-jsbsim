@@ -1139,6 +1139,16 @@ Demand Pilot::steer(const State& s, Vec3 aim, double speed, double effort, doubl
     const Vec3 weightless = -across({0, 0, kGravity}, path);
     Vec3 lift = weightless + normalized(across_, rightOf(path)) * std::min(0.9 * v * off, limit);
 
+    // The shortest way to somebody below or behind may be to pull through on the back. Without the height for that, go round
+    // with the wings the right way up instead.
+    const double room = height - recoveryLoss(s) - 0.6 * floor_;
+    const double low = clamp(1 - room / deck, 0, 1) * clamp(s.velocity.z / 20, 0, 1);
+    if (low > 0) {
+        const Vec3 up = upOf(path);
+        const double least = limit * (1.7 * low - 1); // from anything goes to mostly up
+        lift = lift + up * std::max(0.0, least - dot(lift, up));
+    }
+
     // Nobody wants to touch. This goes before everything else.
     const double bubble = std::exchange(bubble_, 220);
     for (const Traffic& t : traffic) {
@@ -1172,16 +1182,26 @@ Demand Pilot::steer(const State& s, Vec3 aim, double speed, double effort, doubl
 
 // ---------------------------------------------------------------------------------------------------- safety
 
+double Pilot::recoveryLoss(const State& s) const
+{
+    if (s.velocity.z <= 0) return 0;
+    const Vec3 path = normalized(s.airVelocity, s.forward);
+    const double tilted = std::acos(clamp(dot(normalized(across(-s.down, path), upOf(path)), upOf(path)), -1, 1));
+    // Until the wings are level nothing holds the aircraft up, and the dive gets steeper. A roll takes about twice as long as
+    // its top speed suggests: it has to start and stop, and in a fast dive the ailerons do not get to that speed.
+    const double rolling = 0.6 + tilted / (0.5 * model_.rollRate);
+    const double sink = s.velocity.z + kGravity * rolling;
+    const double level = std::hypot(s.velocity.x, s.velocity.y), v = std::hypot(level, sink);
+    // Then the pull, as hard as pullUp() asks for and the wings can give at this speed.
+    const double wings = model_.liftSlope * s.qbar / model_.tuneQbar * 0.92 * model_.maxAlpha;
+    const double extra = std::max(0.3, 0.9 * std::min(0.7 * model_.maxLoad, wings) - 1) * kGravity;
+    return 0.5 * (s.velocity.z + sink) * rolling + v * (v - level) / extra;
+}
+
 bool Pilot::tooLow(const State& s) const
 {
     if (s.velocity.z <= 0) return s.heightAboveGround < 0.5 * floor_;
-    // Height lost by rolling upright and pulling out of this descent.
-    const double v = std::max(1.0, norm(s.velocity));
-    const double steep = std::asin(clamp(s.velocity.z / v, 0, 1));
-    const double extra = std::max(0.3, 0.5 * (model_.maxLoad - 1)) * kGravity;
-    const double react = 1.0 + std::abs(s.roll) / model_.rollRate;
-    const double loss = s.velocity.z * react + v * v * (1 - std::cos(steep)) / extra;
-    return s.heightAboveGround - loss < 0.6 * floor_;
+    return s.heightAboveGround - recoveryLoss(s) < 0.6 * floor_;
 }
 
 Demand Pilot::pullUp(const State& s) const
