@@ -32,6 +32,7 @@ Every bus is a setting of an object in [config/fleet.yaml](../config/fleet.yaml)
 | | `platformBus` | in | The platforms of other programs | `ig.result` |
 | | `recordingBus` | out | `recordingManager` | `fleet.control` |
 | | `recordedBuses` | in | What a recording holds: everything on these buses | `[ig.result, fleet.aircraft]` |
+| | `controlBus` | in | sen's web server, the `controlBusName` of `jsonrpc`, which has to see the fleet leave before a recording plays | `local.jsonrpc_control` |
 | `commandManager` | `bus` | out | `commandManager` itself | `fleet.control` |
 | `pageManager` | `bus` | out | `pageManager` itself | `local.fleet_page` |
 | | `controlBus` | in | sen's web server, the `controlBusName` of `jsonrpc` | `local.jsonrpc_control` |

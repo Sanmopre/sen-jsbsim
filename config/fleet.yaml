@@ -34,6 +34,7 @@ build:
         recordingBus: fleet.control # recordingManager, which records and plays
         recordedBuses: [ig.result, fleet.aircraft] # what a recording holds
         recordingFolder: recordings
+        controlBus: local.jsonrpc_control # controlBusName of jsonrpc, if that is set above
         # Over the Alps near Innsbruck. More can be added from the web page.
         scenario:
           - {name: viper1, model: f16, latitudeDeg: 47.10, longitudeDeg: 11.20, altitudeFt: 20000, headingDeg: 90, speedKt: 0, team: blue}

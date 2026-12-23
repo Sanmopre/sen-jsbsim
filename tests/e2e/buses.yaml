@@ -25,6 +25,7 @@ build:
         recordingBus: my.recordings
         recordedBuses: [my.entities, my.aircraft]
         recordingFolder: build/recordings
+        controlBus: local.web
         scenario:
           - {name: viper1, model: f16, latitudeDeg: 47.10, longitudeDeg: 11.20, altitudeFt: 20000, headingDeg: 90, speedKt: 0, team: blue}
 
