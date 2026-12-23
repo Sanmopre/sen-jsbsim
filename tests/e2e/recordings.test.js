@@ -63,6 +63,7 @@ test('what was recorded happens again, and then the fleet goes on from where it 
     const live = follow('viper1');
     await page.locator('#record').click();
     await fleet.until(() => fleet.recorder.state === 'recording', 5);
+    const began = Date.now();
     await sleep(1);
     assert.ok((await fleet.order('viper1', 'flyFigure', 'aileronRoll', 'left')).accepted);
     assert.ok((await fleet.order('viper1', 'dropFlares', 4)).accepted);
@@ -72,8 +73,9 @@ test('what was recorded happens again, and then the fleet goes on from where it 
     assert.ok((await fleet.remove('mustang')).accepted);
     await sleep(2);
     await shot('recording');
-    await page.locator('#record', { hasText: /Stop 0:0\d/ }).click();
+    await page.locator('#record', { hasText: /Stop \d/ }).click();
     await fleet.until(isIdle, 5);
+    const took = (Date.now() - began) / 1000; // a slow computer takes its time to press a button
     const flown = new Map(live());
     recorded = fleet.recorder.path;
     await fleet.until(() => fleet.recorder.recordings.includes(recorded), 5);
@@ -89,7 +91,7 @@ test('what was recorded happens again, and then the fleet goes on from where it 
     await fleet.until(() => fleet.aircraft.has('mustang'), 5);
     const again = follow('viper1');
     const { length } = fleet.recorder;
-    assert.ok(length > 5.5 && length < 8, `${length} s`);
+    assert.ok(Math.abs(length - took) < 1, `${length} s instead of ${took} s`);
     await fleet.until(() => fleet.flares.size === 4 && fleet.shots.size > 0, 5);
     assert.equal(fleet.others.length, 0, 'the twins on the entity bus are not strangers');
     assert.ok(await page.getByRole('button', { name: 'Weather' }).isDisabled());
@@ -98,7 +100,7 @@ test('what was recorded happens again, and then the fleet goes on from where it 
     await shot('playing');
     await fleet.until(() => !fleet.aircraft.has('mustang'), 8);
     const seen = again();
-    await fleet.until(isIdle, 5);
+    await fleet.until(isIdle, length + 5);
 
     const known = seen.filter(([values]) => flown.has(values));
     assert.ok(seen.length > 60 && known.length > seen.length * 0.95, `${known.length} of ${seen.length} are as they were`);
@@ -122,7 +124,7 @@ test('it can be stopped, played again and recorded again', async () => {
         await playFromPage(recorded);
         await fleet.until(() => fleet.recorder.seconds > 0.5 && fleet.aircraft.size === 5, 5);
         await page.waitForFunction(() => document.querySelectorAll('#list button').length === 5);
-        await page.locator('#replay', { hasText: /Stop 0:0\d \/ 0:0\d/ }).click();
+        await page.locator('#replay', { hasText: /Stop \d/ }).click();
         await fleet.until(() => isIdle() && fleet.aircraft.size === 4, 5);
     }
     const before = fleet.recorder.recordings.length;
