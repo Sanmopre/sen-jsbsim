@@ -163,6 +163,7 @@ request GitHub runs the first part of them on a build (`test.yml`), and every en
   - `recording_faults`: a recording gives other programs the same objects and events at the same pace; odd paths, damaged files and buttons
     pressed at the wrong time are refused or end well.
   - `together`: a fight against the guests, watched by cameras and recorded, then played while guests and Iris stay.
+  - `manoeuvres`: every figure by every model, every tactic, also against a guest, every display of a team with smoke, and a towed glider that is recorded and played.
   - `monkey`: 900 presses of anything on the page. `MONKEY=<number>` gives another order.
     The other end-to-end tests, except `contacts`, run on the releases too, on Windows and Linux.
   - `display`: plays the show of the display team and watches that all seven stay close, fly on their back together, and never touch.
