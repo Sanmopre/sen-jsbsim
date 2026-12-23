@@ -19,6 +19,7 @@ throttle and gear. You say what to do, from a web page or in plain language, and
   ground, or wherever you ask for one. They are there to be seen and fool or harm nobody.
 - **Missiles and bullets**, as in a video game and only for the picture: a missile goes straight at its target at one made-up
   speed, a bullet flies straight on, and whoever they reach flies on unharmed.
+- **Mountains:** with Iris running, the pilots know its terrain and [stay above it](docs/web-page.md#mountains).
 - **Web page:** the whole fleet in 3D over real relief, or as a map, with instruments, trails and orders for one or many.
 - **Cameras for Iris:** free ones, attached ones and ones on a gimbal, with daylight and infrared sensors, made on the web page.
 - **Recordings:** record what happens with one button, and play any recording of sen, also those of other programs.
@@ -139,9 +140,10 @@ autopilot, and `build/tests/flight_tests` flies the model through everything tha
 ## Know before you fly
 
 - Aircraft start in the air. There is no take-off or landing. Only a glider comes down gently, and is gone then.
-- Aircraft that touch each other or the ground (the sea level) explode and are gone. The pilots look out for each other, so
+- Aircraft that touch each other or the ground explode and are gone. The pilots look out for each other, so
   this is rare.
-- The pilots know the sea level as ground. They do not see mountains, so keep them high over the Alps.
+- The pilots know the ground only from Iris: they ask it, and climb over mountains or circle up in front of them. See
+  [The ground](docs/bus.md#the-ground-from-iris). Without Iris the ground is the sea level, so keep them high over the Alps then.
 - The fleet meets other programs only when sen's `ether` transport is on, which it is not by default. See
   [Flying with other programs](docs/bus.md#flying-with-other-programs).
 - The relief of the web page comes from the [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/). Without

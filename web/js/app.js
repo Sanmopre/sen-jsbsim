@@ -554,7 +554,7 @@ setInterval(() => {
     showInstruments();
     showRecorder();
     const { windKt, windFromDeg } = fleet.weather;
-    write($('link'), `${fleet.aircraft.size} aircraft, wind ${windKt ? `${Math.round(windFromDeg)}° ${Math.round(windKt)} kt` : 'calm'}`);
+    write($('link'), `${fleet.aircraft.size} aircraft, wind ${windKt ? `${Math.round(windFromDeg)}° ${Math.round(windKt)} kt` : 'calm'}${fleet.terrain.connected ? ', ground from Iris' : ''}`);
 }, 100);
 
 world.places(new URL('../data/places.json', import.meta.url));

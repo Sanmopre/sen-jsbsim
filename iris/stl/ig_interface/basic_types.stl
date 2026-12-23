@@ -1,0 +1,153 @@
+package ig_interface;
+
+// Quantities: lengths
+quantity<f64, m>    Metersf64;                                        // Height, coordinate or offset (metres, any sign)
+quantity<f64, m>    RangeM              [min: 0.0];                   // Distance along a line of sight (metres, >= 0)
+
+// Quantities: angles
+quantity<f64, deg>  RollDeg             [min: -180.0, max: 180.0];    // Roll angle (degrees, positive right side down)
+quantity<f64, deg>  PitchDeg            [min: -90.0,  max: 90.0];     // Pitch angle (degrees, positive nose up)
+quantity<f64, deg>  YawDeg              [min: -180.0, max: 180.0];    // Yaw angle (degrees, positive right)
+quantity<f64, deg>  LatitudeDeg         [min: -90.0,  max: 90.0];     // Latitude (degrees, positive north)
+quantity<f64, deg>  LongitudeDeg        [min: -180.0, max: 180.0];    // Longitude (degrees, positive east)
+quantity<f64, deg>  AzimuthDeg          [min: -180.0, max: 180.0];    // Azimuth of a direction (degrees, positive right / east)
+quantity<f64, deg>  ElevationDeg        [min: -90.0,  max: 90.0];     // Elevation of a direction (degrees, positive up)
+quantity<f32, deg>  NormalAzimuthDeg    [min: 0.0,    max: 360.0];    // Azimuth of a surface normal from true north (degrees, clockwise)
+quantity<f32, deg>  NormalElevationDeg  [min: -90.0,  max: 90.0];     // Elevation of a surface normal above the local horizon (degrees; 90: flat ground)
+
+// Quantities: other
+quantity<u16, u16>  RequestUpdatePeriod [min: 1,      max: 65535];    // Period of a persistent request (frames of the IG, >= 1)
+
+// List of strings
+sequence<string> StringList;
+
+// Colour of a pixel
+struct Color
+{
+  red   : u8,  // Red (0 .. 255)
+  green : u8,  // Green (0 .. 255)
+  blue  : u8,  // Blue (0 .. 255)
+  alpha : u8   // Opacity (0: transparent .. 255: opaque)
+}
+
+// Direction of a surface normal
+struct AzimAndElev
+{
+  azimuth   : NormalAzimuthDeg,   // Azimuth from true north (degrees, clockwise, 0 .. 360)
+  elevation : NormalElevationDeg  // Elevation above the local horizon (degrees; 90: flat ground)
+}
+
+// Coordinate system a position is given in
+enum CoordinateSystemType : u8
+{
+  geodetic,  // On the Earth (WGS84 latitude, longitude, height)
+  entity     // Relative to an entity, in its coordinate system
+}
+
+// Position in the Entity Coordinate System (body axes of an entity, origin at its reference point)
+struct CartesianPosition
+{
+  x : Metersf64,  // Forward of the entity's origin (metres)
+  y : Metersf64,  // Right of the entity's origin (metres)
+  z : Metersf64   // Above the entity's origin (metres)
+}
+
+// Position on the Earth (WGS84)
+struct GeodeticPosition
+{
+  lat : LatitudeDeg,   // Latitude (degrees, positive north)
+  lon : LongitudeDeg,  // Longitude (degrees, positive east)
+  alt : Metersf64      // Height above the WGS84 ellipsoid (metres)
+}
+
+// Attitude as yaw, then pitch, then roll (intrinsic Z-Y-X rotations) from the local north-east-down frame
+struct Orientation
+{
+  yaw   : YawDeg,    // Turn about the down axis (degrees, positive right; 0: north)
+  pitch : PitchDeg,  // Turn about the new right axis (degrees, positive nose up)
+  roll  : RollDeg    // Turn about the new forward axis (degrees, positive right side down)
+}
+
+// Position on the Earth and orientation
+struct GeodeticSituation
+{
+  position    : GeodeticPosition,  // Position (WGS84)
+  orientation : Orientation        // Orientation in the local north-east-down frame
+}
+
+// Optional for GeodeticSituation
+optional<GeodeticSituation> MaybeGeodeticSituation;
+
+// Material of a surface. Iris reports water for the surfaces drawn with a tileset's water material, else unknown
+enum Material : u8
+{
+  unknown,                // Not known
+  steelStainless,         // Stainless steel
+  steelPolished,          // Polished steel
+  steelOxidized,          // Oxidised steel
+  steel,                  // Steel
+  ironPolished,           // Polished iron
+  iron,                   // Iron
+  brassPolished,          // Polished brass
+  brass,                  // Brass
+  copperPolished,         // Polished copper
+  copper,                 // Copper
+  aluminiumPolished,      // Polished aluminium
+  aluminiumAnonized,      // Anodised aluminium
+  aluminium,              // Aluminium
+  metalPolished,          // Other polished metal
+  metal,                  // Other metal
+  metalPainted,           // Painted metal
+  gravel,                 // Gravel
+  sand,                   // Sand
+  sandstone,              // Sandstone
+  limestone,              // Limestone
+  rock,                   // Other rock
+  ice,                    // Ice
+  snow,                   // Snow
+  clay,                   // Clay
+  grass,                  // Grass
+  soil,                   // Soil
+  mud,                    // Mud
+  woodBark,               // Tree bark
+  wood,                   // Wood
+  rubber,                 // Rubber
+  paper,                  // Paper
+  paint,                  // Paint
+  plastic,                // Plastic
+  marble,                 // Marble
+  glass,                  // Glass
+  acrylic,                // Acrylic
+  brick,                  // Brick
+  concrete,               // Concrete
+  asphalt,                // Asphalt
+  cement,                 // Cement
+  fiberglass,             // Fibreglass
+  fabric,                 // Fabric
+  skin,                   // Skin
+  hair,                   // Hair
+  water,                  // Water
+  sky,                    // Sky
+  sun,                    // Sun
+  vegetationGeneric,      // Vegetation
+  cloud,                  // Cloud
+  droplet,                // Water droplets
+  mist,                   // Mist
+  dustSoil,               // Soil dust
+  dustSand,               // Sand dust
+  dustSilt,               // Silt dust
+  dustGeneric,            // Other dust
+  smokeWood,              // Wood smoke
+  smokePetroleum,         // Petroleum smoke
+  smokeHexachloroethane,  // Hexachloroethane (HC) smoke screen
+  smokeGeneric,           // Other smoke
+  phosphorous,            // Phosphorus smoke
+  chaff,                  // Chaff
+  fire,                   // Fire
+}
+
+// Optionals
+optional<Metersf64>   MaybeMetersf64;    // Optional for Metersf64
+optional<RangeM>      MaybeRangeM;       // Optional for RangeM
+optional<Material>    MaybeMaterial;     // Optional for Material
+optional<AzimAndElev> MaybeAzimAndElev;  // Optional for AzimAndElev

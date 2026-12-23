@@ -5,7 +5,7 @@ target_compile_definitions(flight_tests PRIVATE
 
 # One test for each kind of flight, so that ctest can run them side by side.
 foreach(kind level high turn climb speed rough-air route orbit hard-turn pull-up dive parts loop immelmann split-s barrel-roll
-        aileron-roll half-cuban-eight wingover formation avoidance chase mock-fight visitors many flares shots crashes refusals
+        aileron-roll half-cuban-eight wingover formation avoidance chase mock-fight visitors many flares shots crashes ground refusals
         circling/a320 circling/a4 circling/b737 circling/c130 circling/c172 circling/c310 circling/f15 circling/f16 circling/p51d
         circling/t38 figures/a4 figures/f15 figures/f16 figures/p51d figures/t38 sequence holding search arrival drawn-line
         exercise by-hand tactic team together shapes display tow)
@@ -17,7 +17,7 @@ add_executable(survival_tests flight/survival_tests.cpp)
 target_link_libraries(survival_tests PRIVATE flight)
 target_compile_definitions(survival_tests PRIVATE
   MODEL_FOLDER="${CMAKE_SOURCE_DIR}/models" JSBSIM_FOLDER="${CMAKE_SOURCE_DIR}/submodules/jsbsim")
-foreach(kind huelva low orders tactics teams)
+foreach(kind huelva low orders tactics teams low-hills orders-hills)
   foreach(first 1 5 9 13)
     math(EXPR last "${first} + 3")
     add_test(NAME survival/${kind}-${first} COMMAND survival_tests ${kind} ${first} ${last})

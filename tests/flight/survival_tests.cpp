@@ -1,6 +1,8 @@
 // Many fights and many careless orders, each different: nobody may be lost, whatever the start, the weather or the order.
 //
-//   survival_tests <kind> <first seed> <last seed>      kind: huelva, low, orders, tactics or teams. A failure tells the seed that repeats it.
+//   survival_tests <kind> <first seed> <last seed>      kind: huelva, low, orders, tactics or teams, and some of them over hills. A failure tells the seed that repeats it.
+#include "surveyor.h"
+
 #include "flight/fleet.h"
 
 #include <cstdio>
@@ -37,6 +39,7 @@ std::string at(double time) { return " at " + std::to_string(int(time)) + " s"; 
 class Sky {
 public:
     Fleet fleet{MODEL_FOLDER, JSBSIM_FOLDER};
+    std::optional<Surveyor> surveyor; // who tells about the ground, if it is not the sea
     double time = 0;
     Result result;
 
@@ -49,6 +52,7 @@ public:
     {
         const double period = 4 * Airframe::kStep;
         for (double t = 0; t < seconds; t += period) {
+            if (surveyor) surveyor->step(fleet, period);
             fleet.advance(period);
             time += period;
             for (const Crash& crash : fleet.takeCrashes())
@@ -58,7 +62,9 @@ public:
             for (auto a = all.begin(); a != all.end(); ++a) {
                 const State& s = a->second->state();
                 if (!std::isfinite(s.position.alt + s.roll + s.pitch + s.airspeed)) result.lost.push_back(a->first + " has no numbers" + at(time));
-                if (s.heightAboveGround < result.lowest) result.lowest = s.heightAboveGround, result.low = a->first + at(time);
+                const double height = surveyor ? s.position.alt - surveyor->ground(s.position) : s.heightAboveGround;
+                // In the first moments nobody knows the ground, and somebody may even begin inside a hill.
+                if (height < result.lowest && (!surveyor || time > 30)) result.lowest = height, result.low = a->first + at(time);
                 for (auto b = all.begin(); b != a; ++b) {
                     const double d = norm(offsetNed(s.position, b->second->state().position));
                     if (d < result.nearest) result.nearest = d, result.pair = a->first + " and " + b->first + at(time);
@@ -131,9 +137,10 @@ void orders(Sky& sky, Dice& dice)
 {
     std::vector<std::string> names;
     int i = 0;
+    const double up = sky.surveyor ? 600 : 0; // not into a hill before anybody can know of it
     for (const Model& m : sky.fleet.models()) {
         names.push_back(m.id);
-        sky.add(m.id, m.id, moved({47, 11, dice.between(700, 0.6 * m.cruiseAltitude + 800)}, {5000.0 * (i % 4), 5000.0 * (i / 4), 0}), dice.between(0, 6.28));
+        sky.add(m.id, m.id, moved({47, 11, dice.between(700, 0.6 * m.cruiseAltitude + 800) + up}, {5000.0 * (i % 4), 5000.0 * (i / 4), 0}), dice.between(0, 6.28));
         ++i;
     }
     sky.fleet.setWeather({{dice.between(-15, 15), dice.between(-15, 15), 0}, dice.between(0, 3)});
@@ -141,6 +148,7 @@ void orders(Sky& sky, Dice& dice)
         for (int j = 0; j < 3; ++j) {
             const std::string& name = names[dice.below(unsigned(names.size()))];
             const std::string& other = names[dice.below(unsigned(names.size()))];
+            if (!sky.fleet.find(name) || !sky.fleet.find(other)) continue; // the glider may have landed on a hill
             Aircraft& a = *sky.fleet.find(name);
             Pilot& p = a.pilot();
             const Side side = Side(dice.below(3));
@@ -240,6 +248,11 @@ void teams(Sky& sky, Dice& dice)
     }
 }
 
+// The same over hills that the pilots have to ask about.
+void overHills(Sky& sky) { sky.surveyor.emplace(hills); }
+void lowHills(Sky& sky, Dice& dice) { overHills(sky), low(sky, dice); }
+void ordersHills(Sky& sky, Dice& dice) { overHills(sky), orders(sky, dice); }
+
 struct Kind {
     void (*run)(Sky&, Dice&);
     double lowest, nearest; // m, what is still fine
@@ -249,10 +262,11 @@ struct Kind {
 
 int main(int argc, char** argv)
 {
-    const std::map<std::string, Kind> kinds = {{"huelva", {huelva, 60, 15}}, {"low", {low, 30, 15}}, {"orders", {orders, 30, 10}}, {"tactics", {tactics, 30, 10}}, {"teams", {teams, 30, 10}}};
+    const std::map<std::string, Kind> kinds = {{"huelva", {huelva, 60, 15}}, {"low", {low, 30, 15}}, {"orders", {orders, 30, 10}}, {"tactics", {tactics, 30, 10}}, {"teams", {teams, 30, 10}},
+                                               {"low-hills", {lowHills, 20, 15}}, {"orders-hills", {ordersHills, 20, 10}}};
     const auto kind = argc == 4 ? kinds.find(argv[1]) : kinds.end();
     if (kind == kinds.end()) {
-        std::printf("survival_tests huelva|low|orders|tactics|teams <first seed> <last seed>\n");
+        std::printf("survival_tests huelva|low|orders|tactics|teams|low-hills|orders-hills <first seed> <last seed>\n");
         return 2;
     }
     int failed = 0;

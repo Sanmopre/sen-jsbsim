@@ -42,4 +42,6 @@ class IrisStandIn
 {
   var viewBus    : string [static];
   var publishBus : string [static];
+  // How many questions about the ground it has answered.
+  var questions  : u32 [confirmed];
 }

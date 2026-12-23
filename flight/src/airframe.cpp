@@ -202,6 +202,9 @@ void Airframe::step(const Controls& c)
         fdm.GetFCS()->SetThrottleCmd(int(i), c.throttle * impl_->model.throttleRange);
     impl_->link();
     if (state_.time < kEngineStartTime) keepEnginesTurning();
+    // Nobody lands, so the wheels never carry anything. Below the ground, where one can be before the ground is known, they would
+    // throw the aircraft into the sky.
+    fdm.GetPropagate()->SetTerrainElevation(std::min(ground_, state_.position.alt - 3) / kFoot);
     fdm.Run();
     read();
 }
@@ -218,7 +221,7 @@ void Airframe::read()
     State& s = state_;
     s.time = fdm.GetSimTime();
     s.position = {propagate->GetGeodLatitudeDeg(), propagate->GetLongitudeDeg(), propagate->GetAltitudeASL() * kFoot};
-    s.heightAboveGround = propagate->GetDistanceAGL() * kFoot;
+    s.heightAboveGround = s.position.alt - ground_;
     s.velocity = vec(propagate->GetVel(), kFoot);
     s.roll = propagate->GetEuler(1);
     s.pitch = propagate->GetEuler(2);

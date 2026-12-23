@@ -87,11 +87,11 @@ Reply Pilot::setSpeed(double calibrated)
 Reply Pilot::flyRoute(std::vector<Waypoint> route, bool loop)
 {
     if (route.empty()) return {false, "the route has no waypoints"};
-    const double ground = last_.position.alt - last_.heightAboveGround;
     for (std::size_t i = 0; i < route.size(); ++i) {
         const Waypoint& w = route[i];
         if (std::abs(w.position.lat) > 89 || std::abs(w.position.lon) > 180)
             return {false, text("waypoint %d is not a position on the map", int(i + 1))};
+        const double ground = groundAt(w.position);
         if (w.hasAltitude && (w.position.alt > model_.ceiling || w.position.alt < ground + floor_))
             return {false, text("waypoint %d: this aircraft can fly between %.0f and %.0f ft", int(i + 1), feet(ground + floor_),
                                 feet(model_.ceiling))};
@@ -292,9 +292,12 @@ double Pilot::limitedSpeed(const State& s, double calibrated) const
     return tasFor(s, clamp(calibrated, std::min(least, model_.maxSpeed), model_.maxSpeed));
 }
 
-Demand Pilot::fly(const State& s, const std::vector<Traffic>& traffic, const std::string& ownId, const Autopilot& ap, double dt)
+Demand Pilot::fly(const State& state, const std::vector<Traffic>& traffic, const std::string& ownId, const Autopilot& ap, double dt)
 {
-    last_ = s;
+    last_ = state;
+    // From here on the ground is whatever is in the way soon, so that everything that minds the ground minds mountains too.
+    last_.heightAboveGround = state.position.alt - groundNear(state);
+    const State& s = last_;
     if (!lowFuel_ && s.fuel < 0.12 * s.fuelCapacity) {
         lowFuel_ = true;
         say("low on fuel");
@@ -321,7 +324,8 @@ Demand Pilot::fly(const State& s, const std::vector<Traffic>& traffic, const std
     if (tooLow(s) && !model_.glider) {
         if (!pullingUp_) {
             say("pulling up, too low");
-            altitude_ = std::max(altitude_, s.position.alt - s.heightAboveGround + 2.5 * floor_);
+            // Over ground that is known, cruise() stays high by itself for as long as that is needed.
+            if (!relief_.ahead) altitude_ = std::max(altitude_, s.position.alt - s.heightAboveGround + 2.5 * floor_);
             if (std::holds_alternative<Aerobatics>(task_) || std::holds_alternative<Test>(task_) || std::holds_alternative<Line>(task_)) become(Cruise{wrap2Pi(course(s.airVelocity)), Side::shortest});
         }
         pullingUp_ = true;
@@ -401,15 +405,18 @@ Demand Pilot::cruise(const State& s, const Autopilot& ap, Sideways turn, double 
         turn.acceleration += kGravity * std::tan(0.45) * std::sin(2 * kPi * rocking_ / 3.5);
         turn.bank = std::max(turn.bank, 0.45);
     }
+    const double lowest = clearMountains(s, turn, dt);
     const Vec3 path = normalized(s.airVelocity, s.forward);
     const double v = s.airspeed;
     const double gamma = std::asin(clamp(-path.z, -1, 1));
     // High up the Mach number is the limit. Stay below where the nose comes up against overspeed, or the aircraft climbs away.
     const double fastest = tasFor(s, model_.maxSpeed);
-    const double wantedSpeed = std::min(limitedSpeed(s, speed_), 0.97 * fastest);
+    // In front of mountains height is what counts, not the speed that was asked for.
+    const bool hurry = around_ != 0 && model_.climbSpeed > 0 && !followed_;
+    const double wantedSpeed = std::min(limitedSpeed(s, hurry ? std::min(speed_, model_.climbSpeed) : speed_), 0.97 * fastest);
 
     // Altitude: a climb rate that fades out so that the level-off is as gentle as the start of the climb.
-    const double target = avoiding_.empty() ? altitude_ : avoidAltitude_;
+    const double target = std::max(avoiding_.empty() ? altitude_ : avoidAltitude_, lowest);
     const double error = target - s.position.alt;
     const double gentle = model_.comfortLoad * kGravity;
     const double fade = std::sqrt(0.7 * gentle * std::abs(error));
@@ -424,8 +431,8 @@ Demand Pilot::cruise(const State& s, const Autopilot& ap, Sideways turn, double 
     if (climbLimited_) {
         // Climb at full power and hold the speed with the nose, until the altitude or the speed no longer needs it.
         // Altitude is only given up when the speed gets low.
-        const double lowest = s.calibrated < 1.15 * model_.minSpeed ? -0.05 : 0;
-        const double steepest = std::max(gamma + (speedChange_ - clamp(0.12 * missing, -0.5, 0.8)) / kGravity, lowest);
+        const double least = s.calibrated < 1.15 * model_.minSpeed ? -0.05 : 0;
+        const double steepest = std::max(gamma + (speedChange_ - clamp(0.12 * missing, -0.5, 0.8)) / kGravity, least);
         if (wantedGamma < steepest - 0.004 && missing < 1) climbLimited_ = false;
         wantedGamma = std::min(wantedGamma, steepest);
     }
@@ -1243,6 +1250,48 @@ Demand Pilot::steer(const State& s, Vec3 aim, double speed, double effort, doubl
 }
 
 // ---------------------------------------------------------------------------------------------------- safety
+
+double Pilot::groundAt(const GeoPoint& point) const { return terrain_ ? terrain_->height(point).value_or(0) : 0; }
+
+double Pilot::groundNear(const State& s) const
+{
+    double ground = s.position.alt - s.heightAboveGround;
+    // Large squares tell little about the ground right here. If only those are known, the smaller ones are on their way.
+    if (terrain_ && !terrain_->height(s.position, Terrain::kDetailed)) ground = std::min(ground, std::max(0.0, s.position.alt - 1000));
+    return relief_.pull && !model_.glider ? std::max(ground, *relief_.pull) : ground;
+}
+
+double Pilot::clearMountains(const State& s, Sideways& turn, double dt)
+{
+    constexpr double kRemember = 120; // s, enough to turn round to the mountains again after having turned away
+    constexpr double kLongClimb = 900; // s
+    const double ahead = std::max(relief_.ahead.value_or(-1e9), relief_.far.value_or(-1e9));
+    sinceBarrier_ += dt;
+    if (ahead >= barrier_ - 30 || (around_ == 0 && sinceBarrier_ > kRemember)) {
+        if (around_ == 0 || ahead > barrier_) barrier_ = ahead;
+        sinceBarrier_ = 0;
+    }
+    if (barrier_ < -1e8) return -1e9;
+    const double most = 0.98 * model_.ceiling;
+    if (around_ == 0 && relief_.climb && s.position.alt < *relief_.climb + 0.9 * floor_ && s.position.alt < most) {
+        // It cannot get over that in time. Round to where the ground is lower, and up.
+        around_ = relief_.left.value_or(0) < relief_.right.value_or(0) ? -1 : 1;
+        circled_ = 0;
+        say(barrier_ + floor_ > model_.ceiling ? "these mountains are too high for me, circling" : "mountains ahead, circling up");
+    } else if (around_ != 0) {
+        const double before = circled_;
+        circled_ += dt;
+        if (before < kLongClimb && circled_ >= kLongClimb) say("I cannot climb over these mountains, circling here");
+        if (s.position.alt >= std::min(barrier_ + 1.8 * floor_, most)) around_ = 0, sinceBarrier_ = 0;
+        else turn = {around_ * kGravity * 10, 0.8 * model_.bank}, phase_ = "circling up in front of mountains";
+    }
+    // Low over the ground is fine if that is what was asked for. Over what is in the way they keep twice that height.
+    const bool needed = barrier_ + floor_ > altitude_ + 1;
+    const double over = std::min(barrier_ + (needed || climbingOver_ ? 2 : 1) * floor_, model_.ceiling);
+    if (needed && !climbingOver_ && around_ == 0) say(text("high ground ahead, staying above %.0f ft", feet(over)));
+    if (needed || barrier_ + 2 * floor_ < altitude_) climbingOver_ = needed;
+    return over;
+}
 
 double Pilot::recoveryLoss(const State& s) const
 {

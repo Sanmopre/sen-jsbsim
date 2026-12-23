@@ -22,6 +22,8 @@ build:
         detonationBus: my.detonations
         contactBus: my.contacts
         platformBus: their.platforms
+        terrainBus: their.iris
+        terrainQuestionsPerSecond: 20
         recordingBus: my.recordings
         recordedBuses: [my.entities, my.aircraft]
         recordingFolder: build/recordings

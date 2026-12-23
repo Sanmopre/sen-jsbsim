@@ -159,6 +159,10 @@ class FleetManager
   var detonationBus : string [static];
   // Receives the platforms of other programs from here.
   var platformBus   : string [static];
+  // Finds the RequestManager of Iris here, which knows the height of the ground.
+  var terrainBus    : string [static];
+  // The most questions about the ground that Iris gets in a second, from all aircraft together. 0 for none: the ground is the sea level.
+  var terrainQuestionsPerSecond : f64 [static];
   // Publishes recordingManager here.
   var recordingBus  : string [static];
   // What a recording holds: everything on these buses.
@@ -172,6 +176,7 @@ class FleetManager
 
   var models  : ModelList [static_no_config];
   var weather : Weather [confirmed];
+  var terrain : TerrainStatus [confirmed];
 
   fn spawn(start : Start) -> Reply;
   fn remove(name : string) -> Reply;
