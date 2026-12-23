@@ -202,8 +202,16 @@ export class Fleet extends EventTarget {
         if (a.samples.length > KEEP) a.samples.shift();
         if (instruments.smoke && instruments.smoke !== 'off') {
             a.smoke ??= [];
-            a.smoke.push({ time, lat: instruments.latitudeDeg, lon: instruments.longitudeDeg, alt: instruments.altitudeFt * 0.3048, colour: instruments.smoke });
-            if (a.smoke.length > 2500) a.smoke.shift();
+            const puff = { time, lat: instruments.latitudeDeg, lon: instruments.longitudeDeg, alt: instruments.altitudeFt * 0.3048, colour: instruments.smoke }, last = a.smoke.at(-1);
+            // Close together, however far it flew since the last news of it, unless the smoke was off then.
+            const on = last?.time === a.samples.at(-2)?.time && time - last.time < 1500;
+            const between = on ? Math.min(20, Math.floor(Math.hypot(distanceBetween(last, puff), puff.alt - last.alt) / 15)) : 0;
+            for (let i = 1; i < between; ++i) {
+                const f = i / between, mix = k => last[k] + (puff[k] - last[k]) * f;
+                a.smoke.push({ time: mix('time'), lat: mix('lat'), lon: mix('lon'), alt: mix('alt'), colour: puff.colour });
+            }
+            a.smoke.push(puff);
+            if (a.smoke.length > 3000) a.smoke.splice(0, a.smoke.length - 3000);
         }
         const last = a.trail.at(-1);
         if (!last || time - last.time > 400) {

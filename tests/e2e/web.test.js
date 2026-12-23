@@ -28,7 +28,7 @@ after(async () => {
 
 const shot = async name => { if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `${name}.png`) }); };
 const mission = name => fleet.aircraft.get(name).mission;
-const pick = (name, options) => page.locator('#list button', { hasText: name }).click(options);
+const pick = (name, options) => page.locator('#list button').filter({ has: page.locator('b', { hasText: new RegExp(`^${name}$`) }) }).click(options);
 const tab = name => page.getByRole('tab', { name }).click();
 
 test('it lists the aircraft and shows the instruments', async () => {
