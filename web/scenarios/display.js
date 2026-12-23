@@ -44,6 +44,7 @@ export async function play(fleet, say, pause) {
         await order(LEADER, 'flyFigure', name, 'right');
         await pause(5);
         await wait(() => /^heading/.test(task(LEADER)), 90);
+        await pause(10); // everybody settles before the next turn
     };
 
     for (const name of [...fleet.aircraft.keys()]) await fleet.remove(name);
@@ -73,7 +74,7 @@ export async function play(fleet, say, pause) {
     await figure('barrelRoll');
 
     say('The two soloists leave the formation');
-    await order(LEADER, 'orbit', STAGE.lat, STAGE.lon, 7, true);
+    await order(LEADER, 'orbit', STAGE.lat, STAGE.lon, 9, true);
     await order(LEADER, 'setAltitude', HEIGHT + 5000);
     await form('Diamond', OTHERS);
     await each(TEAM.slice(0, 5), name => order(name, 'setSmoke', 'off'));
@@ -91,7 +92,7 @@ export async function play(fleet, say, pause) {
     await act('heart', 240);
 
     await each(SOLOISTS, name => order(name, 'setSmoke', 'off'));
-    await each(SOLOISTS, name => order(name, 'orbit', STAGE.lat - 0.25, STAGE.lon, 7, true));
+    await each(SOLOISTS, name => order(name, 'orbit', STAGE.lat - 0.25, STAGE.lon, 9, true));
 
     say('The five come back over the stage');
     await order(LEADER, 'setAltitude', HEIGHT);
@@ -104,7 +105,7 @@ export async function play(fleet, say, pause) {
     await each(five, name => order(name, 'dropFlares', 12));
     await wait(() => five.every(name => /^heading/.test(task(name))), 90);
     await each(five, name => order(name, 'setSmoke', 'off'));
-    await order(LEADER, 'orbit', STAGE.lat, STAGE.lon, 7, true);
+    await order(LEADER, 'orbit', STAGE.lat, STAGE.lon, 9, true);
     await each(OTHERS, (name, i) => order(name, 'joinFormation', LEADER, ...FORMATIONS.Vic(i, SPACE)));
     say('That was the display team');
     return refused;
