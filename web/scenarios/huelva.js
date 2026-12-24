@@ -1,11 +1,16 @@
 // Huelva: fourteen aircraft of the blue team meet five of the red team over the coast of Huelva, Spain.
 // Formations fly in, two pilots show aerobatics over the city, both sides try to get behind each other for a few minutes,
-// and then everybody forms up again and flies past, dropping flares. There are no weapons in it: it is all flying.
+// and then everybody forms up again and flies past, dropping flares. The missiles and bullets are
+// effects as in a video game: whoever they reach flies on.
 import { FORMATIONS } from '../js/catalog.js';
 import { bearingTo, distanceBetween, pointFrom } from '../js/fleet.js';
 
+const CLOSE = /^(on the tail of|yo-yo over|[01]\.\d km from) /; // what a pilot says less than 2 km from the rival
+// How often there is something to see in the fight, in seconds.
+const MISSILE_EVERY = 5, BURST_EVERY = 8, FLARES_EVERY = 6;
+
 export const title = 'Huelva: the big mock fight';
-export const about = '14 aircraft against 5 over the coast of Huelva: formations, aerobatics and a mock fight, flying only. About 6 minutes.';
+export const about = '14 aircraft against 5 over the coast of Huelva: formations, aerobatics and a mock fight with missiles and bullets that harm nobody. About 6 minutes.';
 
 export const HUELVA = { lat: 37.26, lon: -6.95 };
 const MEETING = { lat: 37.12, lon: -6.98 }; // over the sea, just off Punta Umbría
@@ -91,10 +96,37 @@ export async function play(fleet, say, pause, { fightSeconds = 200, flyPastSecon
     await each(blue, name => order(name, 'mockFight', red));
     await each(red, name => order(name, 'mockFight', blue));
 
+    // All for show, by the clock: the pilots take turns with the missiles, and whoever is close to a rival fires bullets.
+    const fighters = [...blue, ...red], last = new Map(); // when somebody did something last
+    const again = (key, t, seconds) => {
+        if (t - (last.get(key) ?? -Infinity) < seconds) return false;
+        last.set(key, t);
+        return true;
+    };
+    const missile = async (name, target, t) => {
+        await order(name, 'fireMissile', target);
+        if (again(`flares ${target}`, t, FLARES_EVERY)) await order(target, 'dropFlares', 6);
+    };
+    const shoot = async t => {
+        const after = name => { const rival = fleet.aircraft.get(name)?.mission?.chasing; return fleet.aircraft.has(rival) ? rival : undefined; };
+        await each(fighters, async name => {
+            if (CLOSE.test(fleet.aircraft.get(name)?.mission?.phase) && again(`bullets ${name}`, t, BURST_EVERY)) await order(name, 'fireBullets', 15);
+        });
+        if (t % MISSILE_EVERY) return;
+        const i = fighters.findIndex(name => name !== seat?.name && after(name));
+        if (i < 0) return;
+        const [name] = fighters.splice(i, 1);
+        fighters.push(name); // to the end of the queue
+        await missile(name, after(name), t);
+    };
+    await pause(2);
+    await each([['lince1', 'toro1'], ['aguila1', 'zorro1'], ['toro2', 'halcon1'], ['zorro2', 'gavilan1']], ([name, target]) => missile(name, target, 0));
+
     const figures = [['solista1', 'halfCubanEight'], ['solista2', 'wingover'], ['solista1', 'aileronRoll'], ['solista2', 'loop'], ['solista1', 'immelmann'], ['solista2', 'aileronRoll']];
-    for (let t = 0, next = 0; t < fightSeconds; t += 10) {
-        await pause(Math.min(10, fightSeconds - t));
-        if (t % 40 === 30 && figures[next]) {
+    for (let t = 1, next = 0; t <= fightSeconds; ++t) {
+        await pause(1);
+        await shoot(t);
+        if (t % 40 === 0 && figures[next]) {
             await order(figures[next][0], 'flyFigure', figures[next][1], 'left');
             ++next;
         }
