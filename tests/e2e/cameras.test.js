@@ -45,7 +45,7 @@ before(() => startTogether(setUp, tearDown));
 after(tearDown);
 
 const shot = async name => { if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `${name}.png`) }); };
-const until = test => fleet.until(test, 8);
+const until = test => fleet.until(test, 8).catch(() => { throw new Error(`waited in vain for ${test}`); });
 const add = kind => box.getByRole('button', { name: kind, exact: true }).click();
 const open = async title => { if (!await box.locator('details', { hasText: title }).first().evaluate(d => d.open)) await box.locator('summary', { hasText: title }).click(); };
 const fill = async (label, value) => { const input = box.getByLabel(label, { exact: true }); await input.fill(String(value)); await input.blur(); };
