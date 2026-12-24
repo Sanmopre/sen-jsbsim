@@ -117,7 +117,8 @@ jobs:
           netsh int ipv4 set dynamicport udp start=52000 num=13535
           netsh int ipv4 show excludedportrange protocol=udp
           exit 0
-      - run: node --test --test-concurrency=1 --test-shard=${{ matrix.part }}/4 tests/e2e/*.test.js
+      # The longest file takes 13 minutes. One that hangs is ended, and says so, instead of the whole job without a word.
+      - run: node --test --test-concurrency=1 --test-timeout=1200000 --test-shard=${{ matrix.part }}/4 tests/e2e/*.test.js
         env: { SHOTS: "${{ runner.temp }}" }
       - uses: actions/upload-artifact@v4
         if: always()
