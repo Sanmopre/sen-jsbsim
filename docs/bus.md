@@ -239,6 +239,9 @@ complains. It happened in about one of 25 starts of three programs, with sen 0.7
 Linux, where a test has needed a second start once since, perhaps for the same reason. The cause seems to be in sen, not in the network: it also happens without multicast, and when the programs start one after the
 other. Close the programs and start them again. If it persists, look at the port, as above.
 
+Once on Windows, sen also stood still while it started with `ether` on: no page, and nothing in the window after `listening on`. Starting
+it again is the remedy there too.
+
 ## Commanding it
 
 Every command answers with a `Reply`: whether it was `accepted`, and a `message` that says what the pilot does now or why not.

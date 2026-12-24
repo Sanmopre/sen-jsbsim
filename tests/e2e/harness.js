@@ -57,7 +57,7 @@ export async function startTogether(setUp, tearDown) {
     try {
         await setUp();
     } catch (error) {
-        if (error.message !== 'waited in vain') throw error;
+        if (!/^(waited in vain|sen does not answer)/.test(error.message)) throw error;
         console.log('the programs did not find each other; starting them once more');
         await tearDown();
         await setUp();
@@ -73,9 +73,26 @@ export async function tryCamera(fleet, views) {
     await fleet.until(() => !views.has(name) && !fleet.feedback.has(name), 10);
 }
 
+// What is still running when a test file is done is ended, and does not keep the file from ending. That happens when one of two
+// programs that start together fails: the test never gets hold of the other one.
+const running = new Set();
+process.on('exit', () => running.forEach(end));
+const wait = (child, on) => { for (const it of [child, child.stdout, child.stderr]) it[on ? 'ref' : 'unref']?.(); };
+
 // Needs APP, or SEN, the path of the sen program, with the packages of this repository on the library path.
 // `online` lets it see other programs, and them see it.
-export async function startSen(config = 'config/fleet.yaml', { online = false } = {}) {
+// On Windows sen has once stood still while it started, before any of our packages said a word. Then this starts it once more, and says so.
+export async function startSen(config = 'config/fleet.yaml', options = {}) {
+    try {
+        return await startOnce(config, options);
+    } catch (error) {
+        if (!/^sen does not serve the page/.test(error.message)) throw error;
+        console.log(`${error.message}\nstarting it once more`);
+        return startOnce(config, options);
+    }
+}
+
+async function startOnce(config, { online = false }) {
     const folder = mkdtempSync(join(tmpdir(), 'fleet-')), port = await freePort();
     const file = join(folder, basename(config)); // sen names the program after it
     let text = readFileSync(existsSync(resolve(root, config)) ? resolve(root, config) : resolve(repository, config), 'utf8').replace(/port: \d+/, `port: ${port}`);
@@ -84,11 +101,13 @@ export async function startSen(config = 'config/fleet.yaml', { online = false } 
     writeFileSync(file, text);
     const sen = spawn(program, ['run', file], { cwd: root, env: surroundings(text), stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '', ended = false;
+    running.add(sen);
+    wait(sen, false);
     sen.stdout.on('data', d => { output += d; });
     sen.stderr.on('data', d => { output += d; });
     const gone = new Promise(resolve => {
-        sen.on('exit', () => { ended = true; resolve(); });
-        sen.on('error', error => { output += error.message; ended = true; resolve(); });
+        sen.on('exit', () => { ended = true; running.delete(sen); resolve(); });
+        sen.on('error', error => { output += error.message; ended = true; running.delete(sen); resolve(); });
     });
     // Only when the output is closed too, all its processes have ended. Until then the test file would never end either.
     const closed = new Promise(resolve => { sen.on('close', resolve); sen.on('error', resolve); });
@@ -99,8 +118,12 @@ export async function startSen(config = 'config/fleet.yaml', { online = false } 
         page: `http://127.0.0.1:${port}/fleet/`,
         get output() { return output; },
         get running() { return !ended; },
-        connect: options => new Fleet(it.socket, options).connect(),
+        connect: options => Promise.race([
+            new Fleet(it.socket, options).connect(),
+            new Promise((_, reject) => { setTimeout(() => reject(new Error(`sen does not answer:\n${output}`)), 60000).unref(); }),
+        ]),
         async stop() {
+            wait(sen, true);
             // A test that waits in vain does not know why. This often does.
             for (const line of output.match(/^.*\[error\].*$/gm) ?? []) console.log(`${basename(config)}: ${line}`);
             const said = end(sen);
@@ -116,15 +139,19 @@ export async function startSen(config = 'config/fleet.yaml', { online = false } 
             rmSync(folder, { recursive: true, force: true });
         },
     };
+    let last;
     for (let i = 0; i < 100; ++i) {
         if (ended) throw new Error(`sen stopped:\n${output}`);
         try {
-            const answer = await fetch(it.page);
+            const answer = await fetch(it.page, { signal: AbortSignal.timeout(5000) });
             await answer.text();
+            last = answer.status;
             if (answer.ok || !text.includes('WebFolderImpl')) return it; // not everybody has a page
-        } catch { /* not there yet */ }
+        } catch (error) {
+            last = error.message; // not there yet
+        }
         await sleep(0.2);
     }
     await it.stop();
-    throw new Error(`sen does not serve the page:\n${output}`);
+    throw new Error(`sen does not serve the page (${last}):\n${output}`);
 }
