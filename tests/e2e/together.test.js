@@ -6,14 +6,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Sen } from '../../web/js/sen.js';
-import { root, sleep, startSen } from './harness.js';
+import { root, sleep, startSen, startTogether, tryCamera } from './harness.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'together-'));
 let sen, guests, iris, fleet, there;
 const seen = new Map(), views = new Map(); // what reaches the program of Iris: name -> class, and the cameras
 const events = [];
 
-before(async () => {
+const setUp = async () => {
     const config = join(folder, 'fleet.yaml');
     writeFileSync(config, readFileSync(join(root, 'config/fleet.yaml'), 'utf8').replace('recordingFolder: recordings', () => `recordingFolder: '${join(folder, 'recordings')}'`));
     [sen, guests, iris] = await Promise.all([startSen(config, { online: true }), startSen('tests/guests/guests.yaml'), startSen('tests/guests/iris.yaml')]);
@@ -32,11 +32,18 @@ before(async () => {
         removed: name => views.delete(name),
     });
     await fleet.until(() => fleet.aircraft.size === 5 && fleet.contacts.size === 6 && fleet.iris && seen.has('viper1') && seen.has('rafale'));
-});
-after(async () => {
+    await tryCamera(fleet, views);
+};
+const tearDown = async () => {
     fleet?.close();
     there?.close();
     await Promise.all([sen?.stop(), guests?.stop(), iris?.stop()]);
+    for (const all of [seen, views]) all.clear();
+    events.length = 0;
+};
+before(() => startTogether(setUp, tearDown));
+after(async () => {
+    await tearDown();
     rmSync(folder, { recursive: true, force: true });
 });
 

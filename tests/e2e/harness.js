@@ -44,6 +44,29 @@ export const metres = (a, b) => {
     return Math.hypot(x, y, (b.altitudeFt - a.altitudeFt) * 0.3048);
 };
 
+// Starts several programs that have to find each other. On Windows sen 0.7.2 loses some of what they tell each other in about
+// one of 25 starts, for good: one program then never sees the objects of another, although others do. It is not the network, as
+// it also happens without multicast. Then this starts them once more, and says so. `setUp` has to wait until they all see each other.
+export async function startTogether(setUp, tearDown) {
+    try {
+        await setUp();
+    } catch (error) {
+        if (error.message !== 'waited in vain') throw error;
+        console.log('the programs did not find each other; starting them once more');
+        await tearDown();
+        await setUp();
+    }
+}
+
+// Shows that a camera gets from the fleet to the program of Iris. `views` is what has arrived there.
+export async function tryCamera(fleet, views) {
+    const name = 'trial', level = { position: { x: 0, y: 0, z: 0 }, orientation: { yaw: 0, pitch: 0, roll: 0 } };
+    await fleet.setCamera({ name, fov: null, clip: null, mirror: 'none', sensorObject: '', kind: { type: 'fleet.AttachedCamera', value: { entity: 'viper1', situation: level } } });
+    await fleet.until(() => views.has(name) && fleet.feedback.has(name), 10);
+    await fleet.removeCamera(name);
+    await fleet.until(() => !views.has(name) && !fleet.feedback.has(name), 10);
+}
+
 // Needs APP, or SEN, the path of the sen program, with the packages of this repository on the library path.
 // `online` lets it see other programs, and them see it.
 export async function startSen(config = 'config/fleet.yaml', { online = false } = {}) {

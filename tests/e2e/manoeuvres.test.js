@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { distanceBetween, placeOf } from '../../web/js/fleet.js';
 import { readStl } from './stl.js';
-import { metres, root, sleep, startSen, withoutGuests } from './harness.js';
+import { metres, root, sleep, startSen, startTogether, withoutGuests } from './harness.js';
 
 const { types } = readStl('fleet/stl/fleet/types.stl');
 const all = name => types.get(`fleet.${name}`).values;
@@ -14,7 +14,7 @@ const folder = mkdtempSync(join(tmpdir(), 'manoeuvres-'));
 const twins = new Map(); // rpr.Aircraft of ig.result by name: their properties, and in `furthest` the longest step seen, in m/s
 let sen, guests, fleet;
 
-before(async () => {
+const setUp = async () => {
     const config = join(folder, 'fleet.yaml');
     writeFileSync(config, readFileSync(join(root, 'config/fleet.yaml'), 'utf8')
         .replace('recordingFolder: recordings', () => `recordingFolder: '${join(folder, 'recordings')}'`)
@@ -42,10 +42,15 @@ before(async () => {
         removed: name => twins.delete(name),
     });
     if (guests) await fleet.until(() => fleet.contacts.has('rafale'));
-});
-after(async () => {
+};
+const tearDown = async () => {
     fleet?.close();
     await Promise.all([sen?.stop(), guests?.stop()]);
+    twins.clear();
+};
+before(() => startTogether(setUp, tearDown));
+after(async () => {
+    await tearDown();
     rmSync(folder, { recursive: true, force: true });
 });
 

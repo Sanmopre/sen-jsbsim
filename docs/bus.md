@@ -232,6 +232,13 @@ administrator, and restart the computer:
 netsh int ipv4 set dynamicport udp start=52000 num=13535
 ```
 
+### When one program does not see another on Windows
+
+On Windows, a program now and then never sees the objects of another one that is running, although other programs do and nothing
+complains. It happened in about one of 25 starts of three programs, with sen 0.7.2 on the machines of GitHub, and not in 29 starts on
+Linux. The cause seems to be in sen, not in the network: it also happens without multicast, and when the programs start one after the
+other. Close the programs and start them again. If it persists, look at the port, as above.
+
 ## Commanding it
 
 Every command answers with a `Reply`: whether it was `accepted`, and a `message` that says what the pilot does now or why not.
