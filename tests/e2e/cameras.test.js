@@ -109,8 +109,15 @@ test('sensors: daylight and infrared', async () => {
     await until(() => views.get('eo_1')?.type === 'iris.ElectroOpticSensor');
     await choose('Zoom by', 'Focal length');
     await fill('Focal length, mm', 120);
-    await open('Exposure');
-    await choose('Gain', 'By hand');
+    // A section that has just been opened stays open when a choice draws the form again at once.
+    assert.ok(await page.evaluate(() => {
+        const section = () => [...document.querySelectorAll('#cameras details')].find(d => d.firstChild.textContent === 'Exposure');
+        section().firstChild.click();
+        const gain = section().querySelector('select');
+        gain.value = 'manual';
+        gain.dispatchEvent(new Event('change'));
+        return section().open;
+    }));
     await fill('Gain, dB', 12);
     await until(() => views.get('eo_1').manualGainDb === 12);
     assert.deepEqual([views.get('eo_1').focalLengthMm, views.get('eo_1').horizontalFovDeg, views.get('eo_1').gainMode], [120, 0, 'manual']);
