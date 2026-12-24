@@ -69,6 +69,8 @@ export async function startSen(config = 'config/fleet.yaml', { online = false } 
         get running() { return !ended; },
         connect: options => new Fleet(it.socket, options).connect(),
         async stop() {
+            // A test that waits in vain does not know why. This often does.
+            for (const line of output.match(/^.*\[error\].*$/gm) ?? []) console.log(`${basename(config)}: ${line}`);
             end(sen);
             await Promise.race([gone, sleep(5)]);
             if (!ended) sen.kill('SIGKILL');

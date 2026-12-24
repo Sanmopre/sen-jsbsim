@@ -105,6 +105,18 @@ jobs:
       - run: |
           npm ci --prefix tests
           npx --prefix tests playwright install --with-deps chromium
+      - name: Keep the network port of sen free
+        # sen programs talk to each other on UDP port 50985, which Windows now and then gives to somebody else: WinNAT and HNS
+        # reserve blocks of 100 ports around there. See "When Windows refuses the port" in docs/bus.md.
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          netsh int ipv4 show excludedportrange protocol=udp
+          Get-NetUDPEndpoint -LocalPort 50985 -ErrorAction SilentlyContinue | Format-Table LocalAddress, LocalPort, OwningProcess
+          Stop-Service hns, winnat -Force -ErrorAction Continue
+          netsh int ipv4 set dynamicport udp start=52000 num=13535
+          netsh int ipv4 show excludedportrange protocol=udp
+          exit 0
       - run: node --test --test-concurrency=1 --test-shard=${{ matrix.part }}/4 tests/e2e/*.test.js
         env: { SHOTS: "${{ runner.temp }}" }
       - uses: actions/upload-artifact@v4
