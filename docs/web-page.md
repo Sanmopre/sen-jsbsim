@@ -7,8 +7,13 @@ here are of the aircraft that the configuration starts with, over the Alps, and 
 
 - **Left:** all aircraft with their speed, altitude and task. The colour is the team.
 - **Middle:** the view, with the path that each aircraft has flown.
-- **Right:** instruments and orders for the selected aircraft.
-- **Bottom left:** the radio, for orders in plain language, and the news: figures finished, waypoints passed, answers of the pilots.
+- **Right:** the instruments of the chosen aircraft. **Moving parts** opens a list of them.
+- **Bottom left:** the news, such as figures finished and waypoints passed, or the radio, for orders in plain language. A dot
+  shows that there is something new in the other one.
+- **Right-click an aircraft** for everything it can do: see [Orders](#orders).
+- **More**, at the top right: aircraft to add, scenarios, cameras, weather, recordings.
+
+![What is under More](images/more.jpg)
 
 ## Looking around
 
@@ -19,80 +24,91 @@ here are of the aircraft that the configuration starts with, over the Alps, and 
 | **Behind** | From behind the aircraft |
 | **Tour** | Goes from one aircraft to the next by itself, to where the most is going on |
 
-The wheel zooms. Shift or the right mouse button with a drag moves the view. Far away, aircraft are drawn larger than they are.
+The wheel zooms. Shift or the right mouse button with a drag moves the view; without a drag, the right button opens the menu of an aircraft. Far away, aircraft are drawn larger than they are.
 
 ## Choosing aircraft
 
 Click on one in the list or in the view. With Ctrl or Shift you add more, and **All**, **Blue** and **Red** choose a whole group.
-Orders go to every aircraft that is chosen. If a pilot cannot do something, the news say why.
+Orders go to every aircraft that is chosen.
 
 ## Orders
 
+Right-click an aircraft, in the view or in the list. The menu has a combo box for each kind of order. Choose one, fill in what it
+asks for, and press its button. **Orders** at the top right opens the same menu.
+
+![The menu of an F-16](images/menu.jpg)
+
+- If the aircraft is one of several that are chosen, the menu is for all of them. Otherwise it is chosen alone.
+- What these aircraft cannot do is grey, with the reason. If a pilot refuses an order, the menu says why and stays open, so that you
+  can change it.
+- To mark places on the ground, the menu moves to the right side, out of the way.
+- `Escape` or a click elsewhere closes it.
+
+**Fly it yourself** gives you the stick: see [Flying yourself](#flying-yourself). **Look at it** turns the view to the aircraft, and
+**Remove** takes it away.
+
 ### Fly
 
-Heading, altitude, speed and hard turns. Altitude and speed do not end what the aircraft is doing; a heading does.
+Turn, climb or descend, speed. Altitude and speed do not end what the aircraft is doing; a heading does. **Hard turn** is as tight as
+the aircraft can, and **Best climb** goes up as fast as the model can.
 
-**Drop flares** lets go of up to 20 burning flares, four a second. They fall and burn out after five seconds. They are only
-there to be seen.
-
-**Best climb** goes up as fast as the model can. **Fly it by hand** gives you the stick: see
-[Flying yourself](#flying-yourself).
+**Flares** lets go of up to 20 burning flares, four a second. They fall and burn out after five seconds. They are only
+there to be seen. **Bullets** fires up to 50 straight ahead.
 
 ![Flares falling behind an F-16](images/flares.jpg)
 
-### Route
+### Go to
 
-Press **Mark points**, click on the ground, in any view, and then **Fly the route**. **Circle the last point** makes the
-aircraft circle there instead.
+For a **route**, press **Mark points**, click on the ground, in any view, and then **Fly the route**.
 
 ![Marking a route on the map](images/route.jpg)
 
-Below that are a **holding pattern** over a point, the **search** of an area, being over a point **on time**, and a **line in the
-sky**: mark its way on the ground, drag its points up and down, and the aircraft follows it as well as it can.
+There are also **circles** and a **holding pattern** over a point, the **search** of an area, being over a point **on time**, and a
+**line in the sky**: mark its way on the ground, drag its points up and down, and the aircraft follows it as well as it can.
 
 ![Drawing a line in the sky](images/line.jpg)
 
 ### Formation
 
-With several aircraft chosen, pick the leader, a shape and the spacing, and press **Join up**. With one aircraft chosen, it
-joins the leader you pick. **In flights of four** makes groups of four that fly the shape together.
+Pick a shape, then the leader and the spacing, and press **Join up**. With several aircraft chosen, the others go to their places around
+the leader. With one aircraft chosen, it joins the leader you pick. **In flights of four** makes groups of four that fly the shape together.
 
 Ordered again with another shape, they change places without crossing each other. When the leader flies a loop, a barrel roll, a
 wingover, a lazy eight or a chandelle, the whole formation flies it.
 
-![Four F-16s on their way to Huelva, with the panel for formations](images/formation.jpg)
+![Four F-16s on their way to Huelva, with the menu for formations](images/formation.jpg)
 
 ### Aerobatics
 
 27 figures, for the models that are made for them. The pilot first gets to the right speed, and refuses if there is not
-enough height, or if this model cannot do it. **Put several in a row** flies up to twelve without a break. Below are the things that
+enough height, or if this model cannot do it. **Several in a row** flies up to twelve without a break. At the end of the list are the things that
 test pilots do, such as weightless parabolas or an emergency descent.
 
 ![A P-51 coming down from a loop](images/aerobatics.jpg)
 
-### Chase
+### Chase, fight
 
 **Chase** gets behind another aircraft and stays there. In a **Mock fight** every pilot tries to get behind a rival, and
 **Shake them off** only defends. It is a contest of flying.
-**Way to do it** picks one particular tactic instead, such as a high yo-yo or a rolling scissors.
+The rest of the list are single tactics, such as a high yo-yo or a rolling scissors.
 
-**Fire missile** sends a missile from each chosen aircraft after the one in the list, and **Fire bullets**, under *Fly*, fires
-up to 50 straight ahead. Both are effects as in a video game: they explode, and the target flies on.
+**Missile** sends one from each chosen aircraft after the one that you pick. Missiles and bullets are effects as in a video game: they
+explode, and the target flies on.
 
-![A missile on its way to an F-15, and bullets ahead of the F-16 that fired both](images/missile.jpg)
+![A missile of the F-16 on its way to an F-15](images/missile.jpg)
 
 ### Team
 
 What several aircraft do together: attack from two sides, cover each other, patrol, escort. Choose the aircraft, then the tactic,
-and the panel asks for what else it needs. The first one leads. All of it is flying only.
+and the menu asks for what else it needs. The first one leads. All of it is flying only.
 
-![A patrol of two, with the panel for teams](images/team.jpg)
+![A patrol of two, with the menu for teams](images/team.jpg)
 
 ### Display
 
 A bomb burst, an opposition pass, a heart, the missing man, writing in the sky, and smoke in five colours. The writing and, for
-most models, the heart are to be seen from above, on the **Map**. **Put it in the sky** turns up to forty aircraft into the dots
-of a picture or a text that you choose.
+most models, the heart are to be seen from above, on the **Map**. **Picture in the sky**, under **More**, adds up to sixty aircraft
+as the dots of a picture or a text that you choose.
 
 ### Towing a glider
 
@@ -102,16 +118,16 @@ glides down by itself, twelve metres forward for each metre of height.
 
 ![A Cessna with a glider on the rope](images/tow.jpg)
 
-### Parts
+### Moving parts
 
-Every moving part, as it is published on sen, while it moves.
+Below the instruments: every moving part, as it is published on sen, while it moves.
 
 ![An F-16 in a hard turn, with the positions of its moving parts](images/parts.jpg)
 
 ## Flying yourself
 
-**Fly yourself** at the top lets you take over any aircraft that is there, with a gamepad, a joystick or the keyboard. You see it from
-behind. It proposes the one that you have chosen. You take it over where it is, whatever it is doing: on a route, in a formation, or in the middle of the
+**Fly it yourself** in the menu of an aircraft lets you take over any aircraft that is there, with a gamepad, a joystick or the keyboard. You see it from
+behind. **More > Fly yourself** has the same with a list of all of them, the controls, and the settings of a joystick. You take it over where it is, whatever it is doing: on a route, in a formation, or in the middle of the
 [mock fight over Huelva](#the-scenarios). Nobody else comes or goes. To have a rival, add one and let it start a **Mock fight** with yours.
 Aircraft of other programs cannot be flown from here.
 
@@ -163,23 +179,24 @@ Several people can fly at the same time, each in a browser of their own, if the 
 ## Aircraft, vehicles and ships of other programs
 
 What [other programs](bus.md#flying-with-other-programs) publish is in the list below the aircraft, and in the view with a
-slanted label. It cannot be commanded, but it can be the target of an order: choose aircraft of yours, click on the contact, and
-**Chase** opens with it filled in. It is among the leaders in **Formation** and the rivals in **Chase** as well.
+slanted label. It cannot be commanded, but it can be the target of an order: choose aircraft of yours, then right-click
+the contact. The menu has the orders that can be about it, with its name filled in.
 
 Aircraft fly with the ones that are fast enough. Over vehicles, ships and other slow ones they circle, and in a mock fight they
 make low passes over them.
 
-![A ship of another program, with the panel for chasing it](images/contacts.jpg)
+![A ship of another program, with the menu for chasing it](images/contacts.jpg)
 
 ## Adding and removing aircraft
 
-**Add aircraft** puts one or several in the air in the middle of the view. **Remove** takes away the ones that are chosen.
+**More > Add aircraft** puts one or several in the air in the middle of the view. **Remove**, in the menu of an aircraft, takes away the
+ones that are chosen.
 
 ![The dialog to add aircraft](images/add.jpg)
 
 ## Cameras for Iris
 
-**Cameras** opens the panel with the cameras that [Iris](https://github.com/Sanmopre/Iris) shows. The first line says whether Iris is
+**More > Cameras** opens the panel with the cameras that [Iris](https://github.com/Sanmopre/Iris) shows. The first line says whether Iris is
 there; without it you can prepare the cameras all the same. Every change is sent at once.
 
 ![Two cameras attached to an F-16 and one on a gimbal below it](images/cameras.jpg)
@@ -208,7 +225,7 @@ Where each camera goes in the window of Iris, and streaming its picture, are set
 
 ## Weather
 
-**Weather** sets the wind and the turbulence for everybody.
+**More > Weather** sets the wind and the turbulence for everybody.
 
 ## Mountains
 
@@ -220,7 +237,7 @@ go back to the altitude that you gave them afterwards. The news say when that be
 
 Who cannot climb fast enough circles up in front of the mountains first. A light aircraft cannot get over the highest ones, and says so.
 
-![A Cessna circles up in front of the mountains, with "circling up in front of mountains" as its task](images/circling-up.jpg)
+![A Cessna circles up in front of the mountains](images/circling-up.jpg)
 
 Without Iris the ground is the sea level, whatever relief the page shows, so keep the aircraft high over mountains then. What the fleet
 asks Iris, and how to limit it, is in [The ground, from Iris](bus.md#the-ground-from-iris). In the pictures a stand-in for Iris answers with
@@ -228,18 +245,18 @@ the heights that the page draws.
 
 ## Explosions
 
-Press **Explosion** and click on the ground. It harms nobody. Aircraft that touch each other or the ground also explode,
+Press **More > Explosion** and click on the ground. It harms nobody. Aircraft that touch each other or the ground also explode,
 and are gone. The pilots look out for each other, so that is rare. Either way it is told in the news and on the sen bus.
 
 ![An explosion below an F-16](images/explosion.jpg)
 
 ## Recording and playing
 
-**Record** starts a recording of everything that happens, a scenario too, and **Stop** ends it. It goes to the folder `recordings`
+**More > Record** starts a recording of everything that happens, a scenario too, and **Stop** at the top ends it. It goes to the folder `recordings`
 next to the program, with the date and time as its name; the news say where. With all 23 aircraft
 of the Huelva scenario a minute takes about 30 MB.
 
-**Play recording** plays a recording of sen. Give the path of its folder on the computer where the fleet runs, or choose one that
+**More > Play recording** plays a recording of sen. Give the path of its folder on the computer where the fleet runs, or choose one that
 was made here. It can come from any program that uses sen: aircraft, vehicles and ships that are not of this fleet appear as those
 of [other programs](#aircraft-vehicles-and-ships-of-other-programs). Meanwhile the live fleet waits, and nobody can be given
 orders. When the recording is over, or with **Stop**, the fleet goes on from where it was.
@@ -248,7 +265,7 @@ orders. When the recording is over, or with **Stop**, the fleet goes on from whe
 
 ## The scenarios
 
-**Scenario**, then choose one and press **Play**. The mock fight over Huelva removes the aircraft that are there, and then plays for about six minutes: fourteen blue aircraft
+**More > Scenario**, then choose one and press **Play**. The mock fight over Huelva removes the aircraft that are there, and then plays for about six minutes: fourteen blue aircraft
 meet five red ones over the coast of Huelva, with formations, aerobatics, a mock fight, and a fly-past with flares. Keep the
 page open while it plays, and try **Tour**.
 
@@ -287,10 +304,11 @@ answers for all who can.
 
 ### The settings of the radio
 
-**Voices** switches the voices off and on. The rest is in **Settings**:
+They open with **Settings** at the bottom left:
 
 ![The settings of the radio](images/radio-settings.jpg)
 
+- **Voices** switches the voices of the pilots off and on.
 - **You speak:** the language that the browser listens for. The short orders are English; the commander takes the others.
 - **Understand speech on this computer:** without it, the browser sends what you say to its own speech service, Google's for Chrome. With it,
   nothing leaves your computer. The browser downloads the language the first time. Where it cannot do that, the setting is grey.

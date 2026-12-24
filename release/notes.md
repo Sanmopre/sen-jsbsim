@@ -5,7 +5,7 @@ JSBSim, Node and all libraries. Nothing has to be installed.
   about an unknown publisher: *More info > Run anyway*.
 - **Linux** (glibc 2.35 or later, such as Ubuntu 22.04): extract `fleet-*-linux-x64.tar.gz` and run `./play`.
 
-The page opens in the browser. **Scenario > Play** starts the mock fight over Huelva. Closing the window stops it all.
+The page opens in the browser. **More > Scenario** starts the mock fight over Huelva. Closing the window stops it all.
 
 ## New in 0.0.3
 
