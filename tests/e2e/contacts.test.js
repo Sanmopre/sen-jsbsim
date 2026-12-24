@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { Sen } from '../../web/js/sen.js';
 import { distanceBetween } from '../../web/js/fleet.js';
 import { sleep, startSen, startTogether } from './harness.js';
+import { choose, openMenu, pick } from './page.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 let sen, guests, fleet, other, browser;
@@ -115,22 +116,30 @@ test('the page shows them and gives orders about them', async () => {
     await page.route(/amazonaws/, route => route.abort());
     await page.goto(sen.page);
     await page.waitForFunction(() => document.querySelectorAll('#others button').length === 6 && document.querySelectorAll('#list button').length === 10);
-    await page.locator('#list button', { hasText: 'viper1' }).click();
-    await page.locator('#others button', { hasText: 'fragata' }).click();
+    // Without aircraft of ours there is nothing to order.
+    await openMenu(page, 'fragata');
+    assert.match(await page.locator('#menu_note').textContent(), /takes no orders/);
+    assert.equal(await page.locator('#choices select').count(), 0);
+    await pick(page, 'viper1');
+    await openMenu(page, 'fragata');
+    assert.equal(await page.locator('#menu_who').textContent(), 'viper1, about fragata');
     assert.match(await page.locator('#others button', { hasText: 'fragata' }).textContent(), /ship, guests, F101/);
+    await choose(page, 'Chase, fight', 'Chase');
     assert.equal(await page.getByLabel('Get behind').inputValue(), 'fragata');
     await page.getByRole('button', { name: 'Chase', exact: true }).click();
     await fleet.until(() => mission('viper1').chasing === 'fragata', 5);
-    await page.getByRole('tab', { name: 'Formation' }).click();
-    await page.getByLabel('Leader').selectOption('leopard');
+    await openMenu(page, 'leopard');
+    await choose(page, 'Formation', 'Vic');
+    assert.equal(await page.getByLabel('Leader').inputValue(), 'leopard');
     await page.getByRole('button', { name: 'Join up' }).click();
     await fleet.until(() => mission('viper1').leader === 'leopard', 5);
-    await page.getByRole('tab', { name: 'Chase' }).click();
-    await page.getByLabel('Get behind').selectOption('dron');
-    assert.equal(await page.getByLabel('Rivals').inputValue(), 'one');
-    await page.getByRole('button', { name: 'Mock fight', exact: true }).click();
+    await openMenu(page, 'dron');
+    await choose(page, 'Chase, fight', 'Mock fight');
+    assert.equal(await page.getByLabel('Rivals').inputValue(), 'dron');
+    await page.getByRole('button', { name: 'Start the mock fight' }).click();
     await fleet.until(() => mission('viper1').chasing === 'dron', 5);
-    await page.locator('#others button', { hasText: 'fragata' }).click();
+    await openMenu(page, 'fragata');
+    await choose(page, 'Chase, fight', 'Chase');
     await sleep(2);
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'contacts.png') });
 

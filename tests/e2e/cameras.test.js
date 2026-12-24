@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { Sen } from '../../web/js/sen.js';
 import { root, sleep, startSen, startTogether, tryCamera } from './harness.js';
+import { more } from './page.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 let sen, iris, fleet, there, browser, page, box, exported;
@@ -53,7 +54,7 @@ const choose = (label, value) => box.getByLabel(label, { exact: true }).selectOp
 
 test('a camera attached to the selected aircraft reaches Iris', async () => {
     await page.locator('#list button', { hasText: 'viper1' }).click();
-    await page.getByRole('button', { name: 'Cameras' }).click();
+    await more(page, 'Cameras');
     assert.match(await box.locator('#iris_link').textContent(), /Iris is here/);
     await add('Attached');
     await until(() => views.has('camera_1'));

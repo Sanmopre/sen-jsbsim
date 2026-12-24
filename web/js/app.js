@@ -5,8 +5,9 @@ import { World } from './world.js';
 import { kindOf } from './catalog.js';
 import { Cockpit } from './cockpit.js';
 import { gamepad, setTaste, taste } from './hand.js';
-import { panels } from './orders.js';
-import { flyPicture } from './picture.js';
+import { Menu } from './menu.js';
+import { parts } from './orders.js';
+import { flyPicture, picture } from './picture.js';
 import { drawHorizon } from './horizon.js';
 import { Radio } from './radio.js';
 import * as display from '../scenarios/display.js';
@@ -26,15 +27,16 @@ const app = {
     names: () => [...selected],
     target: '',  // the contact that was picked last, proposed for orders that need somebody
     // Gives an order to every selected aircraft. `args` may be a function of the name and its place in the selection.
+    // Returns what each of them answered: { name, accepted, message }.
     async order(method, args = [], names = [...selected]) {
         const replies = await Promise.all(names.map(async (name, i) => {
             try {
                 const reply = await fleet.order(name, method, ...(typeof args === 'function' ? args(name, i) : args));
                 tell(name, reply.accepted ? reply.message : `cannot: ${reply.message}`);
-                return reply;
+                return { name, ...reply };
             } catch (error) {
                 tell(name, error.message);
-                return { accepted: false, message: error.message };
+                return { name, accepted: false, message: error.message };
             }
         }));
         return replies;
@@ -43,11 +45,16 @@ const app = {
         $('hint').textContent = text ?? '';
         $('hint').hidden = !text;
     },
+    // A hint that goes away by itself.
+    flash(text, seconds = 6) {
+        app.hint(text);
+        setTimeout(() => { if ($('hint').textContent === text) app.hint(); }, seconds * 1000);
+    },
     // Lets the user mark points on the ground. `change` gets all points after each one.
     place(text, change) {
         const points = [];
         app.hint(text);
-        $('view').classList.add('placing');
+        document.body.classList.add('placing');
         world.onPlace = at => {
             points.push(at);
             world.mark(points);
@@ -71,11 +78,12 @@ const app = {
         world.onPlace = null;
         world.mark([]);
         app.hint();
-        $('view').classList.remove('placing');
+        document.body.classList.remove('placing');
     },
 };
 
 app.cockpit = new Cockpit(app, $('hud'));
+const menu = new Menu(app, $);
 
 // ---- selection ----
 
@@ -92,11 +100,11 @@ function showSelection() {
     const names = [...selected];
     $('nobody').hidden = names.length > 0;
     $('picked').hidden = names.length === 0;
+    menu.refresh();
     if (!names.length) return;
     const first = fleet.aircraft.get(names[0]);
     $('who').textContent = names.length === 1 ? `${first.name}, ${first.model.name}` : `${names.length} aircraft`;
     $('who').title = names.join(', ');
-    showTab();
     showInstruments();
 }
 
@@ -106,10 +114,7 @@ function pickContact(name) {
     for (const [other, row] of contactRows) row.setAttribute('aria-pressed', other === name);
     if (touring) setView('around', name);
     if (world.view !== 'map') world.follow(name);
-    if (!selected.size) return app.hint(`${name} belongs to another program. Pick aircraft of yours to send after it.`);
-    if (tab !== 'Formation' && tab !== 'Chase') tab = 'Chase';
-    app.stopPlacing();
-    showTab();
+    app.flash(selected.size ? `Right-click ${name} to send the chosen aircraft after it.` : `${name} belongs to another program. Choose aircraft of yours to send after it.`);
 }
 
 world.onPick = (name, add) => {
@@ -118,6 +123,50 @@ world.onPick = (name, add) => {
     if (touring) setView('around', name);
     if (name) select([name], add);
     if (name && !add && world.view !== 'map') world.follow(name);
+};
+
+// ---- the menu ----
+
+// Opens the menu for an aircraft, and for all that are chosen if it is one of them. A contact can only be what an order is about.
+function openMenu(name, x, y) {
+    if (app.cockpit.name) return;
+    if (!name) return menu.close();
+    if (touring) setView('around', name);
+    if (fleet.aircraft.has(name)) {
+        if (!selected.has(name)) select([name]);
+        return menu.open(x, y);
+    }
+    app.target = name;
+    for (const [other, row] of contactRows) row.setAttribute('aria-pressed', other === name);
+    menu.open(x, y, name);
+}
+world.onMenu = openMenu;
+
+// In the lists, also with the menu key of the keyboard.
+function menuOf(row, name) {
+    row.oncontextmenu = e => {
+        e.preventDefault();
+        openMenu(name, e.clientX || row.getBoundingClientRect().right, e.clientY || row.getBoundingClientRect().top);
+    };
+}
+
+$('menu_open').onclick = () => {
+    const { left, top } = $('panel').getBoundingClientRect();
+    menu.open(left - 340, top);
+};
+$('menu_fly').onclick = () => { const [name] = selected; menu.close(); app.fly(name); };
+$('menu_look').onclick = () => { const name = menu.contact ?? [...selected][0]; menu.close(); setView('around', name); };
+
+$('remove').onclick = async () => {
+    const names = [...selected];
+    if (names.length > 1 && $('remove').dataset.sure !== String(names.length)) {
+        $('remove').dataset.sure = names.length;
+        $('remove').textContent = `Remove all ${names.length}?`;
+        setTimeout(() => { $('remove').textContent = 'Remove'; delete $('remove').dataset.sure; }, 4000);
+        return;
+    }
+    menu.close();
+    for (const name of names) await fleet.remove(name);
 };
 
 const PICKS = { All: () => true, Blue: a => a.team === 'blue', Red: a => a.team === 'red' };
@@ -137,6 +186,7 @@ function addRow(name) {
     row.title = model.name;
     row.onclick = e => select([name], e.ctrlKey || e.metaKey || e.shiftKey);
     row.ondblclick = () => setView('around', name);
+    menuOf(row, name);
     item.append(row);
     item.dataset.key = `${{ blue: 0, red: 1 }[team] ?? 2}${name}`;
     const after = [...$('list').children].find(li => li.dataset.key > item.dataset.key);
@@ -168,13 +218,14 @@ function showContacts() {
         row.setAttribute('aria-pressed', app.target === name);
         row.onclick = () => pickContact(name);
         row.ondblclick = () => setView('around', name);
+        menuOf(row, name);
         item.append(row);
         $('others').append(item);
         contactRows.set(name, row);
         world.add(name);
     }
     $('contacts').hidden = !there.size;
-    current?.renew?.();
+    menu.refresh();
 }
 
 // ---- instruments ----
@@ -205,6 +256,8 @@ for (const text of Object.keys(NUMBERS)) {
     $('numbers').append(dt, dd);
 }
 
+const moving = parts($('parts'));
+
 function showInstruments() {
     for (const [name, row] of rows) {
         const a = fleet.aircraft.get(name);
@@ -221,40 +274,12 @@ function showInstruments() {
     [...$('numbers').querySelectorAll('dd')].forEach((dd, i) => write(dd, values[i](a.instruments)));
     write($('task'), selected.size === 1 ? mission(a) : `Orders go to all of them. Instruments: ${a.name}.`);
     drawHorizon($('horizon'), a.instruments);
-    current?.refresh?.(a);
+    if ($('moving').open) moving.refresh(a);
 }
 
 function write(element, text) {
     if (element.textContent !== text) element.textContent = text;
 }
-
-// ---- orders ----
-
-let tab = Object.keys(panels)[0], current;
-for (const name of Object.keys(panels)) {
-    const button = document.createElement('button');
-    button.textContent = name;
-    button.role = 'tab';
-    button.onclick = () => { tab = name; app.stopPlacing(); showTab(); };
-    $('tabs').append(button);
-}
-
-function showTab() {
-    for (const button of $('tabs').children) button.setAttribute('aria-selected', button.textContent === tab);
-    $('orders').replaceChildren();
-    current = panels[tab](app, $('orders'));
-}
-
-$('remove').onclick = async () => {
-    const names = [...selected];
-    if (names.length > 1 && $('remove').dataset.sure !== String(names.length)) {
-        $('remove').dataset.sure = names.length;
-        $('remove').textContent = `Remove all ${names.length}?`;
-        setTimeout(() => { $('remove').textContent = 'Remove'; delete $('remove').dataset.sure; }, 4000);
-        return;
-    }
-    for (const name of names) await fleet.remove(name);
-};
 
 // ---- view ----
 
@@ -294,6 +319,9 @@ for (const button of document.querySelectorAll('[data-open]')) {
         dialog.showModal();
     };
 }
+
+picture(app, $('picture'));
+$('more').onclick = e => { if (e.target.closest('button')) $('more').hidePopover(); };
 
 const spawnForm = $('spawn').querySelector('form').elements;
 
@@ -467,6 +495,8 @@ $('fly').onclose = async () => {
     }
 };
 
+app.fly = name => sitDown(name);
+
 function sitDown(name, rivals) {
     select([name]);
     app.cockpit.enter(name, rivals);
@@ -531,12 +561,15 @@ $('recording').querySelector('form').onsubmit = async event => {
 function recorderChanged() {
     const { state, path } = fleet.recorder, playing = state === 'playing';
     $('record').setAttribute('aria-pressed', state === 'recording');
+    // What runs can be stopped at the top; otherwise both are in the menu.
+    $(state === 'recording' ? 'busy' : 'more').append($('record'));
+    $(playing ? 'busy' : 'more').append($('replay'));
     $('record').disabled = playing;
     $('replay').setAttribute('aria-pressed', playing);
     $('replay').disabled = state === 'recording';
     if (state === 'recording') pathInput.value = path;
     // Nobody in a recording can be given orders.
-    $('orders').inert = $('remove').disabled = $('blast').disabled = playing;
+    $('choices').inert = $('orders').inert = $('menu_fly').disabled = $('remove').disabled = $('blast').disabled = playing;
     for (const button of document.querySelectorAll('[data-open]')) button.disabled = playing;
     if (playing) {
         stopScenario?.();
@@ -563,6 +596,23 @@ function tell(name, text) {
     item.dataset.team = fleet.aircraft.get(name)?.team ?? 'neutral';
     item.append(time, who, text);
     append($('news'), item, 200);
+    heard('news');
+}
+
+// The news and the radio share one place. A dot tells that there is something new in the other one.
+function showFeed(which) {
+    for (const button of $('feeds').children) {
+        const on = button.dataset.feed === which;
+        button.setAttribute('aria-pressed', on);
+        if (on) button.classList.remove('new');
+        $(button.dataset.feed).hidden = !on;
+    }
+    $(which).scrollTop = $(which).scrollHeight;
+}
+for (const button of $('feeds').children) button.onclick = () => showFeed(button.dataset.feed);
+
+function heard(which) {
+    if ($(which).hidden) $('feeds').querySelector(`[data-feed=${which}]`).classList.add('new');
 }
 
 function append(list, item, most) {
@@ -576,7 +626,10 @@ function showTalk() {
     write($('commander'), fleet.online ? fleet.commander : 'short orders only');
     const lines = fleet.conversation, key = JSON.stringify(lines);
     if (key === showTalk.last) return;
-    showTalk.last = key;
+    const yours = lines.filter(l => l.from === 'you').length;
+    if (showTalk.last && yours > showTalk.yours) showFeed('talk'); // somebody gives an order
+    else if (lines.length) heard('talk');
+    Object.assign(showTalk, { last: key, yours });
     radio.follow(lines);
     const open = new Set(lines.map(l => l.order));
     for (const l of lines) if (l.finished) open.delete(l.order);
@@ -666,7 +719,7 @@ world.places(new URL('../data/places.json', import.meta.url));
     requestAnimationFrame(frame);
 })(0);
 
-globalThis.fleetPage = { ...app, app, cameras, radio, select, setView, playScenario: (options, which = 'huelva') => playScenario(SCENARIOS[which], options) };
+globalThis.fleetPage = { ...app, app, menu, cameras, radio, select, setView, playScenario: (options, which = 'huelva') => playScenario(SCENARIOS[which], options) };
 fleet.connect().then(() => {
     fleet.watchCameras().catch(error => tell('Cameras', `there is no cameraManager: ${error.message}`));
 }).catch(error => {
