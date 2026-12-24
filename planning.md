@@ -134,7 +134,7 @@ keep flying their last task. The web page and the LLM use the same commands.
 - [x] 15. The manoeuvres, tactics, formations and displays of the list of ideas, a glider on a rope, and a display team over Huelva
 - [x] 16. Talking to the pilots, and a commander that works with any language model
 - [x] 17. The ground from Iris. Tested with a stand-in for Iris; not yet tried with the real one
-- [x] 18. A person in the cockpit of an aircraft, and in the mock fights
+- [x] 18. A person flies any aircraft, seen from behind, also in a mock fight
 
 Not done: take-off and landing, failures. Of the manoeuvres and tactics:
 
@@ -181,7 +181,7 @@ request GitHub runs the first part of them on a build (`test.yml`), and every en
     pressed at the wrong time are refused or end well.
   - `together`: a fight against the guests, watched by cameras and recorded, then played while guests and Iris stay.
   - `manoeuvres`: every figure by every model, every tactic, also against a guest, every display of a team with smoke, and a towed glider that is recorded and played.
-  - `cockpit`: takes aircraft over with a gamepad, a joystick and the keyboard that the test plays, wins and loses a round, and joins the big fight.
+  - `flying`: takes aircraft over with a gamepad, a joystick and the keyboard that the test plays, every model once, wins and loses a round, and takes a seat in the big fight.
   - `monkey`: 900 presses of anything on the page. `MONKEY=<number>` gives another order.
   - `display`: plays the show of the display team and watches that all seven stay close, fly on their back together, and never touch.
   - `huelva`: plays the scenario in about four minutes and watches all 23 aircraft: nobody gets closer than 15 m or
