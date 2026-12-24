@@ -1,4 +1,4 @@
-// What a person who flies sees over the view: a head-up display, drawn on a canvas of its own.
+// What a person who flies sees over the view: speed, height and the others around, drawn on a canvas of its own.
 import { Vector3 } from '../vendor/three.js';
 import { drawHorizon } from './horizon.js';
 
@@ -22,25 +22,24 @@ export class Hud {
         this.pen.clearRect(0, 0, this.canvas.width, this.canvas.height);
     }
 
-    // state: { me: the aircraft, inside, hands, height, having, others: [{ name, team, at, turn, away, rival, target }], score, alarm, lines, dim }
+    // state: { me: the aircraft, hands, height, having, others: [{ name, team, at, turn, away, rival, target }], score, alarm, lines }
     draw(w, h, state) {
         const { pen, canvas } = this, sharp = Math.min(2, devicePixelRatio), i = state.me.instruments;
         if (canvas.width !== Math.round(w * sharp) || canvas.height !== Math.round(h * sharp)) Object.assign(canvas, { width: Math.round(w * sharp), height: Math.round(h * sharp) });
         pen.setTransform(sharp, 0, 0, sharp, 0, 0);
         pen.clearRect(0, 0, w, h);
-        this.#tunnel(w, h, state.dim);
         pen.lineCap = 'round';
         pen.textBaseline = 'middle';
         // A dark rim, so that it can be read against snow and sky.
         pen.shadowColor = 'rgb(0 0 0 / .85)';
         pen.shadowBlur = 5 * sharp;
         const mine = this.world.where(state.me.name);
-        if (mine && state.inside) this.#ladder(mine, i, h);
+        if (mine) this.#nose(mine);
         for (const other of state.others) this.#mark(other, w, h);
         this.#numbers(w, h, i, state);
         this.#compass(w, i);
         if (mine) this.#scope(w, h, mine, i, state.others);
-        if (!state.inside) this.#attitude(w, h, i);
+        this.#attitude(w, h, i);
         this.#words(w, h, state);
         pen.shadowBlur = 0;
     }
@@ -62,47 +61,10 @@ export class Hud {
         pen.stroke();
     }
 
-    // Where a direction is in the window: degrees from north, and up from the horizon.
-    #towards(heading, up) {
-        const flat = Math.cos(up * RAD);
-        const way = new Vector3(Math.sin(heading * RAD) * flat, Math.sin(up * RAD), -Math.cos(heading * RAD) * flat);
-        return this.world.project(way.multiplyScalar(5000).add(this.world.cameraAt));
-    }
-
-    // Horizon, steps of ten degrees, the nose and where the aircraft really goes. All of it lies on the world outside.
-    #ladder({ turn }, i, h) {
-        const { pen } = this;
-        const nose = new Vector3(0, 0, -5000).applyQuaternion(turn), middle = this.world.project(nose.clone().add(this.world.cameraAt));
-        if (middle.front) {
-            const { x, y } = middle;
-            this.#line([[x - 14, y], [x - 5, y], [x, y + 6], [x + 5, y], [x + 14, y]]);
-        }
-        const heading = Math.atan2(nose.x, -nose.z) / RAD, pitch = Math.asin(nose.y / 5000) / RAD, reach = h * 0.28;
-        const near = p => p.front && middle.front && Math.hypot(p.x - middle.x, p.y - middle.y) < reach;
-        for (let up = -80; up <= 80; up += 10) {
-            if (Math.abs(up - pitch) > 25) continue;
-            // As wide in the window however high it is, where the circles of the sky get small.
-            const half = (up ? 5 : 14) / Math.max(0.15, Math.cos(up * RAD)), gap = up ? half * 0.4 : 0;
-            pen.setLineDash(up < 0 ? [6, 5] : []);
-            for (const side of [-1, 1]) {
-                const from = this.#towards(heading + side * gap, up), to = this.#towards(heading + side * half, up);
-                if (!near(from) || !near(to)) continue;
-                this.#line([[from.x, from.y], [to.x, to.y]], GREEN, up ? 1.4 : 2);
-                if (up) this.#text(Math.abs(up), to.x + (to.x - from.x) * 0.25, to.y + (to.y - from.y) * 0.25, { size: 12, align: 'center' });
-            }
-            pen.setLineDash([]);
-        }
-        if (i.groundSpeedKt < 20) return;
-        const path = this.#towards(i.trackDeg, Math.atan2(i.verticalFpm / 101.27, i.groundSpeedKt) / RAD);
-        if (!near(path)) return;
-        pen.strokeStyle = GREEN;
-        pen.lineWidth = 2;
-        pen.beginPath();
-        pen.arc(path.x, path.y, 7, 0, 2 * Math.PI);
-        pen.stroke();
-        this.#line([[path.x - 18, path.y], [path.x - 7, path.y]], GREEN, 2);
-        this.#line([[path.x + 7, path.y], [path.x + 18, path.y]], GREEN, 2);
-        this.#line([[path.x, path.y - 7], [path.x, path.y - 14]], GREEN, 2);
+    // Where the nose points, and with it the bullets.
+    #nose({ at, turn }) {
+        const { x, y, front } = this.world.project(new Vector3(0, 0, -1500).applyQuaternion(turn).add(at));
+        if (front) this.#line([[x - 14, y], [x - 5, y], [x, y + 6], [x + 5, y], [x + 14, y]]);
     }
 
     // A frame around somebody, or an arrow at the edge that points to the chosen one.
@@ -222,15 +184,5 @@ export class Hud {
             this.#text(text, from + (side * wide) / 2, y + 15, { size: 12, align: 'center', colour });
             this.#text(won, w / 2 + side * 11, y, { size: 19, align: 'center', bold: true, colour: '#fff' });
         }
-    }
-
-    // Pulling hard for long takes the sight away from the outside in. Only a picture: it changes nothing in the flying.
-    #tunnel(w, h, dim) {
-        if (dim <= 0.02) return;
-        const { pen } = this, fade = pen.createRadialGradient(w / 2, h / 2, h * (0.55 - 0.45 * dim), w / 2, h / 2, Math.hypot(w, h) * (0.62 - 0.27 * dim));
-        fade.addColorStop(0, 'rgb(0 0 0 / 0)');
-        fade.addColorStop(1, `rgb(0 0 0 / ${Math.min(0.96, dim * 1.2)})`);
-        pen.fillStyle = fade;
-        pen.fillRect(0, 0, w, h);
     }
 }

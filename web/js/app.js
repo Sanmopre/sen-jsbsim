@@ -3,7 +3,7 @@ import { CameraPanel } from './cameras.js';
 import { Fleet } from './fleet.js';
 import { World } from './world.js';
 import { kindOf } from './catalog.js';
-import { Cockpit } from './cockpit.js';
+import { Flying } from './flying.js';
 import { gamepad, setTaste, taste } from './hand.js';
 import { Menu } from './menu.js';
 import { parts } from './orders.js';
@@ -11,7 +11,6 @@ import { flyPicture, picture } from './picture.js';
 import { drawHorizon } from './horizon.js';
 import { Radio } from './radio.js';
 import * as display from '../scenarios/display.js';
-import { meet } from '../scenarios/duel.js';
 import * as huelva from '../scenarios/huelva.js';
 
 const SCENARIOS = { huelva, display };
@@ -82,7 +81,7 @@ const app = {
     },
 };
 
-app.cockpit = new Cockpit(app, $('hud'));
+app.flying = new Flying(app, $('hud'));
 const menu = new Menu(app, $);
 
 // ---- selection ----
@@ -91,7 +90,7 @@ function select(names, add = false) {
     if (!add) selected.clear();
     for (const name of names) if (add && names.length === 1 && selected.has(name)) selected.delete(name); else selected.add(name);
     app.stopPlacing();
-    if (!selected.has(app.cockpit.name)) app.cockpit.leave(); // whoever picks another aircraft lets go of this one
+    if (!selected.has(app.flying.name)) app.flying.leave(); // whoever picks another aircraft lets go of this one
     showSelection();
 }
 
@@ -118,7 +117,7 @@ function pickContact(name) {
 }
 
 world.onPick = (name, add) => {
-    if (app.cockpit.name) return name && app.cockpit.aim(name);
+    if (app.flying.name) return name && app.flying.aim(name);
     if (name && !fleet.aircraft.has(name)) return pickContact(name);
     if (touring) setView('around', name);
     if (name) select([name], add);
@@ -129,7 +128,7 @@ world.onPick = (name, add) => {
 
 // Opens the menu for an aircraft, and for all that are chosen if it is one of them. A contact can only be what an order is about.
 function openMenu(name, x, y) {
-    if (app.cockpit.name) return;
+    if (app.flying.name) return;
     if (!name) return menu.close();
     if (touring) setView('around', name);
     if (fleet.aircraft.has(name)) {
@@ -391,7 +390,7 @@ $('play_which').onchange();
 $('scenario').onclose = async () => {
     const choice = $('scenario').returnValue;
     if (choice === 'cancel' || !choice) return;
-    app.cockpit.leave();
+    app.flying.leave();
     stopScenario?.();
     if (choice === 'stop') return;
     await playScenario(SCENARIOS[$('play_which').value]);
@@ -402,7 +401,7 @@ async function playScenario(scenario, options) {
     const stop = stopScenario = () => { stopped = true; clearTimeout(timer); app.hint(); if (stopScenario === stop) stopScenario = null; };
     // After a stop the promise never settles, so the scenario just ends there.
     const pause = seconds => new Promise(resolve => { if (!stopped) timer = setTimeout(resolve, seconds * 1000); });
-    const teams = () => { if (!touring && !app.cockpit.name) world.frame([...fleet.aircraft.values()].filter(a => a.team !== 'neutral').map(a => a.name), 35); };
+    const teams = () => { if (!touring && !app.flying.name) world.frame([...fleet.aircraft.values()].filter(a => a.team !== 'neutral').map(a => a.name), 35); };
     const say = text => {
         if (stopped) return;
         app.hint(text);
@@ -422,35 +421,30 @@ async function playScenario(scenario, options) {
 // ---- flying ----
 
 const flyForm = $('fly').querySelector('form').elements;
-const FLIGHTS = {
-    duel: { about: 'Off the coast of Huelva, against the same model as yours. Whoever is behind the other for 15 seconds wins the round. Nobody is harmed.', rivals: 1 },
-    pairs: { about: 'You and a wingman against two, all in the same model. Whoever is behind the others for 15 seconds wins the round. Nobody is harmed.', rivals: 2, mates: 1 },
-    huelva: { about: 'Fourteen against five, and you are one of them. The teams meet after about a minute.', team: true },
-    free: { about: 'Alone off the coast of Huelva, with any model.', any: true },
-    chosen: { about: '', here: true },
+
+// Gives the stick of an aircraft that is there to the person.
+app.fly = name => {
+    if (!fleet.aircraft.has(name) || name === app.flying.name) return;
+    if (touring) setView('around', null);
+    select([name]);
+    app.flying.enter(name);
 };
 
 function prepareFlight() {
-    const [name] = selected, none = selected.size !== 1;
-    const chosen = flyForm.what.querySelector('[value=chosen]');
-    chosen.disabled = none;
-    chosen.textContent = none ? 'Take over an aircraft: choose one first' : `Take over ${name}`;
-    if (flyForm.what.value === 'chosen' && none) flyForm.what.value = 'duel';
     flyForm.invert.checked = taste.invert;
-    aboutFlight();
+    listFlights([...selected][0]);
     aboutPad();
 }
 
-function aboutFlight() {
-    const { about, any, here, team } = FLIGHTS[flyForm.what.value], model = flyForm.model.value;
-    const able = fleet.models.filter(m => m.category !== 'glider' && (any || m.aerobatic));
-    flyForm.model.replaceChildren(...able.map(m => new Option(m.name, m.id)));
-    flyForm.model.value = able.some(m => m.id === model) ? model : 'f16';
-    flyForm.model.closest('label').hidden = Boolean(here);
-    flyForm.team.closest('label').hidden = !team;
-    $('fly_about').textContent = here ? 'Where it is now.' : `${about} It takes away the aircraft that are here now.`;
+// Everybody who is there now, while the dialog is open.
+function listFlights(chosen = flyForm.name.value) {
+    const all = [...fleet.aircraft.values()];
+    if (all.map(a => a.name).join() !== [...flyForm.name.options].map(o => o.value).join())
+        flyForm.name.replaceChildren(...all.map(a => new Option(`${a.name}, ${a.model.name}`, a.name)));
+    if (fleet.aircraft.has(chosen)) flyForm.name.value = chosen;
+    flyForm.go.disabled = !all.length;
+    write($('fly_about'), all.length ? 'You take it over where it is, whatever it is doing.' : 'There is no aircraft. Add one, or play a scenario.');
 }
-flyForm.what.onchange = aboutFlight;
 
 // Browsers only tell about a gamepad after a button of it was pressed.
 function aboutPad() {
@@ -466,56 +460,18 @@ function aboutPad() {
     // With its position now, so that one finds out by moving it which is which.
     if (joystick) for (const key of ['rudderAxis', 'throttleAxis']) for (const o of flyForm[key].options) if (o.value > 0) write(o, `Axis ${o.value}: ${pad.axes[o.value].toFixed(1)}`);
 }
-setInterval(() => { if ($('fly').open) aboutPad(); }, 200);
+setInterval(() => { if ($('fly').open) listFlights(), aboutPad(); }, 200);
 flyForm.invert.onchange = () => setTaste({ invert: flyForm.invert.checked });
 for (const key of ['rudderAxis', 'throttleAxis']) flyForm[key].onchange = () => setTaste({ [key]: Number(flyForm[key].value) });
 
-$('fly').onclose = async () => {
-    $('fly_ended').hidden = true;
-    if ($('fly').returnValue !== 'ok') return;
-    const what = flyForm.what.value, model = flyForm.model.value, team = flyForm.team.value;
-    if (what === 'chosen') return app.cockpit.enter([...selected][0]);
-    stopScenario?.();
-    if (touring) setView('around', null);
-    app.hint('Getting ready');
-    try {
-        if (what !== 'huelva') {
-            const { name, rivals } = await meet(fleet, { model, ...FLIGHTS[what] });
-            app.hint();
-            return sitDown(name, rivals);
-        }
-        const name = huelva.SEATS[team], all = huelva.FLIGHTS.reduce((sum, f) => sum + f.count, 0);
-        playScenario(huelva, { seat: { name, model } });
-        const mine = stopScenario;
-        await fleet.until(() => stopScenario !== mine || (fleet.aircraft.has(name) && fleet.aircraft.size >= all), 60);
-        if (stopScenario === mine) sitDown(name, huelva.team(team === 'blue' ? 'red' : 'blue'));
-    } catch (error) {
-        app.hint(`That did not work: ${error.message}`);
-        setTimeout(() => app.hint(), 6000);
-    }
-};
+$('fly').onclose = () => { if ($('fly').returnValue === 'ok') app.fly(flyForm.name.value); };
 
-app.fly = name => sitDown(name);
-
-function sitDown(name, rivals) {
-    select([name]);
-    app.cockpit.enter(name, rivals);
-}
-
-app.cockpit.onLeave = (name, gone) => {
+app.flying.onLeave = (name, gone) => {
     if (!gone) return setView('behind', name);
     if (fleet.recorder.state === 'playing') return;
-    // Offer the same again once the explosion has been seen.
-    setTimeout(() => {
-        if (app.cockpit.name || document.querySelector('dialog[open]') || !fleet.connected) return;
-        prepareFlight();
-        $('fly_ended').textContent = `${name} is gone. Another go?`;
-        $('fly_ended').hidden = false;
-        $('fly').returnValue = '';
-        $('fly').showModal();
-    }, 2500);
+    app.flash(`${name} is gone. Take over another one whenever you like.`, 8);
 };
-$('give_back').onclick = () => app.cockpit.leave();
+$('give_back').onclick = () => app.flying.leave();
 
 // ---- recordings ----
 
@@ -671,7 +627,7 @@ fleet.addEventListener('added', ({ detail: name }) => {
     if (fleet.aircraft.size === 1) {
         begin(fleet.aircraft.get(name));
         // The others follow at once; wait for them before pointing the camera.
-        setTimeout(() => { if (!stopScenario && !app.cockpit.name) { world.frame([...fleet.aircraft.keys()]); setView(world.view, null); } }, 300);
+        setTimeout(() => { if (!stopScenario && !app.flying.name) { world.frame([...fleet.aircraft.keys()]); setView(world.view, null); } }, 300);
     }
     if (contactRows.has(name)) showContacts();
     else world.add(name);

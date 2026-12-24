@@ -126,15 +126,7 @@
 <dialog id="fly">
   <form method="dialog">
     <h2>Fly yourself</h2>
-    <p id="fly_ended" role="status" hidden></p>
-    <label>Flight <select name="what">
-      <option value="duel">Mock fight, one against one</option>
-      <option value="pairs">Mock fight, two against two</option>
-      <option value="huelva">The big mock fight over Huelva</option>
-      <option value="free">Just fly</option>
-      <option value="chosen">Take over the chosen aircraft</option></select></label>
-    <label>Aircraft <select name="model"></select></label>
-    <label>Team <select name="team"><option value="blue">Blue</option><option value="red">Red</option></select></label>
+    <label>Aircraft <select name="name"></select></label>
     <p class="note" id="fly_about"></p>
     <h3>Controls</h3>
     <table>
@@ -147,7 +139,7 @@
       <tr><td>Look at the rival</td><td>L</td><td>Press the right stick</td></tr>
       <tr><td>Next rival</td><td>N</td><td>Y</td></tr>
       <tr><td>Bullets, missile, flares</td><td>Space, M, F</td><td>A, X, B</td></tr>
-      <tr><td>Inside or behind</td><td>V</td><td>Back</td></tr>
+      <tr><td>Straight behind again</td><td>V</td><td>Back</td></tr>
       <tr><td>Give it back</td><td>Escape</td><td>Start</td></tr>
     </table>
     <p class="note" id="fly_pad"></p>
@@ -156,7 +148,7 @@
       <label>Rudder axis <select name="rudderAxis"></select></label>
       <label>Throttle axis <select name="throttleAxis"></select></label>
     </div>
-    <div class="row"><button value="cancel" class="quiet">Close</button><button value="ok">Fly</button></div>
+    <div class="row"><button value="cancel" class="quiet">Close</button><button name="go" value="ok">Fly</button></div>
   </form>
 </dialog>
 

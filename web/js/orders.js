@@ -69,14 +69,14 @@ function heading(app, box) {
 
 function altitude(app, box) {
     form(box, `
-        <label>Altitude, ft <input name="v" type="number" step="500" min="500" required></label>
+        <label>Altitude, ft <input name="v" type="number" step="100" min="500" required></label>
         <div class="row"><button>Climb or descend</button><button value="best" title="At full power and the best speed for it">Best climb</button></div>`,
     (e, button) => app.order(button?.value === 'best' ? 'climbBest' : 'setAltitude', [number(e.v)]))
-        .elements.v.value = Math.round((first(app).mission?.targetAltitudeFt ?? first(app).instruments.altitudeFt) / 500) * 500;
+        .elements.v.value = Math.round((first(app).mission?.targetAltitudeFt ?? first(app).instruments.altitudeFt) / 100) * 100;
 }
 
 function speed(app, box) {
-    form(box, '<div class="row"><label>Speed, kt <input name="v" type="number" step="10" min="50" required></label><button>Set speed</button></div>', e => app.order('setSpeed', [number(e.v)]))
+    form(box, '<div class="row"><label>Speed, kt <input name="v" type="number" min="50" required></label><button>Set speed</button></div>', e => app.order('setSpeed', [number(e.v)]))
         .elements.v.value = Math.round((first(app).mission?.targetSpeedKt ?? first(app).instruments.speedKt) / 10) * 10;
 }
 
