@@ -129,7 +129,11 @@ test('a gimbal: functions, mechanics and steering', async () => {
         ['Lock what is in the centre now', 'GimbalLockPoint'], ['Scan a sector', 'GimbalScan'], ['Turn at a constant rate', 'GimbalRates'], ['Stow', 'GimbalStow'],
         ['Release', 'GimbalRelease'], ['Hold angles to the mount', 'GimbalAngles'], ['Track an entity', 'GimbalTrack']]) {
         await choose('Function', name);
+        // The form stays while the fleet answers. If it were drawn again, whatever somebody chooses at that moment would be lost.
+        await page.evaluate(() => { window.form = document.querySelector('#cameras form').firstChild; });
         await until(() => gimbal().function.type === `iris.${type}`);
+        await page.waitForFunction(type => fleetPage.fleet.cameras.get('camera_2').kind.value.function.type === type, `iris.${type}`);
+        assert.ok(await page.evaluate(() => window.form.isConnected), name);
     }
     await fill('Entity', 'herky');
     await until(() => gimbal().function.value.entity === 'herky');
