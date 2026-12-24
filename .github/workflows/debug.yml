@@ -17,10 +17,8 @@ jobs:
         with: { name: guests-windows-x64, path: guests, run-id: 51479325186, github-token: "${{ github.token }}" }
       - run: |
           mkdir app logs; "$SYSTEMROOT/System32/tar.exe" -xf dist/*.zip -C app
-          export APP="$(cd app/fleet-* && pwd -W)" GUESTS="$(cd guests && pwd -W)" REPO="$(pwd -W)" LOGS="$(cd logs && pwd -W)"
+          export APP="$(cd app/fleet-* && pwd -W)" GUESTS="$(cd guests && pwd -W)" LOGS="$(cd logs && pwd -W)"
           ipconfig; netsh int ipv4 show excludedportrange protocol=udp
-          REPO="file:///$REPO" ; export REPO
-          sed -i "s#process.env.REPO + '/tests/guests#process.env.REPO.slice(8) + '/tests/guests#g" tools/debug/loop.mjs
           node tools/debug/loop.mjs 480
           f=$(ls logs/bad*.log 2>/dev/null | head -1); if [ -n "$f" ]; then grep -v "missed frame\|overrun" "$f" | head -400; fi
         env: { VARIANT: "${{ matrix.variant }}" }

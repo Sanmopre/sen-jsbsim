@@ -1,10 +1,10 @@
-const { startSen, sleep } = await import(process.env.REPO + '/tests/e2e/harness.js');
-const { Sen } = await import(process.env.REPO + '/web/js/sen.js');
+const { startSen, sleep } = await import('../../tests/e2e/harness.js');
+const { Sen } = await import('../../web/js/sen.js');
 import { writeFileSync, readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 const extra = process.env.VARIANT === 'unicast' ? '\n    busConfig: {multicastDisabled: true}' : '';
 const make = (from, name) => { const to = `${process.env.LOGS}/${name}.yaml`; writeFileSync(to, readFileSync(from, 'utf8').replace(/# (- name: ether)\r?\n  # (  group: 5)/, '$1\n  $2').replace(/(- name: ether\r?\n +group: \d)/, `$1${extra}`)); return to; };
-const F = make((process.env.APP ?? process.env.REPO) + '/config/fleet.yaml', 'fleet'), G = make(process.env.REPO + '/tests/guests/guests.yaml', 'guests'), I = make(process.env.REPO + '/tests/guests/iris.yaml', 'iris');
+const F = make((process.env.APP ?? '.') + '/config/fleet.yaml', 'fleet'), G = make('.' + '/tests/guests/guests.yaml', 'guests'), I = make('.' + '/tests/guests/iris.yaml', 'iris');
 
 const plain = { fov: null, clip: null, mirror: 'none', sensorObject: '' }, level = { position: { x: -30, y: 0, z: 5 }, orientation: { yaw: 0, pitch: 0, roll: 0 } };
 const end = Date.now() + Number(process.argv[2]) * 1000; let n = 0, bad = 0;
