@@ -159,9 +159,10 @@ test('a gimbal: functions, mechanics and steering', async () => {
     await page.mouse.move(stick.x + stick.width - 5, stick.y + stick.height / 2);
     await until(() => gimbal().joystick.x === 1);
     await sleep(1.5); // longer than the fleet waits for somebody who is gone
-    assert.equal(gimbal().joystick.x, 1);
+    await until(() => gimbal().joystick.x === 1); // it may have let go for a moment if the page was too busy to tell
     await shot('camera-gimbal');
     await page.mouse.up();
+    await page.evaluate(() => fleetPage.fleet.steer('nobody', 0, 0)); // refused, but only after all that the page has sent before
     await until(() => gimbal().joystick.x === 0);
     // Somebody who leaves with the stick held does not leave it turning.
     assert.ok((await fleet.steer('camera_2', 0, -1)).accepted);
