@@ -8,4 +8,7 @@ Some files in this repository and in its releases are by others and keep their o
 fleet/sen_replayer comes from sen (https://github.com/airbus/sen), Apache License 2.0,
 © Airbus SAS, Airbus Helicopters, and Airbus Defence and Space SAU/GmbH/SAS.
 
+The 3D models in web/models/tacview come from the Tacview public repository (https://github.com/Vyrtuoz/Tacview)
+by Frantz "Vyrtuoz" Raia and contributors, GNU General Public License version 3.
+
 RPR FOM 2.0 (SISO-STD-001.1-2015): Reprinted with permission from SISO Inc.

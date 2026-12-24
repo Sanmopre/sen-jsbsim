@@ -21,6 +21,13 @@ here are of the aircraft that the configuration starts with, over the Alps, and 
 
 The wheel zooms. Shift or the right mouse button with a drag moves the view. Far away, aircraft are drawn larger than they are.
 
+The 3D models are from [Tacview](https://github.com/Vyrtuoz/Tacview), by Frantz "Vyrtuoz" Raia and contributors, under the GPL 3:
+[credits and list](../web/models/tacview/README.md). The parts in the colour of the team are the fins and the flaps, which really move.
+Tacview has no Cessna 310 and no Schweizer 2-33, so a Diamond DA42 and an ASK 21 stand in for them. Of other programs, every vehicle,
+ship, submarine and helicopter looks like the one here. The pictures further down still show the simple shapes from before.
+
+![The 3D models](images/models.jpg)
+
 ## Choosing aircraft
 
 Click on one in the list or in the view. With Ctrl or Shift you add more, and **All**, **Blue** and **Red** choose a whole group.
