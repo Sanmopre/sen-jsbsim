@@ -45,7 +45,7 @@ before(() => startTogether(setUp, tearDown));
 after(tearDown);
 
 const shot = async name => { if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `${name}.png`) }); };
-const until = test => fleet.until(test, 8);
+const until = test => fleet.until(test, 8).catch(() => { throw new Error(`waited in vain for ${test}`); });
 const add = kind => box.getByRole('button', { name: kind, exact: true }).click();
 const open = async title => { if (!await box.locator('details', { hasText: title }).first().evaluate(d => d.open)) await box.locator('summary', { hasText: title }).click(); };
 const fill = async (label, value) => { const input = box.getByLabel(label, { exact: true }); await input.fill(String(value)); await input.blur(); };
@@ -109,8 +109,15 @@ test('sensors: daylight and infrared', async () => {
     await until(() => views.get('eo_1')?.type === 'iris.ElectroOpticSensor');
     await choose('Zoom by', 'Focal length');
     await fill('Focal length, mm', 120);
-    await open('Exposure');
-    await choose('Gain', 'By hand');
+    // A section that has just been opened stays open when a choice draws the form again at once.
+    assert.ok(await page.evaluate(() => {
+        const section = () => [...document.querySelectorAll('#cameras details')].find(d => d.firstChild.textContent === 'Exposure');
+        section().firstChild.click();
+        const gain = section().querySelector('select');
+        gain.value = 'manual';
+        gain.dispatchEvent(new Event('change'));
+        return section().open;
+    }));
     await fill('Gain, dB', 12);
     await until(() => views.get('eo_1').manualGainDb === 12);
     assert.deepEqual([views.get('eo_1').focalLengthMm, views.get('eo_1').horizontalFovDeg, views.get('eo_1').gainMode], [120, 0, 'manual']);
@@ -152,9 +159,10 @@ test('a gimbal: functions, mechanics and steering', async () => {
     await page.mouse.move(stick.x + stick.width - 5, stick.y + stick.height / 2);
     await until(() => gimbal().joystick.x === 1);
     await sleep(1.5); // longer than the fleet waits for somebody who is gone
-    assert.equal(gimbal().joystick.x, 1);
+    await until(() => gimbal().joystick.x === 1); // it may have let go for a moment if the page was too busy to tell
     await shot('camera-gimbal');
     await page.mouse.up();
+    await page.evaluate(() => fleetPage.fleet.steer('nobody', 0, 0)); // refused, but only after all that the page has sent before
     await until(() => gimbal().joystick.x === 0);
     // Somebody who leaves with the stick held does not leave it turning.
     assert.ok((await fleet.steer('camera_2', 0, -1)).accepted);

@@ -17,7 +17,13 @@ export const withoutGuests = !!process.env.APP && !process.env.GUESTS;
 const program = process.env.APP ? join(root, 'bin', windows ? 'sen.exe' : 'sen') : process.env.SEN ?? 'sen';
 
 // Ends a program and those that it started: sen runs the fleet in a second process on Windows.
-export const end = child => (windows ? spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f']) : child.kill());
+export const end = child => (windows ? spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { encoding: 'utf8' }) : child.kill());
+
+// Ends what taskkill now and then leaves behind on Windows: the second process, which has lost its parent by then.
+function endRest(pid) {
+    const find = `Get-CimInstance Win32_Process -Filter 'ParentProcessId=${pid}' | ForEach-Object { $_.Name; Stop-Process -Force -Id $_.ProcessId }`;
+    return spawnSync('powershell', ['-NoProfile', '-Command', find], { encoding: 'utf8', timeout: 30000 });
+}
 
 export const freePort = () => new Promise(resolve => {
     const server = createServer().listen(0, '127.0.0.1', () => {
@@ -84,7 +90,10 @@ export async function startSen(config = 'config/fleet.yaml', { online = false } 
         sen.on('exit', () => { ended = true; resolve(); });
         sen.on('error', error => { output += error.message; ended = true; resolve(); });
     });
+    // Only when the output is closed too, all its processes have ended. Until then the test file would never end either.
+    const closed = new Promise(resolve => { sen.on('close', resolve); sen.on('error', resolve); });
     const it = {
+        pid: sen.pid,
         port,
         socket: `ws://127.0.0.1:${port}`,
         page: `http://127.0.0.1:${port}/fleet/`,
@@ -94,10 +103,16 @@ export async function startSen(config = 'config/fleet.yaml', { online = false } 
         async stop() {
             // A test that waits in vain does not know why. This often does.
             for (const line of output.match(/^.*\[error\].*$/gm) ?? []) console.log(`${basename(config)}: ${line}`);
-            end(sen);
+            const said = end(sen);
             await Promise.race([gone, sleep(5)]);
             if (!ended) sen.kill('SIGKILL');
             await gone;
+            if (windows && !await Promise.race([closed.then(() => true), sleep(5)])) {
+                const { stdout, stderr } = endRest(sen.pid);
+                console.log(`${basename(config)}: a process was left behind (taskkill said: ${said.stdout} ${said.stderr}); ended it: ${stdout} ${stderr}`);
+                sen.stdout.destroy();
+                sen.stderr.destroy();
+            }
             rmSync(folder, { recursive: true, force: true });
         },
     };

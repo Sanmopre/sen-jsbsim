@@ -293,10 +293,13 @@ export class CameraPanel {
     // ---- the parts of a form ----
 
     #section(title, ...contents) {
-        const details = element('details');
-        details.append(element('summary', '', title), ...contents);
+        const details = element('details'), summary = element('summary', '', title);
+        const keep = open => { if (open) this.#open.add(title); else this.#open.delete(title); };
+        details.append(summary, ...contents);
         details.open = this.#open.has(title);
-        details.ontoggle = () => { if (details.open) this.#open.add(title); else this.#open.delete(title); };
+        // The browser tells of the toggle a little later, and by then the form may have been drawn again, with the section closed.
+        summary.onclick = () => keep(!details.open);
+        details.ontoggle = () => keep(details.open);
         return details;
     }
 
