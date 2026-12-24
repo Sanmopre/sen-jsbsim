@@ -9,7 +9,12 @@ const F = make((process.env.APP ?? '.') + '/config/fleet.yaml', 'fleet'), G = ma
 const plain = { fov: null, clip: null, mirror: 'none', sensorObject: '' }, level = { position: { x: -30, y: 0, z: 5 }, orientation: { yaw: 0, pitch: 0, roll: 0 } };
 const end = Date.now() + Number(process.argv[2]) * 1000; let n = 0, bad = 0;
 while (Date.now() < end) {
-  const [sen, guests, iris] = await Promise.all([startSen(F), startSen(G), startSen(I)]);
+  const go = [() => startSen(F), () => startSen(G), () => startSen(I)], apart = process.env.VARIANT === 'stagger';
+  const run = [];
+  if (apart) for (const start of go) { run.push(await start()); await sleep(2); }
+  else run.push(...await Promise.all(go.map(start => start())));
+  const [sen, guests, iris] = run;
+  if (process.env.VARIANT === 'late') await sleep(3);
   const wait = [0, 100, 300, 800][n % 4]; await sleep(wait / 1000);
   const views = new Map(), seen = new Set(); let why = '';
   const fleet = await sen.connect(); await fleet.watchCameras();
