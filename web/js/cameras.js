@@ -80,7 +80,9 @@ export class CameraPanel {
         this.#sensors.id = 'sensor_list';
         box.lastChild.id = 'camera_copy';
         this.#targets = targets;
-        for (const type of ['cameras', 'iris']) fleet.addEventListener(type, () => this.refresh());
+        fleet.addEventListener('cameras', () => this.refresh());
+        // Not the form: it would show the old settings if this comes between the answer to a change and the change itself.
+        fleet.addEventListener('iris', () => this.#showLists());
         fleet.addEventListener('feedback', ({ detail }) => { this.#showLists(); if (detail === this.#picked) this.#showFeedback(); });
     }
 
@@ -655,10 +657,15 @@ function row(...contents) {
     return div;
 }
 
-// Whether both say the same. Some numbers come back with fewer digits than they were sent with.
+// Whether both say the same. Some numbers come back with fewer digits than they were sent with, and what has no fields as null.
 function same(a, b) {
+    if (isEmpty(a) && isEmpty(b)) return true;
     if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a));
     if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return a === b;
     const keys = Object.keys(a);
     return keys.length === Object.keys(b).length && keys.every(k => same(a[k], b[k]));
+}
+
+function isEmpty(value) {
+    return value === null || (typeof value === 'object' && !Object.keys(value).length);
 }
