@@ -5,13 +5,13 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { Sen } from '../../web/js/sen.js';
 import { distanceBetween } from '../../web/js/fleet.js';
-import { sleep, startSen } from './harness.js';
+import { sleep, startSen, startTogether } from './harness.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 let sen, guests, fleet, other, browser;
 const truth = new Map(); // what the other program publishes, by name
 
-before(async () => {
+const setUp = async () => {
     [sen, guests] = await Promise.all([startSen('config/fleet.yaml', { online: true }), startSen('tests/guests/guests.yaml')]);
     fleet = await sen.connect();
     other = await new Sen(guests.socket).open();
@@ -22,12 +22,17 @@ before(async () => {
         removed: name => truth.delete(name),
     });
     await fleet.until(() => fleet.aircraft.size === 5 && fleet.contacts.size === 6 && truth.has('viper1') && truth.has('rafale'));
-});
-after(async () => {
-    await browser?.close();
+};
+const tearDown = async () => {
     fleet?.close();
     other?.close();
     await Promise.all([sen?.stop(), guests?.stop()]);
+    truth.clear();
+};
+before(() => startTogether(setUp, tearDown));
+after(async () => {
+    await browser?.close();
+    await tearDown();
 });
 
 const at = name => {

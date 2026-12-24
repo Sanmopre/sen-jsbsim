@@ -220,6 +220,25 @@ up by itself. The name of a contact goes wherever a command takes the name of an
 ./run.sh tests/guests/guests.yaml   # in a second terminal, next to ./run.sh with ether switched on
 ```
 
+### When Windows refuses the port
+
+Programs of sen find each other on UDP port 50985. If one of them says `could bind a multicast socket to port 50985 : An attempt was
+made to access a socket in a way forbidden by its access permissions`, or if programs on the same computer do not see each other,
+Windows may have reserved that port, which it does in blocks for Hyper-V, WSL and Docker. `netsh int ipv4 show excludedportrange
+protocol=udp` lists the blocks. If one of them has 50985 in it, tell Windows to take them from higher up, in a terminal that runs as
+administrator, and restart the computer:
+
+```bat
+netsh int ipv4 set dynamicport udp start=52000 num=13535
+```
+
+### When one program does not see another on Windows
+
+On Windows, a program now and then never sees the objects of another one that is running, although other programs do and nothing
+complains. It happened in about one of 25 starts of three programs, with sen 0.7.2 on the machines of GitHub, and not in 29 starts on
+Linux. The cause seems to be in sen, not in the network: it also happens without multicast, and when the programs start one after the
+other. Close the programs and start them again. If it persists, look at the port, as above.
+
 ## Commanding it
 
 Every command answers with a `Reply`: whether it was `accepted`, and a `message` that says what the pilot does now or why not.

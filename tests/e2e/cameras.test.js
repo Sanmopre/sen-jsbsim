@@ -6,14 +6,14 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { Sen } from '../../web/js/sen.js';
-import { root, sleep, startSen } from './harness.js';
+import { root, sleep, startSen, startTogether, tryCamera } from './harness.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 let sen, iris, fleet, there, browser, page, box, exported;
 const views = new Map(); // what is on ig.env, as the other program sees it: name to { type, ...settings }
 const problems = [];
 
-before(async () => {
+const setUp = async () => {
     [sen, iris] = await Promise.all([startSen('config/fleet.yaml', { online: true }), startSen('tests/guests/iris.yaml')]);
     fleet = await sen.connect();
     await fleet.watchCameras();
@@ -23,21 +23,26 @@ before(async () => {
         changed: (name, values) => Object.assign(views.get(name) ?? {}, values),
         removed: name => views.delete(name),
     });
+    await fleet.until(() => fleet.aircraft.size === 5 && fleet.iris);
+    await tryCamera(fleet, views);
     browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
     page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
     page.setDefaultTimeout(10000);
     page.on('pageerror', error => problems.push(error.message));
     await page.route(/amazonaws/, route => route.abort());
     await page.goto(sen.page);
-    await page.waitForFunction(() => document.querySelectorAll('#list button').length === 5 && fleetPage.fleet.iris);
+    await page.waitForFunction(() => document.querySelectorAll('#list button').length === 5 && fleetPage.fleet.iris).catch(() => { throw new Error('waited in vain'); });
     box = page.locator('#cameras');
-});
-after(async () => {
+};
+const tearDown = async () => {
     await browser?.close();
     fleet?.close();
     there?.close();
     await Promise.all([sen?.stop(), iris?.stop()]);
-});
+    views.clear();
+};
+before(() => startTogether(setUp, tearDown));
+after(tearDown);
 
 const shot = async name => { if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `${name}.png`) }); };
 const until = test => fleet.until(test, 8);
