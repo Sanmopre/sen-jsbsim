@@ -1,10 +1,11 @@
-// Plays the Huelva scenario from beginning to end, a little shortened, and watches every aircraft all the time.
+// Plays the Huelva scenario from beginning to end, with a shorter fly-past, and watches every aircraft all the time.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { metres, startSen } from './harness.js';
 import * as huelva from '../../web/scenarios/huelva.js';
 
-const FIGHT = 100, FLY_PAST = 45; // s; about three and a half minutes in all
+// Seconds. The fight has its full length: how often somebody gets behind somebody is chance, and in half of it that was now and then too rare.
+const FIGHT = 200, FLY_PAST = 45;
 
 let sen, fleet;
 before(async () => {
@@ -17,7 +18,7 @@ after(async () => {
     await sen?.stop();
 });
 
-test('nineteen aircraft fight for position, two show aerobatics, and nobody gets hurt', { timeout: 400000 }, async t => {
+test('nineteen aircraft fight for position, two show aerobatics, and nobody gets hurt', { timeout: 500000 }, async t => {
     const twins = new Set(), news = [], said = [];
     await fleet.sen.watch('entities', 'SELECT rpr.Aircraft FROM ig.result', { properties: ['forceIdentifier'], events: false, added: n => twins.add(n), removed: n => twins.delete(n) });
     fleet.addEventListener('news', ({ detail: { name, text } }) => news.push(`${name}: ${text}`));
@@ -79,6 +80,7 @@ test('nineteen aircraft fight for position, two show aerobatics, and nobody gets
     // It has to look like something.
     assert.ok(seen.load > 5 && seen.steepest > 60 && seen.inverted.size >= 5 && seen.burning.size >= 5);
     const heard = pattern => news.filter(n => pattern.test(n)).length;
+    t.diagnostic(`${heard(/is behind me, breaking/)} times somebody had a rival behind, and shook it off ${heard(/shook off/)} times`);
     assert.ok(heard(/is behind me, breaking/) >= 5 && heard(/shook off/) >= 5, news.join('\n'));
     assert.ok(heard(/(loop|roll|eight) finished/) >= 3);
     t.diagnostic(`${shots.missile.size} missiles, ${reached.filter(text => !/nobody/.test(text)).length} of them reached somebody, ${shots.bullet.size} bullets`);
