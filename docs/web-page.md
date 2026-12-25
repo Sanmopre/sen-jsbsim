@@ -156,6 +156,24 @@ and the menu asks for what else it needs. The first one leads. All of it is flyi
 
 ![A patrol of two, with the menu for teams](images/team.jpg)
 
+### Failures
+
+Break something, and see how the pilot copes:
+
+- **Engine failure, flame-out, engine fire:** of the engine that you choose. The pilot shuts a burning engine down, and starts one that
+  only went out again. With another engine it flies on. With none left it glides, puts the gear down and comes down gently, if the ground is flat, and is gone then.
+- **Fuel leak:** full tanks last seven minutes.
+- **Stuck flaps, landing gear, rudder or aileron, no hydraulic pressure, a damaged wing:** the pilot holds against it and flies slower and more gently.
+
+**Something at random** gives each chosen aircraft a failure of its own, and **Repair** makes everything work again. Which ones there are
+depends on the model: a glider has no engine, and a Cessna moves its controls with cables. Nothing breaks by itself, and missiles and
+bullets still harm nobody.
+
+A broken aircraft leaves its fight, figure or formation, and refuses what it cannot do any more. Its name in the list and the red signs
+over the instruments say what is wrong, also while you [fly it yourself](#flying-yourself): then coping is up to you.
+
+![A Boeing 737 with its right engine on fire](images/failures.jpg)
+
 ### Display
 
 A bomb burst, an opposition pass, a heart, the missing man, writing in the sky, and smoke in five colours. The writing and, for

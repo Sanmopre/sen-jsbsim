@@ -158,6 +158,7 @@ struct Sky {
 void accept(const Reply& reply) { check(reply.accepted, "refused: " + reply.message); }
 void refuse(const Reply& reply) { check(!reply.accepted, "should have refused: " + reply.message); }
 
+double climbOf(const State& s) { return std::asin(clamp(-s.velocity.z / std::max(1.0, norm(s.velocity)), -1, 1)); }
 double headingError(const State& s, double wanted) { return degrees(std::abs(wrapPi(s.heading - wanted))); }
 
 // ---------------------------------------------------------------------------------------------- one aircraft, any model
@@ -1728,6 +1729,187 @@ void towRefusals()
     check(!sky.fleet.behindTug("rough", model, why) && !why.empty(), "towing in rough air");
 }
 
+// ---------------------------------------------------------------------------------------------- what can break
+
+// Every failure of this model in ordinary flight: the pilot tells it, turns to a heading, and keeps the height as long as an engine runs.
+void breakdown(const std::string& id)
+{
+    const Model model = *Fleet(MODEL_FOLDER, JSBSIM_FOLDER).findModel(id);
+    for (const Failure f : Systems::possible(model)) {
+        if (verbose) std::printf("    %s\n", toString(f));
+        Sky sky;
+        Aircraft& a = sky.add("one", id);
+        sky.watches.clear(); // it is right that an engine stops
+        check(int(a.state().engines.size()) == model.engines, "the model file has the wrong number of engines");
+        sky.fly(2);
+        accept(a.fail(f));
+        refuse(a.fail(f, a.systems().troubles().front().engine)); // it is broken already
+        double lowest = 1e9, highest = -1e9, roll = 0;
+        const auto look = [&] {
+            const State& s = a.state();
+            lowest = std::min(lowest, s.position.alt), highest = std::max(highest, s.position.alt), roll = std::max(roll, std::abs(s.roll));
+            check(s.alpha < model.maxAlpha + 0.05, "it stalls");
+            check(s.load < 3 && s.load > 0, str(s.load) + " g");
+            return false;
+        };
+        sky.fly(12, look);
+        check(!sky.news.empty(), "the pilot says nothing");
+        accept(a.pilot().setHeading(1.5, Side::right));
+        // Whoever cannot turn as fast as others gets the time for it.
+        sky.fly(110, look);
+        measure(std::string(toString(f)) + ": course error, deg", degrees(std::abs(wrapPi(std::atan2(a.state().velocity.y, a.state().velocity.x) - 1.5))), 0, 3);
+        measure(std::string(toString(f)) + ": most bank, deg", degrees(roll), 0, 62);
+        measure(std::string(toString(f)) + ": airspeed, kt over the least", (a.state().calibrated - model.minSpeed) / kKnot, 0, 1000);
+        const bool glides = model.glider || (Systems::isAboutEngine(f) && f != Failure::flameOut && model.engines == 1);
+        check(a.systems().powerless() == (glides && !model.glider), "it is wrong about its engines");
+        if (!glides && f != Failure::flameOut) measure(std::string(toString(f)) + ": height lost, m", model.cruiseAltitude - lowest, -5, 40);
+        // What it was too fast for gliding it turns into height first.
+        measure(std::string(toString(f)) + ": height gained, m", highest - model.cruiseAltitude, -1000, Systems::isAboutEngine(f) ? 600 : 60);
+
+        a.repair();
+        check(a.systems().troubles().empty(), "it is still broken");
+        refuse(a.repair());
+        sky.fly(40);
+        for (const EngineState& e : a.state().engines) check(e.running, "an engine does not run after the repair");
+        if (!model.glider) {
+            accept(a.pilot().setSpeed(model.cruiseSpeed));
+            accept(a.pilot().setAltitude(model.cruiseAltitude + 300));
+        }
+    }
+}
+
+// Without any engine it glides, comes down gently and is gone.
+void forcedLanding(const std::string& id)
+{
+    Sky sky;
+    Aircraft& a = sky.add("one", id, {}, 0, 0, 900);
+    sky.watches.clear();
+    const double least = a.model().minSpeed; // the aircraft is gone in the end
+    for (int i = 0; i < a.model().engines; ++i) accept(a.fail(Failure::engineFailure, i));
+    refuse(a.fail(Failure::engineFire));
+    double sink = 0, roll = 0, speed = 0;
+    bool gear = false;
+    const double took = sky.fly(1500, [&] {
+        if (!sky.fleet.find("one")) return true;
+        const State& s = a.state();
+        sink = s.velocity.z, roll = s.roll, speed = s.calibrated, gear = a.controls().gearDown;
+        return false;
+    });
+    check(sky.fleet.takeLandings() == std::vector<std::string>{"one"}, "it has not come down gently");
+    measure("time in the air, s", took, 60, 800);
+    measure("sink at the ground, m/s", sink, 0, 4);
+    measure("bank at the ground, deg", degrees(std::abs(roll)), 0, 4);
+    measure("speed at the ground, part of the least", speed / least, 0.9, 1.6);
+    check(gear, "the wheels are up");
+    check(sky.heard("gliding") && sky.heard("coming down"), "it does not say what happens");
+}
+
+// A fire from beginning to end: seen, shut down, out.
+void engineFire()
+{
+    Sky sky;
+    Aircraft& a = sky.add("one", "a320");
+    sky.watches.clear();
+    accept(a.fail(Failure::engineFire, 1));
+    check(a.systems().burning() && a.state().engines[1].running, "it does not burn");
+    refuse(a.fail(Failure::engineFailure, 1));
+    refuse(a.fail(Failure::engineFailure, 2));
+    measure("until the engine is off, s", sky.fly(20, [&] { return !a.state().engines[1].running; }), 5, 9);
+    check(a.systems().burning(), "the fire is out at once");
+    sky.fly(30);
+    check(!a.systems().burning() && a.systems().has(Failure::engineFire), "the fire is not out");
+    check(a.state().engines[0].running && !a.state().engines[1].running, "the wrong engine is off");
+    check(sky.heard("fire in engine 2") && sky.heard("the fire is out"), "the pilot does not tell");
+    accept(a.fail(Failure::engineFailure)); // the first one that runs
+    sky.fly(10);
+    check(a.systems().powerless(), "the last engine still runs");
+    refuse(a.pilot().setAltitude(5000));
+    refuse(a.pilot().setSpeed(a.model().cruiseSpeed));
+    accept(a.repair());
+    sky.fly(60);
+    for (const EngineState& e : a.state().engines) check(e.running, "an engine does not run after the repair");
+    measure("climb after the repair, m/s", -a.state().velocity.z, -1, 30);
+    refuse(sky.add("glider", "sgs233", {5000, 0, 0}).fail(Failure::engineFailure));
+    refuse(sky.fleet.find("glider")->fail(Failure::fuelLeak));
+}
+
+// The tanks run dry, and the engines stop one way or another. A repair brings the fuel back.
+void fuelLeak()
+{
+    Sky sky;
+    Aircraft& a = sky.add("one", "c172");
+    sky.watches.clear();
+    const double before = a.state().fuel;
+    accept(a.fail(Failure::fuelLeak));
+    sky.fly(60);
+    measure("lost in a minute, part of full tanks", (before - a.state().fuel) / a.state().fuelCapacity, 0.13, 0.17);
+    sky.fly(400, [&] { return a.systems().powerless(); });
+    check(sky.heard("losing fuel") && sky.heard("low on fuel") && sky.heard("out of fuel"), "the pilot does not tell");
+    check(!a.systems().leaking(), "it leaks although it is empty");
+    refuse(a.fail(Failure::engineFailure)); // none runs
+    accept(a.repair());
+    sky.fly(20);
+    measure("fuel after the repair, part of what it had", a.state().fuel / before, 0.95, 1);
+    check(a.state().engines[0].running && !a.systems().powerless(), "the engine does not run");
+}
+
+// In the middle of a figure, a fight and a formation: it breaks off, flies level, and refuses to do that again until it is repaired.
+void breakingOff()
+{
+    for (const Figure f : {Figure::loop, Figure::splitS, Figure::barrelRoll, Figure::cubanEight, Figure::hammerhead})
+        for (const Failure what : {Failure::wingDamage, Failure::engineFailure, Failure::aileronsStuck}) {
+            Sky sky;
+            Aircraft& a = sky.add("one", "a4", {}, 0, 0, 6000);
+            sky.watches.clear();
+            if (!a.pilot().flyFigure(f, true).accepted) continue;
+            sky.fly(60, [&] { return std::abs(climbOf(a.state())) > 0.7 || std::abs(a.state().roll) > 2; });
+            accept(a.fail(what));
+            sky.fly(60);
+            check(sky.heard("breaking off"), std::string(toString(f)) + ": it does not break off");
+            measure(std::string(toString(f)) + ", " + toString(what) + ": bank, deg", degrees(std::abs(a.state().roll)), 0, 30);
+            measure("  height, m", a.state().position.alt, 2500, 9500);
+            refuse(a.pilot().flyFigure(Figure::loop, true));
+            accept(a.pilot().setHeading(1, Side::shortest));
+        }
+    Sky sky;
+    Aircraft& one = sky.add("one", "f16");
+    Aircraft& two = sky.add("two", "f16", {-300, 100, 0});
+    Aircraft& three = sky.add("three", "t38", {3000, 0, 0});
+    sky.watches.clear();
+    accept(two.pilot().joinFormation("one", 60, 60, 0));
+    accept(three.pilot().mockFight({"one"}));
+    sky.fly(20);
+    accept(two.fail(Failure::gearStuck));
+    accept(three.fail(Failure::hydraulics));
+    sky.fly(20);
+    check(two.pilot().leader().empty() && three.pilot().chasing().empty(), "they go on");
+    refuse(two.pilot().joinFormation("one", 60, 60, 0));
+    refuse(three.pilot().mockFight({"one"}));
+    refuse(two.pilot().setSpeed(two.model().cruiseSpeed)); // too fast with the wheels out
+    accept(three.repair());
+    accept(three.pilot().mockFight({"one"}));
+    check(one.systems().troubles().empty(), "it spreads");
+}
+
+// Somebody flies it by hand while it breaks.
+void brokenByHand()
+{
+    Sky sky;
+    Aircraft& a = sky.add("one", "f16");
+    sky.watches.clear();
+    accept(a.fail(Failure::engineFire));
+    for (int i = 0; i < 300; ++i) {
+        accept(a.pilot().takeStick(0, 0, 0, 1));
+        sky.fly(0.1);
+    }
+    check(a.pilot().task() == "flown by hand", "the pilot takes it away");
+    check(a.systems().powerless(), "the engine still runs");
+    sky.fly(5);
+    check(a.pilot().task() != "flown by hand", "nobody flies it");
+    sky.fly(60);
+    measure("speed, part of the least", a.state().calibrated / a.model().minSpeed, 1.15, 1.7);
+}
+
 void refusals()
 {
     Sky sky;
@@ -1835,6 +2017,15 @@ int main(int argc, char** argv)
     for (const std::string id : {"f16", "c172", "a320"}) cases.emplace_back("ground/hills/" + id, [id] { lowOverHills(id); });
     cases.emplace_back("ground/questions", questions);
     cases.emplace_back("ground/crashes", groundCrashes);
+    for (const Model& m : loadModels(MODEL_FOLDER)) {
+        const std::string id = m.id;
+        cases.emplace_back("failures/any/" + id, [id] { breakdown(id); });
+        if (!m.glider) cases.emplace_back("failures/landing/" + id, [id] { forcedLanding(id); });
+    }
+    cases.emplace_back("failures/fire", engineFire);
+    cases.emplace_back("failures/leak", fuelLeak);
+    cases.emplace_back("failures/breaking-off", breakingOff);
+    cases.emplace_back("failures/by-hand", brokenByHand);
     cases.emplace_back("refusals", refusals);
 
     std::vector<std::string> wanted;

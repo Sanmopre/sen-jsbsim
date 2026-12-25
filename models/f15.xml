@@ -4,7 +4,7 @@
           max-mach="2.0" ceiling-ft="55000" roll-rate-deg-s="100" roll-accel-deg-s2="400"/>
   <cruise speed-kt="350" altitude-ft="25000" bank-deg="50" load-change-g="0.5" climb-fpm="8000" descent-fpm="6000"
           course-gain="0.5"/>
-  <engine dry-throttle="0.5" throttle-range="2"/>
+  <engine count="2" dry-throttle="0.5" throttle-range="2"/>
   <setup>
     <set property="propulsion/tank[0]/contents-lbs" value="4000"/>
     <set property="propulsion/tank[1]/contents-lbs" value="4000"/>

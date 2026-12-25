@@ -10,6 +10,8 @@ class SmartAircraft
   var instruments : Instruments;
   var mission     : Mission  [confirmed];
   var parts       : PartList [confirmed];
+  // What is broken.
+  var troubles    : TroubleList [confirmed];
 
   // Fly a heading. Also ends any other task, as do the commands below it.
   // @param headingDeg true heading
@@ -119,6 +121,15 @@ class SmartAircraft
   // Fire bullets straight ahead, ten a second. They are only there to be seen too.
   // @param count 1 to 50
   fn fireBullets(count : u32) -> Reply;
+
+  // Let something break. The pilot notices it, says so and copes with it as well as the aircraft can. Its flight model feels it, and
+  // the rpr.Aircraft shows fire, smoke and damage.
+  // @param failure one of the failures of its model
+  // @param engine which one, from 1; 0 for the first one that runs. Only counts for failures of engines
+  fn fail(failure : Failure, engine : u32) -> Reply;
+
+  // Make everything work again, with the fuel that leaked out.
+  fn repair() -> Reply;
 
   // Drop the task and fly straight and level.
   fn levelOff() -> Reply;

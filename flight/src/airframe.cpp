@@ -40,7 +40,17 @@ struct Airframe::Impl {
     std::set<unsigned> tanksUsed;
     std::vector<SGPropertyNode_ptr> parts;
     std::vector<std::pair<SGPropertyNode_ptr, SGPropertyNode_ptr>> links;
-    SGPropertyNode_ptr rope, ropeX, ropeY, ropeZ; // once there has been one
+    // A force that comes from outside, once there has been one.
+    struct Force {
+        SGPropertyNode_ptr size, x, y, z;
+        void set(const Vec3& force) const
+        {
+            const Vec3 way = normalized(force, {1, 0, 0});
+            size->setDoubleValue(norm(force) / kPoundForce);
+            x->setDoubleValue(way.x), y->setDoubleValue(way.y), z->setDoubleValue(way.z);
+        }
+    };
+    Force rope, wing;
     SGPropertyNode_ptr aileron, elevator, rudder, speedbrake, flaps, gear;
 
     SGPropertyNode_ptr node(const std::string& name, bool create = false) const
@@ -152,42 +162,91 @@ Vec3 Airframe::hook() const
     return state_.forward * -behind;
 }
 
-void Airframe::pull(const Vec3& force)
+// Everything that pulls at the aircraft from outside has to be told to JSBSim at once.
+void Airframe::bindForces()
 {
     using namespace JSBSim;
     auto& i = *impl_;
-    if (!i.rope) {
-        const auto number = [](Element* to, const char* name, double value) {
-            auto* e = new Element(name);
-            e->AddData(std::to_string(value));
-            to->AddChildElement(e);
-        };
-        Element_ptr all = new Element("external_reactions");
+    if (i.rope.size) return;
+    const auto number = [](Element* to, const char* name, double value) {
+        auto* e = new Element(name);
+        e->AddData(std::to_string(value));
+        to->AddChildElement(e);
+    };
+    Element_ptr all = new Element("external_reactions");
+    // `behind` and `right` of the middle, m
+    const auto add = [&](const char* name, const char* frame, double behind, double right) {
         auto* one = new Element("force");
-        one->AddAttribute("name", "rope");
-        one->AddAttribute("frame", "LOCAL");
+        one->AddAttribute("name", name);
+        one->AddAttribute("frame", frame);
         auto* location = new Element("location");
         location->AddAttribute("unit", "IN");
-        const double behind = i.model.glider ? -2.0 : i.fdm->GetPropertyValue("metrics/lh-ft") * kFoot;
         number(location, "x", i.fdm->GetPropertyValue("inertia/cg-x-in") + behind / kFoot * 12);
-        number(location, "y", 0);
+        number(location, "y", right / kFoot * 12);
         number(location, "z", i.fdm->GetPropertyValue("inertia/cg-z-in"));
         auto* direction = new Element("direction");
         number(direction, "x", 1), number(direction, "y", 0), number(direction, "z", 0);
         one->AddChildElement(location);
         one->AddChildElement(direction);
         all->AddChildElement(one);
-        if (!i.fdm->GetExternalReactions()->Load(all)) throw std::runtime_error(i.model.id + ": no rope can be made fast");
-        i.rope = i.node("external_reactions/rope/magnitude", true);
-        i.ropeX = i.node("external_reactions/rope/x", true);
-        i.ropeY = i.node("external_reactions/rope/y", true);
-        i.ropeZ = i.node("external_reactions/rope/z", true);
+    };
+    add("rope", "LOCAL", i.model.glider ? -2.0 : i.fdm->GetPropertyValue("metrics/lh-ft") * kFoot, 0);
+    add("wing", "BODY", 0, 0.42 * i.fdm->GetPropertyValue("metrics/bw-ft") * kFoot);
+    // A model that has such forces of its own gets the names of their sums a second time, which is harmless but not said quietly.
+    const auto logger = std::make_shared<FGLogConsole>();
+    logger->SetMinLevel(LogLevel::FATAL);
+    const auto before = GetLogger();
+    SetLogger(logger);
+    const bool bound = i.fdm->GetExternalReactions()->Load(all);
+    SetLogger(before);
+    if (!bound) throw std::runtime_error(i.model.id + ": nothing can pull at it");
+    for (auto [force, name] : {std::pair{&i.rope, "rope"}, std::pair{&i.wing, "wing"}}) {
+        const std::string path = std::string("external_reactions/") + name + "/";
+        force->size = i.node(path + "magnitude", true);
+        force->x = i.node(path + "x", true), force->y = i.node(path + "y", true), force->z = i.node(path + "z", true);
     }
-    const double size = norm(force);
-    const Vec3 way = normalized(force, {1, 0, 0});
-    i.rope->setDoubleValue(size / kPoundForce);
-    i.ropeX->setDoubleValue(way.x), i.ropeY->setDoubleValue(way.y), i.ropeZ->setDoubleValue(way.z);
 }
+
+void Airframe::pull(const Vec3& force)
+{
+    bindForces();
+    impl_->rope.set(force);
+}
+
+void Airframe::tear(const Vec3& force)
+{
+    if (!impl_->wing.size && norm(force) == 0) return;
+    bindForces();
+    impl_->wing.set(force);
+}
+
+void Airframe::letRun(int number, bool on)
+{
+    auto& fdm = *impl_->fdm;
+    const auto engine = fdm.GetPropulsion()->GetEngine(unsigned(number));
+    fdm.GetFCS()->SetFeatherCmd(number, !on);
+    if (!on) engine->SetStarved(true);
+    else if (!engine->GetRunning() && state_.fuel > 0) {
+        engine->SetStarved(false);
+        engine->InitRunning();
+    }
+}
+
+void Airframe::addFuel(double kilograms)
+{
+    const auto propulsion = impl_->fdm->GetPropulsion();
+    double room = 0; // what the tanks have, or what still goes in
+    const auto share = [&](unsigned i) {
+        const auto tank = propulsion->GetTank(i);
+        return kilograms < 0 ? tank->GetContents() : std::max(0.0, tank->GetCapacity() - tank->GetContents());
+    };
+    for (const unsigned i : impl_->tanksUsed) room += share(i);
+    if (room <= 0) return;
+    const double part = clamp(kilograms / kPound / room, -1, 1);
+    for (const unsigned i : impl_->tanksUsed) propulsion->GetTank(i)->SetContents(propulsion->GetTank(i)->GetContents() + part * share(i));
+}
+
+double Airframe::mass() const { return impl_->fdm->GetPropertyValue("inertia/mass-slugs") * 14.59390294; }
 
 void Airframe::step(const Controls& c)
 {

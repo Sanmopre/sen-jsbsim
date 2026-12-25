@@ -67,6 +67,10 @@ button:disabled { opacity: .45; cursor: default; }
 #task { padding: 0 12px 8px; color: var(--soft); min-height: 28px; }
 #cockpit { display: grid; grid-template-columns: 150px 1fr; gap: 12px; padding: 0 12px 10px; }
 #horizon { width: 150px; height: 150px; border-radius: 50%; }
+#list button.broken small { color: #ff9a8c; }
+#troubles { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 8px; list-style: none; }
+#troubles[hidden] { display: none; }
+#troubles li { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 4px; background: #8f2a1e; color: #fff; }
 #numbers { display: grid; grid-template-columns: auto 1fr; gap: 1px 8px; font-size: 13px; align-content: center; }
 #numbers dt { color: var(--soft); }
 #numbers dd { text-align: right; font-variant-numeric: tabular-nums; }

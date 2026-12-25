@@ -79,6 +79,13 @@ public:
     Vec3 hook() const;
     // Pulls there with this force, N, NED, from the next step on.
     void pull(const Vec3& force);
+    // Pulls at the outer end of the right wing with this force, N, in body axes, from the next step on.
+    void tear(const Vec3& force);
+    // Turns the fuel of an engine off, or starts it again. An engine with its fuel off has to be told so before every step.
+    void letRun(int engine, bool on);
+    // Adds fuel, or takes some out, from all tanks alike.
+    void addFuel(double kilograms);
+    double mass() const; // kg
     // The height of the ground below, metres above sea level.
     void setGround(double height) { ground_ = height; }
     // Advances one kStep with these controls.
@@ -91,6 +98,7 @@ public:
 
 private:
     struct Impl;
+    void bindForces();
     void startEngines();
     void keepEnginesTurning();
     void read();

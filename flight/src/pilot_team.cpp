@@ -110,7 +110,7 @@ const Traffic* share(const std::vector<const Traffic*>& members, const std::vect
 
 Reply Pilot::flyTogether(TeamOrder order)
 {
-    if (model_.glider || towSpeed_ > 0) return {false, "not with a glider, nor with one on the rope"};
+    if (std::string no = unfit(); !no.empty()) return {false, std::move(no)};
     using T = TeamTactic;
     const T what = order.tactic;
     const auto is = [&](std::initializer_list<T> list) { return std::find(list.begin(), list.end(), what) != list.end(); };

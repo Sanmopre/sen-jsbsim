@@ -2,7 +2,7 @@
 import { Cesium } from './cesium.js';
 
 const { BlendingState, BoundingSphere, Buffer, BufferUsage, Color, ComponentDatatype, DrawCommand, IndexDatatype, Matrix4, Pass, PrimitiveType, RenderState, ShaderProgram, VertexArray } = Cesium;
-const PLACES = { position: 0, normal: 1, color: 2 };
+const PLACES = { position: 0, normal: 1, color: 2, size: 3 };
 
 const VERTEX = `
 in vec3 position;
@@ -14,7 +14,9 @@ out vec3 v_normal;
 in vec4 color;
 out vec4 v_colour;
 #endif
-uniform float u_size;
+#ifdef DOTS
+in float size;
+#endif
 void main() {
     gl_Position = czm_modelViewProjection * vec4(position, 1.0);
 #ifdef LIT
@@ -25,7 +27,7 @@ void main() {
 #endif
 #ifdef DOTS
     // At least a few pixels wide, so that they show from far away.
-    gl_PointSize = max(4.0, u_size * 0.5 * czm_viewport.w * czm_projection[1][1] / gl_Position.w);
+    gl_PointSize = max(4.0, size * 0.5 * czm_viewport.w * czm_projection[1][1] / gl_Position.w);
 #endif
 }`;
 
@@ -103,7 +105,7 @@ export class Stage {
         const defines = `${lit ? '#define LIT\n' : ''}${vertexColors ? '#define COLOURS\n' : ''}${dots ? '#define DOTS\n' : ''}`;
         const colour = new Color();
         const u_colour = () => { const { color: { r, g, b }, opacity } = material; return Object.assign(colour, { red: r, green: g, blue: b, alpha: opacity }); };
-        const uniformMap = { u_colour, u_size: () => material.size ?? 1, u_up: () => this.up, u_sun: () => this.sun };
+        const uniformMap = { u_colour, u_up: () => this.up, u_sun: () => this.sun };
         return new DrawCommand({
             owner: this, cull: false, modelMatrix: new Matrix4(), boundingVolume: new BoundingSphere(), uniformMap,
             primitiveType: object.isPoints ? PrimitiveType.POINTS : object.isLineSegments ? PrimitiveType.LINES : object.isLine ? PrimitiveType.LINE_STRIP : PrimitiveType.TRIANGLES,

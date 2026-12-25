@@ -119,7 +119,7 @@ double Pilot::entryLoad(Figure f) const
 
 Reply Pilot::flyFigures(const std::vector<Figure>& figures, bool toTheRight)
 {
-    if (model_.glider || towSpeed_ > 0) return {false, "not with a glider, nor with one on the rope"};
+    if (std::string no = unfit(); !no.empty()) return {false, std::move(no)};
     if (figures.empty()) return {false, "which figure?"};
     if (figures.size() > 12) return {false, "no more than 12 figures at a time"};
     if (last_.fuel < 0.05 * last_.fuelCapacity) return {false, "not enough fuel for aerobatics"};
@@ -530,13 +530,13 @@ std::optional<Demand> Pilot::flyScript(const State& s, Aerobatics& a, const Auto
         }
         phase_ = "pulling out";
         const double climb = climbAngle(path), up = dot(-s.down, upOf(path));
-        const double most = kGravity * 0.85 * std::min(ap.availableLoad(s), model_.maxLoad);
+        const double most = kGravity * 0.85 * std::min(ap.availableLoad(s), able_.maxLoad);
         d.lift = upOf(path) * clamp(kGravity * std::cos(climb) + 1.2 * v * (0.03 - climb), 0.3 * kGravity, most);
         d.holdVertical = false;
-        d.maxRollRate = 0.8 * model_.rollRate;
-        d.loadOnset = 0.4 * model_.maxLoad;
+        d.maxRollRate = 0.8 * able_.rollRate;
+        d.loadOnset = 0.4 * able_.maxLoad;
         d.airspeed = tasFor(s, model_.cruiseSpeed);
-        if (climb > -0.05 && up > 0.98) {
+        if (climb > (powerless_ ? -0.15 : -0.05) && up > 0.98) {
             ++a.piece;
             return {};
         }

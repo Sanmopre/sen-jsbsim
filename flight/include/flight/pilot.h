@@ -3,6 +3,7 @@
 #include "flight/airframe.h"
 #include "flight/autopilot.h"
 #include "flight/model.h"
+#include "flight/systems.h"
 #include "flight/terrain.h"
 
 #include <optional>
@@ -147,6 +148,11 @@ public:
     bool smoke() const { return smoke_; }
     // Stop what you are doing and fly straight and level.
     Reply levelOff();
+
+    // Something broke or works again. The pilot stops what the aircraft can no longer do, and refuses it from then on.
+    void setLimits(const Limits& limits);
+    // Passes on what somebody else on board says.
+    void tell(std::string text) { say(std::move(text)); }
 
     // The task for the aircraft from now on, before it flies for the first time.
     void takeOver(const State& state);
@@ -343,6 +349,7 @@ private:
     std::vector<Piece> script(Figure figure, double sign) const;
     // From whatever this is back to straight and level.
     void rescue();
+    static bool isOdd(const State& s); // on its back, or steeply up or down
     void beginScript(const State& s, Aerobatics& a) const;
     std::optional<Demand> flyScript(const State& s, Aerobatics& a, const Autopilot& ap, double dt); // nothing once it is over
     // Follow the acceleration `wanted` across the path, with the head of the pilot towards `up`: also inverted or on the side.
@@ -376,9 +383,13 @@ private:
     double limitedSpeed(const State& s, double calibrated) const;
     double turnRadius(double trueSpeed, double bank) const;
     void become(Task task);
+    // Why nothing special can be flown now, or nothing if it can. `engineOnly`: only a glider or a rope is in the way.
+    std::string unfit(bool engineOnly = false) const;
+    void breakOff();
     void say(std::string text) { news_.push_back(std::move(text)); }
 
     Model model_;
+    Model able_; // what it can still do to get out of a dive, when model_ has the lower limits of a broken aircraft
     Task task_ = Cruise{};
     Overhead overhead_;
     double altitude_ = 0;
@@ -405,6 +416,10 @@ private:
     bool lowFuel_ = false;
     double bubble_ = 220;       // m that a duel keeps between aircraft, for the next step only
     bool smoke_ = false;
+    double mostSpeed_ = 1e9;    // calibrated, m/s, with what is broken
+    std::string trouble_;       // what is broken, or empty
+    double pushed_ = 0;         // m/s^2 to the left, by something broken
+    bool powerless_ = false;    // no engine runs any more
     double towSpeed_ = 0;       // the most while towing, 0 if not
     bool landing_ = false;      // a glider close to the ground
     bool followed_ = false;     // somebody flies formation on this one

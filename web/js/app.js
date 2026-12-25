@@ -2,7 +2,7 @@
 import { CameraPanel } from './cameras.js';
 import { Fleet } from './fleet.js';
 import { World } from './world.js';
-import { kindOf } from './catalog.js';
+import { kindOf, troublesOf } from './catalog.js';
 import { Flying } from './flying.js';
 import { choice, setChoice } from './ground.js';
 import { gamepad, setTaste, taste } from './hand.js';
@@ -262,7 +262,8 @@ function showInstruments() {
     for (const [name, row] of rows) {
         const a = fleet.aircraft.get(name);
         write(row.children[1], `${a.instruments.speedKt.toFixed(0)} kt  ${(a.instruments.altitudeFt / 1000).toFixed(1)}k ft`);
-        write(row.children[2], mission(a));
+        write(row.children[2], [...troublesOf(a), mission(a)].join(', '));
+        row.classList.toggle('broken', Boolean(a.troubles?.length));
     }
     for (const [name, row] of contactRows) {
         const i = fleet.contacts.get(name)?.instruments;
@@ -273,8 +274,17 @@ function showInstruments() {
     const values = Object.values(NUMBERS);
     [...$('numbers').querySelectorAll('dd')].forEach((dd, i) => write(dd, values[i](a.instruments)));
     write($('task'), selected.size === 1 ? mission(a) : `Orders go to all of them. Instruments: ${a.name}.`);
+    showTroubles(selected.size === 1 ? troublesOf(a) : []);
     drawHorizon($('horizon'), a.instruments);
     if ($('moving').open) moving.refresh(a);
+}
+
+function showTroubles(list) {
+    const box = $('troubles'), key = list.join();
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    box.hidden = !list.length;
+    box.replaceChildren(...list.map(text => Object.assign(document.createElement('li'), { textContent: text })));
 }
 
 function write(element, text) {
