@@ -54,6 +54,8 @@ struct Model {
     double climbRate = 10, sinkRate = 10; // m/s
     double courseGain = 0.3;             // 1/s, turn rate per radian of course error
 
+    int engines = 1;
+
     // Throttle.
     double dryThrottle = 1;              // lever position of the most thrust without afterburner
     bool afterburner = false;

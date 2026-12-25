@@ -65,6 +65,8 @@ protected:
     Reply dropFlaresImpl(u32 count) override;
     Reply fireMissileImpl(const std::string& target) override;
     Reply fireBulletsImpl(u32 count) override;
+    Reply failImpl(const Failure& failure, u32 engine) override;
+    Reply repairImpl() override;
     Reply levelOffImpl() override;
 
 private:

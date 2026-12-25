@@ -259,6 +259,9 @@ test('every tool reaches the aircraft', async () => {
     assert.deepEqual(await last('mock_fight', { aircraft: ['viper1'], rivals: ['viper2'] }), [['viper1', 'mockFight', ['viper2']]]);
     assert.deepEqual(await last('evade', { aircraft: ['herky'], rivals: two }), [['herky', 'evade', two]]);
     assert.deepEqual(await last('drop_flares', { aircraft: two, count: 3 }), [['viper1', 'dropFlares', 3], ['viper2', 'dropFlares', 3]]);
+    assert.deepEqual(await last('break_something', { aircraft: ['viper1'], failure: 'engineFire', engine: 2 }), [['viper1', 'fail', 'engineFire', 2]]);
+    assert.deepEqual(await last('break_something', { aircraft: ['viper1'], failure: 'fuelLeak' }), [['viper1', 'fail', 'fuelLeak', 0]]);
+    assert.deepEqual(await last('repair', { aircraft: two }), [['viper1', 'repair'], ['viper2', 'repair']]);
     assert.deepEqual(await last('fire_missile', { aircraft: two, target: 'viper2' }), [['viper1', 'fireMissile', 'viper2']]);
     assert.deepEqual(await last('fire_bullets', { aircraft: two }), [['viper1', 'fireBullets', 20], ['viper2', 'fireBullets', 20]]);
     const [[, , route, repeat]] = await last('fly_route', { aircraft: ['viper1'], points: [{ latitude: 37, longitude: -7, altitude_ft: 9000 }, { relative_to: 'herky', bearing_deg: 90, distance_km: 10 }] });

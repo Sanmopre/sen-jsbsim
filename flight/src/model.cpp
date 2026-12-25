@@ -87,8 +87,10 @@ Model loadModel(const std::filesystem::path& file)
     m.sinkRate = cruise.required("descent-fpm", kFoot / 60);
     m.courseGain = cruise.required("course-gain");
 
+    m.engines = m.glider ? 0 : 1;
     if (auto* e = root->FindElement("engine")) {
         const Reader engine(e, where + " <engine>");
+        if (e->HasAttribute("count")) m.engines = int(e->GetAttributeValueAsNumber("count"));
         engine.number("dry-throttle", m.dryThrottle);
         m.afterburner = m.dryThrottle < 1;
         engine.number("throttle-range", m.throttleRange);

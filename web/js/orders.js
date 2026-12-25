@@ -1,6 +1,6 @@
 // Everything that an aircraft can be told to do, for the menu. Each order has a `title`, and show(app, box) that fills `box` with
 // what else it needs and may return { renew() } for when somebody comes or goes.
-import { EXERCISES, FIGURES, FORMATIONS, SEARCHES, SMOKES, TACTICS, places } from './catalog.js';
+import { EXERCISES, FAILURES, FIGURES, FORMATIONS, SEARCHES, SMOKES, TACTICS, places } from './catalog.js';
 import { RIVALS, fill, form, number, options, otherSide, others, pointPicker, side as sideOf } from './forms.js';
 import { display, team } from './team_orders.js';
 
@@ -51,8 +51,30 @@ export function orders(app) {
             'One tactic': each(TACTICS, (id, title) => ({ title, whom: true, show: (app, box) => tactic(app, box, id) })),
         },
         Team: { '': team(app) },
+        Failures: { '': {
+            ...each(FAILURES, (id, { name }) => ({ title: name, off: aircraft.some(a => canFail(a, id)) ? '' : 'not with this model', show: (app, box) => failure(app, box, id) })),
+            chance: plain('Something at random', 'Break something', 'fail', name => anyFailure(app.fleet.aircraft.get(name)), 'Each aircraft gets a failure of its own.'),
+            repair: plain('Repair', 'Repair everything', 'repair', [], 'Everything works again, and the fuel that leaked out is back.'),
+        } },
         Display: { '': display(app), Smoke: each(SMOKES, (id, title) => ({ ...plain(id === 'off' ? title : `${title} smoke`, id === 'off' ? 'Stop the smoke' : 'Let it out', 'setSmoke', [id]) })) },
     };
+}
+
+const canFail = ({ model }, id) => model.failures?.includes(id);
+
+// One of those that it does not have yet.
+function anyFailure({ model, troubles = [] }) {
+    const left = (model.failures ?? []).filter(id => FAILURES[id].engine || !troubles.some(t => t.failure === id));
+    return [left[Math.floor(Math.random() * left.length)] ?? 'engineFailure', 0];
+}
+
+function failure(app, box, id) {
+    const { note, engine } = FAILURES[id], able = () => app.names().filter(n => canFail(app.fleet.aircraft.get(n), id));
+    const most = engine ? Math.max(...able().map(n => app.fleet.aircraft.get(n).model.engines)) : 1;
+    const engines = { 0: 'The first that runs', ...Object.fromEntries(Array.from({ length: most }, (_, i) => [i + 1, `Engine ${i + 1}`])) };
+    form(box, `<p class="note">${note}</p>
+        <div class="row">${most > 1 ? `<label>Which <select name="engine">${options(engines)}</select></label>` : ''}<button>Break it</button></div>`,
+    e => app.order('fail', [id, Number(e.engine?.value ?? 0)], able()));
 }
 
 function heading(app, box) {

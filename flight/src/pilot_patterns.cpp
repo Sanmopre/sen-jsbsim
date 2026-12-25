@@ -46,7 +46,7 @@ Reply Pilot::holdOver(const GeoPoint& fix, double inbound, double leg, bool turn
 
 Reply Pilot::climbBest(double altitude)
 {
-    if (model_.glider || towSpeed_ > 0) return {false, "not with a glider, nor with one on the rope"};
+    if (std::string no = unfit(true); !no.empty()) return {false, std::move(no)};
     if (altitude < last_.position.alt + 300) return {false, "that is no climb worth the name from here"};
     const double before = altitude_;
     const Reply reply = setAltitude(altitude);
@@ -57,7 +57,7 @@ Reply Pilot::climbBest(double altitude)
 
 Reply Pilot::arriveAt(const GeoPoint& point, double seconds)
 {
-    if (model_.glider || towSpeed_ > 0) return {false, "not with a glider, nor with one on the rope"};
+    if (std::string no = unfit(true); !no.empty()) return {false, std::move(no)};
     if (!onMap(point)) return {false, "that is not a position on the map"};
     const double away = distance(last_.position, point);
     const double most = tasFor(last_, 0.93 * model_.maxSpeed);
@@ -117,7 +117,7 @@ Reply Pilot::search(Search pattern, const GeoPoint& centre, double heading, doub
 
 Reply Pilot::flyLine(std::vector<GeoPoint> points)
 {
-    if (model_.glider || towSpeed_ > 0) return {false, "not with a glider, nor with one on the rope"};
+    if (std::string no = unfit(); !no.empty()) return {false, std::move(no)};
     if (points.size() < 2) return {false, "a line needs at least two points"};
     if (points.size() > 500) return {false, "a line can have 500 points at most"};
     for (const GeoPoint& p : points) {
@@ -152,7 +152,7 @@ Reply Pilot::flyLine(std::vector<GeoPoint> points)
 
 Reply Pilot::flyExercise(Exercise exercise)
 {
-    if (model_.glider || towSpeed_ > 0) return {false, "not with a glider, nor with one on the rope"};
+    if (std::string no = unfit(); !no.empty()) return {false, std::move(no)};
     const double height = last_.heightAboveGround;
     const char* name = toString(exercise);
     if (last_.fuel < 0.05 * last_.fuelCapacity && exercise != Exercise::glide) return {false, "not enough fuel for that"};

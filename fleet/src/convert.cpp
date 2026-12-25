@@ -43,6 +43,7 @@ static_assert(static_cast<int>(SearchPattern::sector) == static_cast<int>(flight
 
 flight::Figure toFlight(Figure figure) { return static_cast<flight::Figure>(figure); }
 flight::Exercise toFlight(Exercise exercise) { return static_cast<flight::Exercise>(exercise); }
+flight::Failure toFlight(Failure failure) { return static_cast<flight::Failure>(failure); }
 flight::Search toFlight(SearchPattern pattern) { return static_cast<flight::Search>(pattern); }
 flight::Tactic toFlight(Tactic tactic) { return static_cast<flight::Tactic>(tactic); }
 
@@ -90,6 +91,8 @@ ModelInfo describe(const flight::Model& m)
     info.ceilingFt = std::round(m.ceiling / kFoot);
     info.maxLoadG = m.maxLoad;
     info.aerobatic = m.aerobatic;
+    info.engines = static_cast<u32>(m.engines);
+    for (const flight::Failure f : flight::Systems::possible(m)) info.failures.push_back(static_cast<Failure>(f));
     return info;
 }
 
@@ -123,6 +126,19 @@ Instruments readInstruments(const flight::Aircraft& aircraft)
     i.throttle = c.throttle;
     i.speedbrake = c.speedbrake;
     return i;
+}
+
+TroubleList readTroubles(const flight::Systems& systems)
+{
+    TroubleList list;
+    for (const flight::Trouble& t : systems.troubles()) {
+        Trouble trouble;
+        trouble.failure = static_cast<Failure>(t.failure);
+        trouble.engine = static_cast<u32>(t.engine + 1);
+        trouble.burning = t.burning;
+        list.push_back(trouble);
+    }
+    return list;
 }
 
 Mission readMission(const flight::Pilot& pilot)

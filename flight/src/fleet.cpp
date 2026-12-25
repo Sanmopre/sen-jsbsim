@@ -42,7 +42,7 @@ Start before(const Start& start, double trueSpeed)
 
 Aircraft::Aircraft(std::string name, const Model& model, const std::string& jsbsimRoot, const Start& start,
                    const Weather& weather, std::uint32_t seed)
-    : name_(std::move(name)), model_(model), airframe_(model, jsbsimRoot, seed), autopilot_(model), pilot_(model)
+    : name_(std::move(name)), model_(model), airframe_(model, jsbsimRoot, seed), autopilot_(model), pilot_(model), systems_(model)
 {
     airframe_.start(start, weather);
     Start early = before(start, norm(airframe_.state().velocity));
@@ -59,6 +59,29 @@ Aircraft::Aircraft(std::string name, const Model& model, const std::string& jsbs
     pilot_.takeNews();
     shown_ = 0;
     span_ = airframe_.property("metrics/bw-ft") * kFoot;
+}
+
+Reply Aircraft::fail(Failure failure, int engine)
+{
+    if (std::string wrong = systems_.fail(failure, engine, state()); !wrong.empty()) return {false, std::move(wrong)};
+    return {true, toString(failure)};
+}
+
+void Aircraft::adapt()
+{
+    if (known_ == systems_.changes()) return;
+    known_ = systems_.changes();
+    const Limits limits = systems_.limits();
+    pilot_.setLimits(limits);
+    autopilot_.setModel(limits.able);
+}
+
+Reply Aircraft::repair()
+{
+    if (systems_.troubles().empty()) return {false, "nothing is broken"};
+    systems_.repair(airframe_);
+    adapt(); // so that the next order finds it well
+    return {true, "everything works again"};
 }
 
 Reply Aircraft::dropFlares(int count)
@@ -159,9 +182,12 @@ void Aircraft::step(const std::vector<Traffic>& traffic, Terrain* terrain)
         untilLook_ = kLookPeriod;
         pilot_.see(lookAhead(*terrain, state(), model_), terrain);
     }
+    adapt();
     demand_ = pilot_.fly(airframe_.state(), traffic, name_, autopilot_, Airframe::kStep);
     controls_ = autopilot_.update(airframe_.state(), demand_, Airframe::kStep);
-    airframe_.step(controls_);
+    systems_.step(airframe_, Airframe::kStep);
+    for (std::string& text : systems_.takeNews()) pilot_.tell(std::move(text));
+    airframe_.step(systems_.pass(controls_, Airframe::kStep));
     feelGround(terrain);
     shown_ += Airframe::kStep;
 }
@@ -270,7 +296,7 @@ void Fleet::stepRopes()
     std::vector<std::pair<std::string, std::string>> off; // who, and the news
     for (const Rope& r : ropes_) {
         Aircraft *tug = find(r.tug), *glider = find(r.glider);
-        if (!tug || !glider || !glider->pilot().onRope()) {
+        if (!tug || !glider || !glider->pilot().onRope() || tug->systems().powerless()) {
             off.emplace_back(tug ? r.tug : r.glider, "the rope is off");
             continue;
         }
@@ -378,7 +404,7 @@ void Fleet::findCrashes()
     for (const auto& [name, a] : aircraft_) {
         const State& s = a->state();
         if (a->grounded()) {
-            const bool gently = a->model().glider && s.velocity.z < 5 && std::abs(s.roll) < 0.4;
+            const bool gently = (a->model().glider || a->systems().powerless()) && s.velocity.z < 5 && std::abs(s.roll) < 0.4;
             if (gently) landings_.push_back(name);
             else found.push_back({{name}, s.position, s.velocity});
         }

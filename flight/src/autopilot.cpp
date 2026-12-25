@@ -15,6 +15,13 @@ double Autopilot::availableLoad(const State& s) const
     return clamp(s.load + slope * (0.92 * model_.maxAlpha - s.alpha), 0.5, model_.maxLoad);
 }
 
+void Autopilot::setModel(const Model& model)
+{
+    // Nothing pulls to one side any more: do not go on holding against it.
+    if (model.roll.i < model_.roll.i) rollIntegral_ = 0;
+    model_ = model;
+}
+
 Controls Autopilot::update(const State& s, const Demand& d, double dt)
 {
     const Vec3 path = normalized(s.airVelocity, s.forward);

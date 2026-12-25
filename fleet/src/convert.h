@@ -22,6 +22,7 @@ double toBearing(double radians);
 flight::Side toFlight(Side side);
 flight::Figure toFlight(Figure figure);
 flight::Exercise toFlight(Exercise exercise);
+flight::Failure toFlight(Failure failure);
 flight::Search toFlight(SearchPattern pattern);
 flight::Tactic toFlight(Tactic tactic);
 flight::TeamOrder toFlight(const TeamOrder& order);
@@ -30,6 +31,7 @@ flight::Start toFlight(const Start& start, const flight::Model& model);
 
 ModelInfo describe(const flight::Model& model);
 Instruments readInstruments(const flight::Aircraft& aircraft);
+TroubleList readTroubles(const flight::Systems& systems);
 Mission readMission(const flight::Pilot& pilot);
 Reply toReply(const flight::Reply& reply);
 
