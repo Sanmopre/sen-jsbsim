@@ -40,6 +40,7 @@ throttle and gear. You say what to do, from a web page or in plain language, and
 - [The commander](docs/commander.md): orders in plain language, and choosing the language model, also one on your computer.
 - [On the sen bus](docs/bus.md): what is published, how to show it in Iris, and how to command it from another program.
 - [Plan and design](planning.md): how it works inside, what is where, the decisions, and how it is tested.
+- [Ideas](ideas.md): what could come next. Nothing in it is decided.
 
 ## Download and play
 
