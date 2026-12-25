@@ -1,6 +1,7 @@
 # Ideas
 
-What could be added to the fleet. Nothing here is decided or started; [planning.md](planning.md) has what is built. Written on
+What could be added to the fleet. Nothing here is decided. Part of it has been built since, such as most manoeuvres and tactics, the
+cameras, the terrain from Iris, recordings, missiles in the picture and the 2D map; [planning.md](planning.md) has what is there. Written on
 23 December 2026, after reading this repository, its RPR FOM files, JSBSim 1.3.1 and the documentation of Iris.
 
 **Sizes** are guesses: **S** is one small change, **M** has several parts, **L** is a project of its own.
