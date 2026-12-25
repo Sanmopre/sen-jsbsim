@@ -35,20 +35,17 @@ const OTHERS = [
 ];
 
 const members = f => Array.from({ length: f.count }, (_, i) => `${f.name}${i + 1}`);
-// Places for a person: not the leader of a flight, whom others follow.
-export const SEATS = { blue: 'lince4', red: 'zorro3' };
 export const team = colour => FLIGHTS.filter(f => f.team === colour).flatMap(members);
 
-// `seat` is one of them that a person flies: { name, model }. It gets no orders.
 // say(text) tells the audience what is going on. pause(seconds) resolves later; it rejects when the scenario is stopped.
-export async function play(fleet, say, pause, { fightSeconds = 200, flyPastSeconds = 90, seat } = {}) {
+export async function play(fleet, say, pause, { fightSeconds = 200, flyPastSeconds = 90 } = {}) {
     const refused = [];
     const spawn = async start => {
         const reply = await fleet.spawn(start);
         if (!reply.accepted) throw new Error(reply.message);
     };
     const order = async (name, method, ...args) => {
-        if (!fleet.aircraft.has(name) || name === seat?.name) return;
+        if (!fleet.aircraft.has(name)) return;
         const reply = await fleet.order(name, method, ...args);
         if (!reply.accepted) refused.push(`${name}: ${reply.message}`);
     };
@@ -66,7 +63,7 @@ export async function play(fleet, say, pause, { fightSeconds = 200, flyPastSecon
         for (const [i, name] of members(f).entries()) {
             const [right, behind, above] = i ? FORMATIONS[f.shape](i - 1, f.space) : [0, 0, 0];
             const at = pointFrom(lead, headingDeg + 90 + (Math.atan2(behind, right) * 180) / Math.PI, Math.hypot(right, behind));
-            await spawn({ name, model: name === seat?.name ? seat.model : f.model, team: f.team, latitudeDeg: at.lat, longitudeDeg: at.lon, altitudeFt: f.altitudeFt + above / 0.3048, headingDeg });
+            await spawn({ name, model: f.model, team: f.team, latitudeDeg: at.lat, longitudeDeg: at.lon, altitudeFt: f.altitudeFt + above / 0.3048, headingDeg });
             await fleet.until(() => fleet.aircraft.has(name), 5);
             if (i) await order(name, 'joinFormation', leader, right, behind, above);
             else await order(leader, 'flyRoute', [{ latitudeDeg: MEETING.lat, longitudeDeg: MEETING.lon, altitudeFt: 0, speedKt: 0 }], false);

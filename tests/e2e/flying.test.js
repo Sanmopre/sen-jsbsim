@@ -1,4 +1,4 @@
-// A person flies: the cockpit view, gamepad, joystick and keyboard, and the mock fights. Set SHOTS to a folder to keep pictures.
+// A person flies, and sees the aircraft from behind: gamepad, joystick and keyboard, in a mock fight or not. Set SHOTS to a folder to keep pictures.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -33,32 +33,36 @@ after(async () => {
 const shot = async name => { if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `${name}.png`) }); };
 const seen = name => fleet.aircraft.get(name).instruments;
 const task = name => fleet.aircraft.get(name)?.mission.task ?? '';
-const flown = () => page.evaluate(() => fleetPage.app.cockpit.name);
+const flown = () => page.evaluate(() => fleetPage.app.flying.name);
 const pad = change => page.evaluate(({ axes, buttons = {}, ...rest }) => {
     Object.assign(globalThis.pad, rest);
     if (axes) globalThis.pad.axes = axes;
     for (const [i, value] of Object.entries(buttons)) globalThis.pad.buttons[i] = { pressed: value > 0.5, value };
 }, change);
 const press = async button => { await pad({ buttons: { [button]: 1 } }); await sleep(0.3); await pad({ buttons: { [button]: 0 } }); await sleep(0.2); };
-const open = async what => {
+const open = async name => {
     await page.getByRole('button', { name: 'Fly yourself' }).click();
-    if (what) await page.locator('#fly').getByLabel('Flight').selectOption(what);
+    if (name) await page.locator('#fly').getByLabel('Aircraft').selectOption(name);
 };
+const names = () => [...fleet.aircraft.keys()].sort();
 const fly = () => page.locator('#fly').getByRole('button', { name: 'Fly', exact: true }).click();
 
 test('taking over an aircraft with a gamepad', async () => {
     await open();
-    assert.ok(await page.locator('#fly [value=chosen]').isDisabled(), 'nobody is chosen yet');
+    const before = names();
+    assert.deepEqual(await page.locator('#fly [name=name] option').evaluateAll(all => all.map(o => o.value).sort()), before);
     assert.match(await page.locator('#fly_pad').textContent(), /No gamepad/);
     await page.locator('#fly').getByRole('button', { name: 'Close' }).click();
     await page.locator('#list button').filter({ hasText: 'viper1' }).click();
     await pad({ connected: true });
-    await open('chosen');
+    await open();
+    assert.equal(await page.locator('#fly').getByLabel('Aircraft').inputValue(), 'viper1', 'the chosen one is proposed');
     await page.waitForFunction(() => /Test pad/.test(document.querySelector('#fly_pad').textContent));
     await shot('dialog');
     await fly();
     await fleet.until(() => task('viper1') === 'flown by hand', 5);
     assert.equal(await flown(), 'viper1');
+    assert.deepEqual(names(), before, 'nobody came or went');
     assert.ok(!(await page.locator('header').isVisible()) && (await page.locator('#hud').isVisible()));
 
     // The stick to the right rolls it, and towards the pilot pulls.
@@ -77,7 +81,7 @@ test('taking over an aircraft with a gamepad', async () => {
     await fleet.until(() => seen('viper1').speedbrake < 0.1, 5);
 });
 
-test('flares, bullets, a missile, looking around and the view from behind', async () => {
+test('flares, bullets, a missile, and looking around', async () => {
     const flares = fleet.flares.size;
     await press(1);
     await fleet.until(() => fleet.flares.size > flares, 5);
@@ -85,7 +89,7 @@ test('flares, bullets, a missile, looking around and the view from behind', asyn
     await fleet.until(() => [...fleet.shots.values()].some(s => !s.missile), 5);
     await pad({ buttons: { 0: 0 } });
     // A blue aircraft among neutral ones and friends has nobody to fire at, until the person picks somebody.
-    await page.evaluate(() => fleetPage.app.cockpit.aim('mustang'));
+    await page.evaluate(() => fleetPage.app.flying.aim('mustang'));
     await press(2);
     await fleet.until(() => [...fleet.shots.values()].some(s => s.missile), 5);
     const ahead = await page.evaluate(() => fleetPage.world.eye.yaw);
@@ -95,9 +99,28 @@ test('flares, bullets, a missile, looking around and the view from behind', asyn
     assert.ok(Math.abs(((aside - ahead + 540) % 360) - 180) > 30, `the head turned from ${ahead} to ${aside}`);
     await shot('aside');
     await pad({ axes: [0, 0, 0, 0] });
+    await sleep(1.5);
+    // The mouse turns the view, also with the right button, which otherwise takes it off the aircraft. The Back button puts it straight.
+    const middle = () => page.evaluate(() => { const { at } = fleetPage.world.where('viper1'), { x, y } = fleetPage.world.project(at); return [x / innerWidth, y / innerHeight]; });
+    await page.mouse.move(600, 500);
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.move(900, 500, { steps: 5 });
+    await page.mouse.up({ button: 'right' });
+    await sleep(1);
+    const dragged = await page.evaluate(() => fleetPage.world.eye.yaw), [x, y] = await middle();
+    assert.ok(Math.abs(((dragged - ahead + 540) % 360) - 180) > 60, `the mouse turned it from ${ahead} to ${dragged}`);
+    assert.ok(Math.abs(x - 0.5) < 0.05 && y > 0.5 && y < 0.8, `it is still there, at ${x}, ${y}`);
     await press(8);
-    await shot('behind');
-    assert.equal(await flown(), 'viper1', 'the other view does not end it');
+    await sleep(1.5);
+    const straight = await page.evaluate(() => fleetPage.world.eye.yaw);
+    assert.ok(Math.abs(((straight - ahead + 540) % 360) - 180) < 20, `it is behind again: ${straight}`);
+    // Held down, the right stick keeps the rival in view.
+    await pad({ buttons: { 11: 1 } });
+    await sleep(2);
+    const rival = await page.evaluate(() => { const { at } = fleetPage.world.where('mustang'), p = fleetPage.world.project(at); return { ...p, w: innerWidth, h: innerHeight }; });
+    assert.ok(rival.front && rival.x > 0 && rival.x < rival.w && rival.y > 0 && rival.y < rival.h, JSON.stringify(rival));
+    await shot('watching');
+    await pad({ buttons: { 11: 0 } });
     await press(9);
     assert.equal(await flown(), null);
     await fleet.until(() => task('viper1') !== 'flown by hand', 5);
@@ -106,7 +129,7 @@ test('flares, bullets, a missile, looking around and the view from behind', asyn
 
 test('a joystick, whose axes one has to choose', async () => {
     await pad({ mapping: '', id: 'Test stick', axes: [0, 0, 0, -0.5], buttons: {} });
-    await open('chosen');
+    await open('viper1');
     await page.waitForFunction(() => /Axis 3: -0.5/.test(document.querySelector('[name=throttleAxis]').textContent));
     await page.getByLabel('Rudder axis').selectOption('2');
     await page.getByLabel('Throttle axis').selectOption('3');
@@ -130,7 +153,7 @@ test('near the ground the pilot takes the stick, and gives it back', async () =>
     assert.ok((await fleet.spawn(start)).accepted);
     await fleet.until(() => fleet.aircraft.has('low'), 5);
     await page.waitForFunction(() => fleetPage.fleet.aircraft.has('low'));
-    await page.evaluate(() => { fleetPage.select(['low']); fleetPage.app.cockpit.enter('low'); });
+    await page.evaluate(() => { fleetPage.app.fly('low'); });
     const news = [];
     fleet.addEventListener('news', ({ detail }) => { if (detail.name === 'low') news.push(detail.text); });
     await page.keyboard.down('ArrowUp');
@@ -145,12 +168,12 @@ test('near the ground the pilot takes the stick, and gives it back', async () =>
     assert.equal(await flown(), 'low');
 });
 
-test('an aircraft that goes away ends it, and offers another go', async () => {
+test('an aircraft that goes away ends it, and nothing else begins', async () => {
     await fleet.remove('low');
-    await page.waitForFunction(() => !fleetPage.app.cockpit.name);
-    await page.locator('#fly_ended').waitFor({ timeout: 6000 });
-    assert.match(await page.locator('#fly_ended').textContent(), /low is gone/);
-    await page.locator('#fly').getByRole('button', { name: 'Close' }).click();
+    await page.waitForFunction(() => !fleetPage.app.flying.name);
+    await page.locator('#hint', { hasText: /low is gone/ }).waitFor({ timeout: 6000 });
+    assert.equal(await page.locator('#fly').isVisible(), false);
+    assert.ok(await page.locator('header').isVisible());
 });
 
 test('whoever stays behind the other wins the round', async () => {
@@ -160,38 +183,53 @@ test('whoever stays behind the other wins the round', async () => {
     await page.waitForFunction(() => ['ahead', 'after'].every(n => fleetPage.fleet.aircraft.has(n)));
     await page.evaluate(() => {
         globalThis.said = [];
-        const { cockpit } = fleetPage.app, say = cockpit.say.bind(cockpit);
-        cockpit.say = (text, ...rest) => { globalThis.said.push(text); say(text, ...rest); };
-        fleetPage.select(['after']);
-        cockpit.enter('after', ['ahead']);
+        const { flying } = fleetPage.app, say = flying.say.bind(flying);
+        flying.say = (text, ...rest) => { globalThis.said.push(text); say(text, ...rest); };
     });
+    // Its pilot was in a mock fight, so whoever takes over is in it too.
+    assert.ok((await fleet.order('after', 'mockFight', ['ahead'])).accepted);
+    await page.waitForFunction(() => fleetPage.fleet.aircraft.get('after').mission.task === 'mock fight');
+    await page.evaluate(() => fleetPage.app.fly('after'));
+    // Its pilot hurried after the other one. Without less throttle it would fly past.
+    await page.keyboard.down('s');
+    await fleet.until(() => seen('after').throttle < 0.45, 10);
+    await page.keyboard.up('s');
     await sleep(8);
     await shot('tail');
     await page.waitForFunction(() => globalThis.said.includes('This round is yours'), null, { timeout: 25000 });
-    // The other way round it is theirs.
-    await page.evaluate(() => { fleetPage.app.cockpit.leave(); fleetPage.select(['ahead']); fleetPage.app.cockpit.enter('ahead', ['after']); });
-    await page.waitForFunction(() => globalThis.said.includes('This round is theirs'), null, { timeout: 25000 });
+    // The pilot fights on afterwards, and whoever takes over the other one has a rival behind.
+    await page.keyboard.press('Escape');
+    await fleet.until(() => task('after') === 'mock fight', 5);
+    assert.ok((await fleet.order('ahead', 'levelOff')).accepted);
+    await page.evaluate(() => fleetPage.app.fly('ahead'));
+    await page.waitForFunction(() => globalThis.said.includes('This round is theirs'), null, { timeout: 60000 });
     await page.keyboard.press('Escape');
 });
 
-test('alone and one against one, one sits in the cockpit and stays there', async () => {
-    for (const [what, size] of [['free', 1], ['duel', 2]]) {
-        await open(what);
-        await fly();
-        await page.waitForFunction(() => fleetPage.app.cockpit.name === 'pilot1', null, { timeout: 30000 });
-        await sleep(1.5); // the page looks at everybody once the first ones are there
-        assert.equal(await page.evaluate(() => fleetPage.world.view), 'cockpit', what);
-        assert.equal(fleet.aircraft.size, size);
-        await page.keyboard.press('Escape');
+test('every model can be taken over, also while flying another one', { timeout: 120000 }, async () => {
+    for (const [i, { id }] of fleet.models.entries()) {
+        const reply = await fleet.spawn({ name: `one_${id}`, model: id, team: 'neutral', latitudeDeg: 47.8 + 0.02 * i, longitudeDeg: 11.5, altitudeFt: 9000, headingDeg: 90 });
+        assert.ok(reply.accepted, reply.message);
     }
+    const all = fleet.models.map(({ id }) => `one_${id}`);
+    await page.waitForFunction(all => all.every(n => fleetPage.fleet.aircraft.has(n)), all);
+    for (const [i, name] of all.entries()) {
+        await page.evaluate(name => fleetPage.app.fly(name), name);
+        await fleet.until(() => task(name) === 'flown by hand', 5);
+        assert.equal(await page.evaluate(() => fleetPage.world.view), 'behind', name);
+        if (i) await fleet.until(() => task(all[i - 1]) !== 'flown by hand', 5);
+    }
+    await page.keyboard.press('Escape');
+    for (const name of all) await fleet.remove(name);
 });
 
-test('two against two, with rounds, and the pilot fights on afterwards', async () => {
-    await open('pairs');
-    await fly();
-    await page.waitForFunction(() => fleetPage.app.cockpit.name === 'pilot1', null, { timeout: 30000 });
-    assert.deepEqual([...fleet.aircraft.keys()].sort(), ['pilot1', 'rival1', 'rival2', 'wingman1']);
-    assert.deepEqual(['rival1', 'rival2', 'wingman1'].map(task), Array(3).fill('mock fight'));
+test('a seat in the mock fight over Huelva, while the scenario goes on', { timeout: 150000 }, async () => {
+    await page.evaluate(() => { fleetPage.playScenario({ fightSeconds: 60 }); });
+    await fleet.until(() => fleet.aircraft.size === 23 && fleet.aircraft.has('lince4'), 60);
+    await page.waitForFunction(() => fleetPage.fleet.aircraft.size === 23);
+    const before = names();
+    await page.evaluate(() => fleetPage.app.fly('lince4'));
+    await fleet.until(() => task('lince4') === 'flown by hand', 5);
     // T still reaches the radio, so that one can talk while flying.
     assert.deepEqual(await page.evaluate(() => {
         const { radio } = fleetPage, talk = radio.talk, heard = [];
@@ -200,23 +238,19 @@ test('two against two, with rounds, and the pilot fights on afterwards', async (
         radio.talk = talk;
         return heard;
     }), [true, false]);
-    await sleep(6);
-    await shot('fight');
-    await page.keyboard.press('Escape');
-    await fleet.until(() => task('pilot1') === 'mock fight', 5);
-    assert.equal(await page.locator('#fly').isVisible(), false);
-});
-
-test('a seat in the big fight over Huelva', { timeout: 120000 }, async () => {
-    await open('huelva');
-    await page.locator('#fly').getByLabel('Aircraft').selectOption('f15');
-    await fly();
-    await page.waitForFunction(() => fleetPage.app.cockpit.name === 'lince4', null, { timeout: 60000 });
-    assert.equal(fleet.aircraft.get('lince4').model.id, 'f15');
-    await fleet.until(() => fleet.aircraft.size === 23 && task('lince4') === 'flown by hand', 20);
+    // The scenario orders everybody to fight, also the one that a person flies, who keeps it.
+    await fleet.until(() => task('zorro1') === 'mock fight', 90);
     await sleep(3);
     await shot('huelva');
+    assert.equal(await flown(), 'lince4');
+    assert.equal(task('lince4'), 'flown by hand');
+    assert.equal(await page.evaluate(() => fleetPage.world.view), 'behind');
+    assert.deepEqual(names(), before, 'nobody came or went');
+    // Another one in the middle of it.
+    await page.evaluate(() => fleetPage.app.fly('zorro3'));
+    await fleet.until(() => task('zorro3') === 'flown by hand' && task('lince4') === 'mock fight', 5);
     await page.keyboard.press('Escape');
+    await fleet.until(() => task('zorro3') === 'mock fight', 5);
 });
 
 test('nothing went wrong on the page', () => assert.deepEqual(problems, []));
