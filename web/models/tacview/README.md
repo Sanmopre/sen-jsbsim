@@ -9,7 +9,7 @@ The 3D models in this folder are from the [Tacview public repository](https://gi
 - **Changes:** none. The files are only packed: `gunzip` gives the original, byte for byte.
 
 They are data that the web page reads when it runs, and not part of its code, which is under the Apache License 2.0. The page itself
-adds colours, propellers, landing gear and flames, and cuts out the flaps and rudders so that they can move: see
+adds one plain colour for each force, propellers, landing gear and flames, and cuts out the flaps and rudders so that they can move: see
 [shapes.js](../../js/shapes.js) and [model.js](../../js/model.js).
 
 | File | Shown as |

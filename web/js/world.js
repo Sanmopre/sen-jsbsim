@@ -145,7 +145,7 @@ export class World {
             const plane = this.#planes.get(this.#follow);
             const near = (plane?.shape.length ?? 15) * 5;
             if (view === 'behind') Object.assign(this.#look, { turn: 0, tilt: 12 * RAD, away: near });
-            else if (this.#look.tilt > 80 * RAD || this.#look.away > 20000) Object.assign(this.#look, { turn: 30 * RAD, tilt: 22 * RAD, away: plane ? near * 2.5 : this.#look.away });
+            else if (this.#look.tilt > 80 * RAD || this.#look.away > 20000) Object.assign(this.#look, { turn: 30 * RAD, tilt: 22 * RAD, away: plane ? near * 1.5 : this.#look.away });
         }
     }
 
@@ -281,7 +281,7 @@ export class World {
             const aircraft = this.fleet.find(name);
             const away = eye.distanceTo(plane.group.position);
             // Far away the shape is drawn larger than life, so that its attitude can still be seen.
-            plane.zoom = Math.max(1, (away * 0.026) / plane.shape.length);
+            plane.zoom = Math.max(1, (away * 0.036) / plane.shape.length);
             plane.group.scale.setScalar(plane.zoom);
             plane.group.visible = !flat; // the symbol stands for it
             plane.shape.update(aircraft.parts ?? [], aircraft.instruments.afterburner, seconds, aircraft.troubles);
@@ -515,8 +515,9 @@ export class World {
                 ++n;
             }
         };
-        for (const s of ribbon) if (s.time < shown) put(s.at, s.wing, Math.min(1, (shown - s.time) / (LONGEST * 420)));
-        put(group.position, new Vector3(1, 0, 0).applyQuaternion(group.quaternion), 0);
+        const tail = plane.shape.length * plane.zoom * 0.5; // it starts there, so that it hides nothing of the aircraft
+        for (const s of ribbon) if (s.time < shown && s.at.distanceTo(group.position) > tail) put(s.at, s.wing, Math.min(1, (shown - s.time) / (LONGEST * 420)));
+        put(new Vector3(0, 0, tail).applyQuaternion(group.quaternion).add(group.position), new Vector3(1, 0, 0).applyQuaternion(group.quaternion), 0);
         trail.geometry.attributes.position.needsUpdate = trail.geometry.attributes.color.needsUpdate = true;
         trail.geometry.setDrawRange(0, Math.max(0, (n / 2 - 1) * 6));
     }
@@ -608,7 +609,7 @@ export class World {
         for (const [name, { lat, lon, alt, velocity: [north, east, down], time, missile }] of this.fleet.shots) {
             let shot = this.#shots.get(name);
             if (!shot) {
-                const { group: body, dispose } = missile ? buildPlane('missile', 'neutral') : streak(this.#rod);
+                const { group: body, dispose } = missile ? buildPlane('missile') : streak(this.#rod);
                 const trail = new Line(new BufferGeometry(), new LineBasicMaterial({ color: 0xf4f4f0, transparent: true, opacity: 0.7 }));
                 trail.frustumCulled = false;
                 this.#scene.add(body, trail);
@@ -694,7 +695,10 @@ export class World {
             }
             label.classList.toggle('symbol', flat);
             label.classList.toggle('on', on);
-            plane.screen = place(label, plane.group.position, dx, dy, true);
+            // Half of the aircraft in points of the window. Close up, the label goes above it instead of over its nose.
+            const size = flat ? 0 : (plane.shape.length * plane.zoom * h) / 4 / Math.tan((this.#camera.fov / 2) * RAD) / this.#camera.position.distanceTo(plane.group.position);
+            plane.screen = place(label, plane.group.position, dx, dy - 0.6 * Math.max(0, size - 14), true);
+            if (plane.screen) plane.screen.size = size;
         }
         for (const { lines, label } of this.#frusta.values()) place(label, lines.position, 8, 6, lines.visible);
         for (const p of this.#points) {
@@ -728,10 +732,10 @@ export class World {
 
     // Who is at this point of the window: the nearest one, or else the one whose label is there.
     #at(x, y) {
-        let best = null, least = 26;
+        let best = null, least = Infinity;
         for (const [name, { screen }] of this.#planes) {
             const d = screen ? Math.hypot(screen.x - x, screen.y - y) : Infinity;
-            if (d < least) [best, least] = [name, d];
+            if (d < least && d < Math.max(26, screen.size)) [best, least] = [name, d];
         }
         const on = ({ left, right, top, bottom }) => x >= left && x <= right && y >= top && y <= bottom;
         return best ?? [...this.#planes].find(([, { screen, label }]) => screen && on(label.getBoundingClientRect()))?.[0] ?? null;

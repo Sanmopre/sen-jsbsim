@@ -28,7 +28,8 @@ here are of the aircraft that the configuration starts with, over the Alps, and 
 The wheel zooms. Shift or the right mouse button with a drag moves the view; without a drag, the right button opens the menu of an aircraft. Far away, aircraft are drawn larger than they are.
 
 The 3D models are from [Tacview](https://github.com/Vyrtuoz/Tacview), by Frantz "Vyrtuoz" Raia and contributors, under the GPL 3:
-[credits and list](../web/models/tacview/README.md). The parts in the colour of the team are the fins and the flaps, which really move.
+[credits and list](../web/models/tacview/README.md). They have no paint: each is in one plain colour that shows its force
+identifier, blue for friendly, red for opposing and gold for all others. Their flaps and rudders really move.
 Tacview has no Cessna 310 and no Schweizer 2-33, so a Diamond DA42 and an ASK 21 stand in for them. Of other programs, every vehicle,
 ship, submarine and helicopter looks like the one here.
 
@@ -304,7 +305,7 @@ With Iris running next to the fleet and `ether` switched on, the pilots know the
 **ground from Iris**. There is nothing to press. They climb in time for mountains in their way, stay about 1000 ft above them, and
 go back to the altitude that you gave them afterwards. The news say when that begins.
 
-![An F-16 that was told to fly at 6500 ft crosses the mountains north of Innsbruck at 9700 ft](images/mountains.jpg)
+![An F-16 that was told to fly at 6500 ft crosses the mountains north of Innsbruck at 9500 ft](images/mountains.jpg)
 
 Who cannot climb fast enough circles up in front of the mountains first. A light aircraft cannot get over the highest ones, and says so.
 
