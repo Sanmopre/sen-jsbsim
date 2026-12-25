@@ -9,13 +9,13 @@ export function drawHorizon(canvas, { rollDeg, pitchDeg, headingDeg }) {
     pen.translate(r, r);
     pen.rotate((-rollDeg * Math.PI) / 180);
     pen.translate(0, pitchDeg * perDegree);
-    pen.fillStyle = '#3d7fb8';
+    pen.fillStyle = shades(pen, 0, -45 * perDegree, '#7dbcf0', '#1f5fa8');
     pen.fillRect(-3 * r, -200 * perDegree, 6 * r, 200 * perDegree);
-    pen.fillStyle = '#7a5a38';
+    pen.fillStyle = shades(pen, 0, 45 * perDegree, '#94704a', '#3d2a1a');
     pen.fillRect(-3 * r, 0, 6 * r, 200 * perDegree);
     pen.strokeStyle = pen.fillStyle = '#fff';
     pen.lineWidth = 3;
-    pen.font = '17px system-ui, sans-serif';
+    pen.font = '600 17px Manrope, system-ui, sans-serif';
     pen.textBaseline = 'middle';
     line(pen, -3 * r, 0, 3 * r, 0);
     for (let p = -90; p <= 90; p += 5) {
@@ -27,7 +27,7 @@ export function drawHorizon(canvas, { rollDeg, pitchDeg, headingDeg }) {
     pen.restore();
     pen.save();
     pen.translate(r, r);
-    pen.strokeStyle = '#f2b84b';
+    pen.strokeStyle = '#ffc55c';
     pen.lineWidth = 6;
     pen.beginPath();
     for (const s of [-1, 1]) {
@@ -39,13 +39,23 @@ export function drawHorizon(canvas, { rollDeg, pitchDeg, headingDeg }) {
     pen.lineTo(3, 0);
     pen.stroke();
     pen.fillStyle = 'rgb(12 18 24 / .8)';
-    pen.fillRect(-30, r * 0.68, 60, 30);
+    pen.beginPath();
+    pen.roundRect(-31, r * 0.68, 62, 30, 15);
+    pen.fill();
     pen.fillStyle = '#fff';
-    pen.font = '600 22px system-ui, sans-serif';
+    pen.font = '700 21px Manrope, system-ui, sans-serif';
     pen.textAlign = 'center';
     pen.textBaseline = 'middle';
     pen.fillText(String(Math.round(headingDeg) % 360).padStart(3, '0'), 0, r * 0.68 + 16);
     pen.restore();
+}
+
+// From one colour at the horizon to another far from it.
+function shades(pen, from, to, near, far) {
+    const colours = pen.createLinearGradient(0, from, 0, to);
+    colours.addColorStop(0, near);
+    colours.addColorStop(1, far);
+    return colours;
 }
 
 function line(pen, x0, y0, x1, y1) {

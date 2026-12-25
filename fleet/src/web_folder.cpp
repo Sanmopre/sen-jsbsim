@@ -21,6 +21,7 @@ const char* contentType(const std::filesystem::path& file)
         {".css", "text/css; charset=utf-8"},   {".json", "application/json"},
         {".geojson", "application/json"},      {".svg", "image/svg+xml"},
         {".png", "image/png"},                 {".txt", "text/plain; charset=utf-8"},
+        {".woff2", "font/woff2"},
     };
     const auto it = types.find(file.extension().string());
     return it == types.end() ? "application/octet-stream" : it->second;
