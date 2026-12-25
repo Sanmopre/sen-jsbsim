@@ -248,7 +248,7 @@ dialog .row { justify-content: end; }
   header h1, #link:not(.lost) { display: none; }
   header button { padding: 4px 8px; }
   #picks button { padding: 0 6px; }
-  #roster .head { padding-inline: 12px 8px; }
+  #roster > .head h2 { display: none; }
   :is(#list, #others) .num { grid-column: 1 / -1; }
   #roster { width: 40vw; max-height: 34dvh; }
   #panel, #cameras { width: calc(60vw - 36px); max-height: calc(100dvh - 300px); }
