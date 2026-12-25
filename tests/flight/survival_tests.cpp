@@ -1,6 +1,6 @@
 // Many fights and many careless orders, each different: nobody may be lost, whatever the start, the weather or the order.
 //
-//   survival_tests <kind> <first seed> <last seed>      kind: huelva, low, orders, tactics or teams, and some of them over hills. A failure tells the seed that repeats it.
+//   survival_tests <kind> <first seed> <last seed>      kind: huelva, low, orders, tactics, teams or failures, and some of them over hills. A failure tells the seed that repeats it.
 #include "surveyor.h"
 
 #include "flight/fleet.h"
@@ -248,6 +248,41 @@ void teams(Sky& sky, Dice& dice)
     }
 }
 
+// Something breaks on everybody, at any moment of a fight or a figure, up to two things at once, and is repaired again. Who has no engine comes down and is
+// gone, which is fine as long as it is gently.
+void breakdowns(Sky& sky, Dice& dice)
+{
+    std::vector<std::string> names;
+    for (const Model& m : sky.fleet.models()) {
+        const int i = int(names.size());
+        names.push_back(m.id);
+        sky.add(m.id, m.id, moved({37, -7, std::max(1800.0, 0.5 * m.cruiseAltitude)}, {6000.0 * (i % 4), 6000.0 * (i / 4), 0}), dice.between(0, 6.28));
+    }
+    sky.fleet.setWeather({{dice.between(-10, 10), dice.between(-10, 10), 0}, dice.between(0, 2)});
+    for (int k = 0; k < 12; ++k) {
+        for (const std::string& name : names) {
+            Aircraft* a = sky.fleet.find(name);
+            if (!a) continue;
+            const std::string& other = names[dice.below(unsigned(names.size()))];
+            switch (dice.below(5)) {
+            case 0: a->pilot().flyFigure(Figure(dice.below(kFigures)), dice.below(2) == 0); break;
+            case 1: if (name != other && sky.fleet.find(other)) a->pilot().mockFight({other}); break;
+            case 2: if (name != other && sky.fleet.find(other)) a->pilot().joinFormation(other, 80, 80, 0); break;
+            case 3: a->pilot().setHeading(dice.between(0, 6.28), Side::shortest); break;
+            default: a->pilot().hardTurn(dice.between(0, 6.28), Side::left, 3); break;
+            }
+        }
+        sky.fly(dice.between(2, 12));
+        for (const std::string& name : names)
+            if (Aircraft* a = sky.fleet.find(name)) {
+                if (dice.below(3) == 0) a->repair();
+                else if (a->systems().troubles().size() < 2) note(sky, a->fail(Failure(dice.below(kFailures))));
+            }
+        sky.fly(dice.between(5, 25));
+        if (!sky.result.lost.empty()) return;
+    }
+}
+
 // The same over hills that the pilots have to ask about.
 void overHills(Sky& sky) { sky.surveyor.emplace(hills); }
 void lowHills(Sky& sky, Dice& dice) { overHills(sky), low(sky, dice); }
@@ -262,11 +297,11 @@ struct Kind {
 
 int main(int argc, char** argv)
 {
-    const std::map<std::string, Kind> kinds = {{"huelva", {huelva, 60, 15}}, {"low", {low, 30, 15}}, {"orders", {orders, 30, 10}}, {"tactics", {tactics, 30, 10}}, {"teams", {teams, 30, 10}},
+    const std::map<std::string, Kind> kinds = {{"huelva", {huelva, 60, 15}}, {"low", {low, 30, 15}}, {"orders", {orders, 30, 10}}, {"tactics", {tactics, 30, 10}}, {"teams", {teams, 30, 10}}, {"failures", {breakdowns, -10, 10}},
                                                {"low-hills", {lowHills, 20, 15}}, {"orders-hills", {ordersHills, 20, 10}}};
     const auto kind = argc == 4 ? kinds.find(argv[1]) : kinds.end();
     if (kind == kinds.end()) {
-        std::printf("survival_tests huelva|low|orders|tactics|teams|low-hills|orders-hills <first seed> <last seed>\n");
+        std::printf("survival_tests huelva|low|orders|tactics|teams|failures|low-hills|orders-hills <first seed> <last seed>\n");
         return 2;
     }
     int failed = 0;

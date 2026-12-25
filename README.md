@@ -20,6 +20,8 @@ throttle and gear. You say what to do, from a web page or in plain language, and
   ground, or wherever you ask for one. They are there to be seen and fool or harm nobody.
 - **Missiles and bullets**, as in a video game and only for the picture: a missile goes straight at its target at one made-up
   speed, a bullet flies straight on, and whoever they reach flies on unharmed.
+- **Failures:** let engines fail or burn, fuel leak, flaps, gear or controls stick. The flight model feels it, the pilot copes, and
+  [page and Iris show it](docs/web-page.md#failures).
 - **Mountains:** with Iris running, the pilots know its terrain and [stay above it](docs/web-page.md#mountains).
 - **Web page:** the whole fleet in 3D on a Cesium globe, or on a [2D map with NATO symbols](docs/web-page.md#the-2d-map), with instruments, trails and orders
   for one or many. The [ground](docs/web-page.md#the-ground) is open relief, your own 3D Tiles, or the maps of Cesium ion.
@@ -131,7 +133,8 @@ autopilot, and `build/tests/flight_tests` flies the model through everything tha
 
 ## Know before you fly
 
-- Aircraft start in the air. There is no take-off or landing. Only a glider comes down gently, and is gone then.
+- Aircraft start in the air. There is no take-off or landing. Only a glider, or an aircraft whose engines have all failed, comes
+  down gently, and is gone then.
 - Aircraft that touch each other or the ground explode and are gone. The pilots look out for each other, so
   this is rare.
 - The pilots know the ground only from Iris: they ask it, and climb over mountains or circle up in front of them. See

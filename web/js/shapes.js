@@ -9,7 +9,7 @@
 // whole: turns about a line across, at z `about`.
 // turn: angle in radians of a part whose value goes from 0 to 1. brake: such a part in the middle. brakes: doors on both sides, with the hinge at the front.
 // rudder: the same, standing up: the hinge goes from y[0], z[0] to y[1], z[1]. fin: from y and z on it has the colour of the team.
-// props, jets: [x, y, z, radius], with those at x > 0 also on the left. gear: [x, y, z] of its top, how far down it reaches, radius of the wheel.
+// props, jets: [x, y, z, radius], with those at x > 0 also on the left. engines: the same, where they are neither. gear: [x, y, z] of its top, how far down it reaches, radius of the wheel.
 export const SHAPES = {
     f16: {
         file: 'FixedWing.F-16.obj', scale: 1, nose: -8.8, tail: 6.2, span: 9.6, paint: 0x9aa5ae, glass: ['Glass_Canopy01', 'Glass01'], dark: ['EngineL01'],
@@ -114,6 +114,7 @@ export const SHAPES = {
             { move: ['Stabilator'], x: [1.2, 4.8], z: [17.8, 19.55], deep: 1.6, y: [1.3, 2.7] },
         ],
         rudder: { y: [3, 8.9], z: [17, 18.95], deep: 2.5 }, fin: { y: 2.7, z: 11.5 },
+        engines: [[5.4, -1.4, -0.9, 0.85]],
         gear: { main: [2.9, -0.8, 1.2, 2.3, 0.55], nose: [0, -1.5, -14, 2, 0.4] },
     },
     a320: {
@@ -124,6 +125,7 @@ export const SHAPES = {
             { move: ['Stabilator'], x: [1.9, 9.2], z: [21.93, 24.45], deep: 2, y: [0.6, 2.2] },
         ],
         rudder: { y: [4, 11.4], z: [21.2, 25.6], deep: 3.5 }, fin: { y: 3.4, z: 13 },
+        engines: [[8, -2.4, -0.6, 1.2]],
         gear: { main: [3.8, -1.2, 2.5, 3.4, 0.8], nose: [0, -2, -16, 2.8, 0.55] },
     },
     // Only for the platforms of other programs.

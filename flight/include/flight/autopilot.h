@@ -42,7 +42,7 @@ class Autopilot {
 public:
     explicit Autopilot(const Model& model) : model_(model) {}
 
-    void setModel(const Model& model) { model_ = model; }
+    void setModel(const Model& model);
     Controls update(const State& state, const Demand& demand, double dt);
 
     // Load factor at which the angle-of-attack limit is reached at this dynamic pressure.

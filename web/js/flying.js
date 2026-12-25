@@ -44,6 +44,7 @@ export class Flying {
         app.fleet.addEventListener('removed', ({ detail }) => { if (detail === this.name) this.#end(true); });
         app.fleet.addEventListener('disconnected', () => { if (this.name) this.#end(false); });
         app.fleet.addEventListener('news', ({ detail: { name, text } }) => { if (name === this.name && !/^nobody at the stick/.test(text)) this.say(text); });
+        app.fleet.addEventListener('news', ({ detail: { name, text } }) => { if (this.name === name) this.say(text); });
         app.fleet.addEventListener('detonated', ({ detail: [, , , , text] }) => { if (this.name && text) this.say(text); });
     }
 

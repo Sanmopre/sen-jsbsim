@@ -1,5 +1,5 @@
 // What the commander can do: the same commands that the web page has, but for several aircraft at a time.
-import { DISPLAYS, EXERCISES, FIGURES, FORMATIONS, SEARCHES, SMOKES, TACTICS, TEAM_TACTICS, kindOf, places, teamOrder } from '../web/js/catalog.js';
+import { DISPLAYS, EXERCISES, FIGURES, FORMATIONS, SEARCHES, FAILURES, SMOKES, TACTICS, TEAM_TACTICS, kindOf, places, teamOrder, troublesOf } from '../web/js/catalog.js';
 import { distanceBetween, pointFrom } from '../web/js/fleet.js';
 
 const text = description => ({ type: 'string', description });
@@ -59,6 +59,9 @@ export const TOOLS = [
     tool('fire_missile', 'Fires one missile, as in a video game, from each aircraft at a target. It follows the target and explodes there, only for show: nobody is harmed and the target flies on.',
         object({ aircraft, target: text('Name of an aircraft or a contact.') }, ['aircraft', 'target'])),
     tool('fire_bullets', 'Fires bullets straight ahead, ten a second. Only for show, nobody is harmed.', object({ aircraft, count: num('20 when left out.', 1, 50) }, ['aircraft'])),
+    tool('break_something', `Lets something fail on aircraft, to see how their pilots cope: ${Object.entries(FAILURES).map(([id, { note }]) => `${id}: ${note}`).join(' ')} Only when the order asks for a failure.`,
+        object({ aircraft, failure: one(Object.keys(FAILURES)), engine: num('Which engine, from 1, for failures of engines. The first one that runs when left out.', 1, 4) }, ['aircraft', 'failure'])),
+    tool('repair', 'Makes everything on aircraft work again.', object({ aircraft }, ['aircraft'])),
     tool('level_off', 'Ends the task and flies straight and level.', object({ aircraft }, ['aircraft'])),
     tool('add_aircraft', 'Puts a new aircraft in the air, already flying.',
         object({ name: text('Unique, letters, digits and _, starting with a letter.'), model: text('One of the model ids in the picture.'), ...point, altitude_ft: altitude, heading_deg: num('True heading. 0 when left out.', 0, 360), team: one(['neutral', 'blue', 'red'], 'neutral when left out.') }, ['name', 'model'])),
@@ -141,7 +144,7 @@ export function picture(fleet) {
         return JSON.stringify({
             name: a.name, team: a.team, model: a.model.id, lat: near(i.latitudeDeg, 4), lon: near(i.longitudeDeg, 4), altitude_ft: near(i.altitudeFt),
             heading: near(i.headingDeg), speed_kt: near(i.speedKt), climb_fpm: near(i.verticalFpm), fuel_percent: near(i.fuelPercent),
-            task: m.phase ? `${m.task}, ${m.phase}` : m.task,
+            broken: a.troubles?.length ? troublesOf(a) : undefined, task: m.phase ? `${m.task}, ${m.phase}` : m.task,
         });
     });
     return `Weather: wind from ${near(windFromDeg)} at ${near(windKt)} kt, turbulence ${turbulence}\nAircraft (${lines.length}):\n${lines.join('\n')}${contactsText(fleet)}`;
@@ -318,6 +321,12 @@ export async function carryOut(fleet, name, given, wait, heard = []) {
         break;
     case 'fire_bullets':
         await tell(who, 'fireBullets', [Math.round(input.count ?? 20)]);
+        break;
+    case 'break_something':
+        await tell(who, 'fail', [input.failure, Math.round(input.engine ?? 0)]);
+        break;
+    case 'repair':
+        await tell(who, 'repair', []);
         break;
     case 'level_off':
         await tell(who, 'levelOff', []);

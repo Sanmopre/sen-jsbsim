@@ -308,20 +308,24 @@ export class Fleet extends EventTarget {
         this.clock = Math.min(this.clock + 0.02, Date.now() - time);
         a.samples.push({ time, ...instruments });
         if (a.samples.length > KEEP) a.samples.shift();
-        if (instruments.smoke && instruments.smoke !== 'off') {
+        // What burns or leaks is seen before the smoke of a display.
+        const has = (...which) => a.troubles?.some(t => which.includes(t.failure));
+        const smoke = a.troubles?.some(t => t.burning) ? 'black' : has('fuelLeak') && instruments.fuelPercent > 0.1 ? 'fuel' : has('engineFire', 'engineFailure', 'wingDamage') ? 'grey' : instruments.smoke;
+        if (smoke && smoke !== 'off') {
             a.smoke ??= [];
-            const puff = { time, lat: instruments.latitudeDeg, lon: instruments.longitudeDeg, alt: instruments.altitudeFt * 0.3048, colour: instruments.smoke }, last = a.smoke.at(-1);
+            const puff = { time, lat: instruments.latitudeDeg, lon: instruments.longitudeDeg, alt: instruments.altitudeFt * 0.3048, colour: smoke }, last = a.smoke.at(-1);
             // Close together, however far it flew since the last news of it, unless the smoke was off then.
             const on = last && a.smokedAt === a.samples.at(-2)?.time && time - last.time < 1500;
             const metres = on ? Math.hypot(distanceBetween(last, puff), puff.alt - last.alt) : Infinity;
             a.smokedAt = time;
-            const between = on ? Math.min(20, Math.floor(metres / 15)) : 0;
+            const apart = smoke === instruments.smoke ? 15 : 2; // what comes out of something broken begins narrow
+            const between = on ? Math.min(100, Math.floor(metres / apart)) : 0;
             for (let i = 1; i < between; ++i) {
                 const f = i / between, mix = k => last[k] + (puff[k] - last[k]) * f;
                 a.smoke.push({ time: mix('time'), lat: mix('lat'), lon: mix('lon'), alt: mix('alt'), colour: puff.colour });
             }
-            if (metres > 12) a.smoke.push(puff);
-            if (a.smoke.length > 3000) a.smoke.splice(0, a.smoke.length - 3000);
+            if (metres > 0.8 * apart) a.smoke.push(puff);
+            if (a.smoke.length > 4000) a.smoke.splice(0, a.smoke.length - 4000);
         }
         const last = a.trail.at(-1);
         if (!last || time - last.time > 400) {

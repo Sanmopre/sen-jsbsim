@@ -78,6 +78,7 @@ void Entity::show(const flight::Aircraft& aircraft, sen::TimeStamp time)
     spatial_.setSpatial(situationOf(s, time));
     showParts(aircraft);
     showEngines(s);
+    showDamage(aircraft.systems());
     setNextEngineSmokeOn(aircraft.pilot().smoke());
     setNextLandingLightsOn(aircraft.controls().gearDown);
 }
@@ -105,6 +106,21 @@ void Entity::showParts(const flight::Aircraft& aircraft)
         moved = true;
     }
     if (moved) setNextArticulatedParametersArray(parts_);
+}
+
+void Entity::showDamage(const flight::Systems& systems)
+{
+    using flight::Failure;
+    const bool burning = systems.burning();
+    // An image generator makes smoke for any damage, so only what smokes or can be seen from outside counts as such.
+    const bool visible = systems.has(Failure::engineFire) || systems.has(Failure::engineFailure) || systems.has(Failure::wingDamage);
+    setNextFlamesPresent(burning);
+    setNextSmokePlumePresent(burning);
+    setNextDamageState(burning   ? rpr::DamageStatusEnum32::moderateDamage
+                       : visible ? rpr::DamageStatusEnum32::slightDamage
+                                 : rpr::DamageStatusEnum32::noDamage);
+    // Fuel that leaks out turns to a white mist.
+    setNextTrailingEffectsCode(systems.leaking() ? rpr::TrailingEffectsCodeEnum32::smallTrail : rpr::TrailingEffectsCodeEnum32::noTrail);
 }
 
 void Entity::showEngines(const flight::State& state)

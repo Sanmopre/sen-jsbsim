@@ -32,6 +32,7 @@ public:
 
 private:
     void showParts(const flight::Aircraft& aircraft);
+    void showDamage(const flight::Systems& systems);
     void showEngines(const flight::State& state);
 
     sen::util::SettableDeadReckoner<rpr::BaseEntityBase<>> spatial_;

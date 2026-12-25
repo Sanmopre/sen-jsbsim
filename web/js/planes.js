@@ -15,6 +15,7 @@ export function buildPlane(id, team) {
         paint: lambert(s.paint), accent: lambert(TEAM[team]), dark: lambert(0x2a3238), glass: lambert(0x1c2a33),
         disc: new MeshBasicMaterial({ color: 0x9fb0ba, transparent: true, opacity: 0.22, depthWrite: false, side: DoubleSide }),
         flame: new MeshBasicMaterial({ color: 0xffb25a, transparent: true, opacity: 0.75 }),
+        fire: new MeshBasicMaterial({ color: 0xff7a1e, transparent: true, opacity: 0.8, depthWrite: false }),
     };
     let gone = false;
     piecesOf(SHAPES[id] ? id : 'f16').then(pieces => {
@@ -74,6 +75,18 @@ export function buildPlane(id, team) {
         return prop;
     });
 
+    // A fire for each engine, in the order that the flight model has them: from the left to the right.
+    const fires = both(s.engines ?? s.props ?? s.jets).sort((a, b) => a[0] - b[0]).map(([x, y, z, r]) => {
+        const size = Math.min(1.3, r * 1.4), fire = new Group();
+        fire.position.set(x, y, z + (s.props ? 1.2 * size : 0));
+        for (const [thick, long] of [[0.8, 9], [0.45, 5]])
+            add(lying(new ConeGeometry(size * thick, size * long, 10)).rotateY(Math.PI).translate(0, 0, size * long * 0.45), thick > 0.5 ? looks.fire : looks.flame, 0, 0, 0, fire);
+        fire.name = 'fire';
+        fire.visible = false;
+        plane.add(fire);
+        return fire;
+    });
+
     if (s.hook) {
         const hook = new Group();
         hook.position.set(0, s.hook[0], s.hook[1]);
@@ -88,14 +101,18 @@ export function buildPlane(id, team) {
         span: s.span * k,
         nose: s.nose * k,
         tail: s.tail * k,
-        // parts: list of { part, metric, value } as the aircraft publishes it
-        update(parts, afterburner, seconds) {
+        // parts: list of { part, metric, value } as the aircraft publishes it. troubles: what is broken, the same way
+        update(parts, afterburner, seconds, troubles = []) {
             for (const { part, metric, value } of parts) {
                 if (metric === 'rotationRate') {
                     const prop = order[Number(part.at(-1)) - 1];
                     if (prop) prop.rotation.z -= value * seconds;
                 } else for (const move of moving[part] ?? []) move(value);
             }
+            fires.forEach((fire, i) => {
+                fire.visible = troubles.some(t => t.burning && t.engine === i + 1);
+                fire.scale.set(0.8 + 0.4 * Math.random(), 0.8 + 0.4 * Math.random(), 0.7 + 0.6 * Math.random());
+            });
             for (const flame of flames) {
                 flame.visible = afterburner;
                 flame.scale.z = 0.85 + 0.3 * Math.random();

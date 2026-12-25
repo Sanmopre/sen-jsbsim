@@ -306,7 +306,7 @@ test('the menu opens with a right click in the view, and only without a drag', a
     await sleep(0.5);
     await page.mouse.click(at.x, at.y, { button: 'right' });
     assert.equal(await page.locator('#menu_who').textContent(), 'viper1');
-    assert.deepEqual(await page.locator('#choices label').evaluateAll(all => all.map(l => l.firstChild.textContent)), ['Fly', 'Go to', 'Aerobatics', 'Formation', 'Chase, fight', 'Team', 'Display']);
+    assert.deepEqual(await page.locator('#choices label').evaluateAll(all => all.map(l => l.firstChild.textContent)), ['Fly', 'Go to', 'Aerobatics', 'Formation', 'Chase, fight', 'Team', 'Failures', 'Display']);
     // A second order takes the place of the first one.
     await choose('Fly', 'Speed');
     await choose('Formation', 'Vic');

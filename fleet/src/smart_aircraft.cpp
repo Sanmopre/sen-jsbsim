@@ -38,6 +38,7 @@ void SmartAircraftImpl::show(sen::TimeStamp time, bool instruments)
     if (!instruments) return;
     setNextInstruments(seen());
     setNextMission(busyWith());
+    setNextTroubles(readTroubles(aircraft_->systems()));
     setNextParts(entity_->parts());
 }
 
@@ -267,6 +268,18 @@ Reply SmartAircraftImpl::fireBulletsImpl(u32 count)
 {
     if (!aircraft_) return {false, "this aircraft has left"};
     return toReply(aircraft_->fireBullets(static_cast<int>(std::min<u32>(count, 1000))));
+}
+
+Reply SmartAircraftImpl::failImpl(const Failure& failure, u32 engine)
+{
+    if (!aircraft_) return {false, "this aircraft has left"};
+    return toReply(aircraft_->fail(toFlight(failure), static_cast<int>(std::min<u32>(engine, 1000)) - 1));
+}
+
+Reply SmartAircraftImpl::repairImpl()
+{
+    if (!aircraft_) return {false, "this aircraft has left"};
+    return toReply(aircraft_->repair());
 }
 
 Reply SmartAircraftImpl::levelOffImpl()
