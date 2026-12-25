@@ -709,7 +709,9 @@ world.places(new URL('../data/places.json', import.meta.url));
 if (choice.source !== 'relief') showGround();
 (function frame(now) {
     if (!app.paused) world.draw(now);
-    requestAnimationFrame(frame);
+    // Without a graphics card a picture takes so long that the next one is due at once. The messages and the stick need their turn too.
+    if (world.slow) setTimeout(() => requestAnimationFrame(frame), 40);
+    else requestAnimationFrame(frame);
 })(0);
 
 globalThis.fleetPage = { ...app, app, menu, cameras, radio, select, setView, playScenario: (options, which = 'huelva') => playScenario(SCENARIOS[which], options) };

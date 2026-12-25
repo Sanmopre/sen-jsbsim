@@ -24,6 +24,9 @@ const PUFFS = 40000; // at most
 const BLASTS = { small: 15, medium: 40, large: 90 }; // m, how far the fire of an explosion reaches
 const BLAST_TIME = 2.5; // s
 
+// How much of its way something that moves softly makes in this time, if it makes this much in each of 60 pictures a second.
+const part = (each, seconds) => 1 - (1 - each) ** (60 * Math.max(0, seconds));
+
 const FRUSTUM = new LineBasicMaterial({ color: 0xffe08a });
 
 // The edges of the field of view of a camera for Iris in degrees from its axis, and the height between them.
@@ -70,6 +73,7 @@ export class World {
     best = false;         // whether to draw as well as it can, however long it takes: for pictures
     #effort = 0;
     #pace = { mean: 0, count: 0 };
+    #unseen = false;
 
     constructor(canvas, labels, fleet) {
         this.canvas = canvas;
@@ -84,6 +88,7 @@ export class World {
         this.cesium.skyAtmosphere = new Cesium.SkyAtmosphere();
         this.cesium.backgroundColor = Cesium.Color.fromCssColorString('#24323d');
         this.cesium.light = new Cesium.DirectionalLight({ direction: new Cesium.Cartesian3(0, 0, -1), intensity: 2.5 });
+        document.addEventListener('visibilitychange', () => { this.#unseen = true; });
         this.cesium.renderError.addEventListener((_, error) => console.error('The view cannot be drawn.', error));
         this.ground = new Ground(this.cesium);
         this.stage = this.cesium.primitives.add(new Stage(this.#scene));
@@ -247,7 +252,7 @@ export class World {
     draw(now) {
         if (!this.earth) return;
         const seconds = Math.min(0.2, (now - this.#last) / 1000);
-        const effort = this.#efforts(now - this.#last);
+        const before = this.#last, effort = this.#efforts(now - before);
         this.#last = now;
         const { canvas } = this, { clientWidth: w, clientHeight: h } = canvas, sharp = Math.min(2, devicePixelRatio) * effort.sharp;
         this.cesium.msaaSamples = effort.msaa;
@@ -256,7 +261,7 @@ export class World {
         this.cesium.pixelRatio = sharp;
         this.#lens.aspect = w / h;
         for (const [name, plane] of this.#planes) this.#pose(name, plane, now);
-        this.#aim();
+        this.#aim((now - before) / 1000);
         this.#lookThrough();
         this.#show();
         const flat = this.#flat;
@@ -285,12 +290,16 @@ export class World {
         this.onDrawn(w, h);
     }
 
+    // Whether the computer has trouble to draw.
+    get slow() { return this.#pace.mean > SLOW; }
+
     // Makes it easier for a computer that is slow for a while.
     #efforts(ms) {
         const pace = this.#pace;
         if (this.best) return EFFORTS[0];
-        if (ms < 2000) { // or else the page was not in sight
-            pace.mean = pace.count ? pace.mean + (ms - pace.mean) * 0.2 : ms;
+        if (this.#unseen) this.#unseen = false; // no pictures were due while the page was not in sight
+        else {
+            pace.mean = pace.count ? pace.mean + (Math.min(ms, 1000) - pace.mean) * 0.2 : ms;
             if (++pace.count > 12 && pace.mean > SLOW && this.#effort < EFFORTS.length - 1) {
                 ++this.#effort;
                 pace.count = 0;
@@ -340,7 +349,7 @@ export class World {
         if (!(now - plane.asked < 250)) Object.assign(plane, { asked: now, ground: this.ground.height(lat, lon) });
     }
 
-    #aim() {
+    #aim(seconds) {
         const look = this.#look, followed = this.#planes.get(this.#follow);
         if (followed?.at) look.at = followed.at;
         else if (this.fromAbove) look.at.alt = 0;
@@ -361,10 +370,10 @@ export class World {
         if (this.#view === 'behind' && followed) {
             // The camera swings round softly, and not at all while the nose points straight up or down.
             const to = followed.heading;
-            this._swing = (this._swing ?? to) + Math.atan2(Math.sin(to - (this._swing ?? to)), Math.cos(to - (this._swing ?? to))) * 0.06;
+            this._swing = (this._swing ?? to) + Math.atan2(Math.sin(to - (this._swing ?? to)), Math.cos(to - (this._swing ?? to))) * part(0.06, seconds);
             turn += this._swing;
         }
-        const aside = this.#lookAside(turn, tilt, followed, upright);
+        const aside = this.#lookAside(turn, tilt, followed, upright, part(0.2, seconds));
         turn += aside.turn;
         tilt = Math.min(89 * RAD, Math.max(-80 * RAD, tilt + aside.tilt));
         const flat = Math.cos(tilt) * look.away;
@@ -380,15 +389,15 @@ export class World {
     }
 
     // Turns the camera round the aircraft that a person flies, towards where that person wants to look.
-    #lookAside(turn, tilt, followed, upright) {
+    #lookAside(turn, tilt, followed, upright, some) {
         const to = { turn: 0, tilt: 0 }, aside = this.#aside, watched = this.chase && this.#planes.get(this.chase.watch);
         if (watched && followed) {
             const way = watched.group.position.clone().sub(followed.group.position).normalize().applyQuaternion(upright.clone().invert());
             Object.assign(to, { turn: Math.atan2(way.x, -way.z) - turn, tilt: 8 * RAD - Math.asin(way.y) - tilt });
         } else if (this.chase) Object.assign(to, { turn: this.chase.yaw * RAD, tilt: -this.chase.pitch * RAD });
         else return Object.assign(aside, to);
-        aside.turn += Math.atan2(Math.sin(to.turn - aside.turn), Math.cos(to.turn - aside.turn)) * 0.2;
-        aside.tilt += (to.tilt - aside.tilt) * 0.2;
+        aside.turn += Math.atan2(Math.sin(to.turn - aside.turn), Math.cos(to.turn - aside.turn)) * some;
+        aside.tilt += (to.tilt - aside.tilt) * some;
         return aside;
     }
 

@@ -4,6 +4,7 @@ import { Hands } from './hand.js';
 import { Hud } from './hud.js';
 
 const EVERY = 50;       // ms between two positions of the stick. The pilot takes over after a second without
+const LATE = 300;       // ms after which the next position goes out, even if the answers to the last ones are missing
 const QUICK = 80;       // ms that the page draws behind while somebody flies, instead of 130. News come every 50
 const SEEN = 40000;     // m
 const ROUND = 15;       // s behind the others that win a round
@@ -139,7 +140,9 @@ export class Flying {
         if (this.name !== name) return; // a button of the gamepad ended it
         this.#shoot(hands);
         // Do not wait for each answer, which would double the pause on a slow computer, but do not pile them up either.
-        if (this.#waiting >= 3) return;
+        // The pilot takes over after a second without, so it goes on when the answers are late.
+        if (this.#waiting >= 3 && now - this.#sent < LATE) return;
+        this.#sent = now;
         ++this.#waiting;
         try {
             const reply = await fleet.order(name, 'takeStick', hands.roll, hands.pull, hands.rudder, hands.throttle, hands.holds('brakes'));
@@ -149,6 +152,7 @@ export class Flying {
         --this.#waiting;
     }
     #read = 0;
+    #sent = 0;
     #waiting = 0; // answers that are still to come
 
     async #shoot(hands) {
@@ -198,7 +202,7 @@ export class Flying {
     #draw(w, h) {
         const { fleet, world } = this.app, me = fleet.aircraft.get(this.name), now = performance.now();
         if (!me) return;
-        const seconds = Math.min(0.2, (now - this.#last) / 1000), i = me.instruments;
+        const seconds = Math.min(1, (now - this.#last) / 1000), i = me.instruments;
         this.#last = now;
         this.#meet();
         const others = this.#others();
