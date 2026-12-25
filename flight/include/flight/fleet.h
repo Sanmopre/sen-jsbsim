@@ -4,6 +4,7 @@
 #include "flight/autopilot.h"
 #include "flight/effects.h"
 #include "flight/pilot.h"
+#include "flight/systems.h"
 #include "flight/terrain.h"
 
 #include <map>
@@ -57,12 +58,22 @@ public:
     // What leaves the aircraft in this step.
     std::vector<Shot> releaseShots(double dt);
 
+    // Lets something fail. Engines count from 0; -1 is the first one that runs.
+    Reply fail(Failure failure, int engine = -1);
+    // Makes everything work again.
+    Reply repair();
+    const Systems& systems() const { return systems_; }
+
 private:
+    void adapt(); // tells the pilot what the aircraft can still do
+
     std::string name_;
     Model model_;
     Airframe airframe_;
     Autopilot autopilot_;
     Pilot pilot_;
+    Systems systems_;
+    unsigned known_ = 0; // which of the changes of the systems the pilot knows
     Demand demand_;
     Controls controls_;
     double span_ = 0;

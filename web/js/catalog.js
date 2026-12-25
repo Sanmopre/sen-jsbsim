@@ -56,6 +56,27 @@ export const DISPLAYS = {
 
 export const SMOKES = { white: 'White', red: 'Red', yellow: 'Yellow', green: 'Green', blue: 'Blue', off: 'No smoke' };
 
+// What can break. engine: whether it is about one of the engines. short: how it reads in a list of what is wrong.
+export const FAILURES = {
+    engineFailure: { name: 'Engine failure', short: 'has failed', engine: true, note: 'It stops for good. With no other engine left the aircraft glides, and comes down gently if the ground is flat.' },
+    flameOut: { name: 'Flame-out', short: 'is out', engine: true, note: 'The engine goes out, and the pilot starts it again within half a minute.' },
+    engineFire: { name: 'Engine fire', short: 'is on fire', engine: true, note: 'The pilot shuts the engine down, and the fire goes out after a while.' },
+    fuelLeak: { name: 'Fuel leak', short: 'Fuel leak', note: 'Full tanks last seven minutes. After that the aircraft glides.' },
+    flapsStuck: { name: 'Stuck flaps', short: 'Flaps stuck', note: 'They come out halfway and stay there. The pilot flies slowly to spare them.' },
+    gearStuck: { name: 'Stuck landing gear', short: 'Gear stuck out', note: 'It falls out and stays out. The pilot flies slowly to spare it.' },
+    rudderStuck: { name: 'Stuck rudder', short: 'Rudder stuck', note: 'It stays to one side, and the aircraft flies a little sideways.' },
+    aileronsStuck: { name: 'Stuck aileron', short: 'Aileron stuck', note: 'One is stuck off centre, and the other one has to do the work of both.' },
+    hydraulics: { name: 'No hydraulic pressure', short: 'No hydraulics', note: 'The controls are slow and do not go all the way.' },
+    wingDamage: { name: 'Damaged wing', short: 'Wing damaged', note: 'The end of the right wing is torn: less lift there, and more drag.' },
+};
+
+// What is wrong with an aircraft, one text for each trouble. Old recordings say nothing about it.
+export const troublesOf = ({ troubles = [], model }) => troubles.map(({ failure, engine, burning }) => {
+    const { short, engine: one } = FAILURES[failure];
+    if (!one) return short;
+    return `${model.engines > 1 ? `Engine ${engine}` : 'Engine'} ${failure === 'engineFire' && !burning ? 'burnt out' : short}`;
+});
+
 const pairs = (i, d) => [(i % 2 ? -1 : 1) * d * (Math.floor(i / 2) + 1), d * (Math.floor(i / 2) + 1), 0];
 // A shape for the first followers; whoever is left flies behind in a wide vic.
 const shape = places => (i, d) => {

@@ -131,6 +131,31 @@ enum Smoke : u8
   blue
 }
 
+// What can go wrong with an aircraft.
+enum Failure : u8
+{
+  engineFailure,   // it stops for good
+  flameOut,        // it stops, and the pilot starts it again
+  engineFire,      // the pilot shuts it down, and the fire goes out after a while
+  fuelLeak,
+  flapsStuck,      // halfway out
+  gearStuck,       // out
+  rudderStuck,
+  aileronsStuck,
+  hydraulics,      // no pressure, so the controls are heavy
+  wingDamage       // the outer end of the right wing is torn
+}
+sequence<Failure> FailureList;
+
+// One thing that is wrong with an aircraft now.
+struct Trouble
+{
+  failure : Failure,
+  engine  : u32,    // which one, from 1, or 0 if it is not about an engine
+  burning : bool
+}
+sequence<Trouble> TroubleList;
+
 // What kind of rpr.Platform a contact is.
 enum ContactKind : u8
 {
@@ -176,7 +201,9 @@ struct ModelInfo
   cruiseAltitudeFt : f64,
   ceilingFt       : f64,
   maxLoadG        : f64,
-  aerobatic       : bool
+  aerobatic       : bool,
+  engines         : u32,
+  failures        : FailureList  // what can go wrong with it
 }
 sequence<ModelInfo> ModelList;
 

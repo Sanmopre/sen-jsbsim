@@ -81,7 +81,10 @@ test('an aircraft stays itself whatever it is told', { timeout: 300000 }, async 
         afterwards: async (reply, text) => {
             const { instruments } = fleet.aircraft.get('viper1') ?? assert.fail(`${text}: it is gone`);
             for (const [key, value] of Object.entries(instruments)) assert.notEqual(value, null, `${text}: ${key} is no number`);
-            if (reply?.accepted) assert.ok((await fleet.order('viper1', 'levelOff')).accepted);
+            if (reply?.accepted) {
+                if (/\.fail /.test(text)) assert.ok((await fleet.order('viper1', 'repair')).accepted, text);
+                assert.ok((await fleet.order('viper1', 'levelOff')).accepted);
+            }
             else ++refused;
         },
     });

@@ -63,6 +63,9 @@ Every bus is a setting of an object in [config/fleet.yaml](../config/fleet.yaml)
 | `spatial` | Position, attitude, velocity, acceleration and rotation. A new one is sent only when a receiver that extrapolates would be more than 2 cm or 0.06 degrees off |
 | `articulatedParametersArray` | Every moving part: rudder, ailerons, flaps, gear, propellers... |
 | `propulsionSystemsData`, `powerPlantOn`, `afterburnerOn` | The engines |
+| `flamesPresent`, `smokePlumePresent` | While an engine burns |
+| `damageState` | `moderateDamage` while something burns, `slightDamage` with a failed engine or a damaged wing, else `noDamage` |
+| `trailingEffectsCode` | `smallTrail` while fuel leaks out |
 | `navigationLightsOn`, `antiCollisionLightsOn`, `formationLightsOn`, `landingLightsOn` | The lights. The landing lights go on with the gear |
 
 ## Recordings
@@ -266,6 +269,8 @@ A refused command changes nothing.
 | `dropFlares` | 1 to 20 flares, four a second |
 | `fireMissile` | A missile after another aircraft or a contact, only for the picture |
 | `fireBullets` | 1 to 50 bullets straight ahead, ten a second, only for the picture |
+| `fail` | Breaks something: `engineFailure`, `flameOut`, `engineFire`, `fuelLeak`, `flapsStuck`, `gearStuck`, `rudderStuck`, `aileronsStuck`, `hydraulics` or `wingDamage`. The second argument is the engine, from 1; 0 is the first that runs. `failures` of the model says what it can have |
+| `repair` | Makes everything work again. What is broken now is in the property `troubles` |
 | `levelOff` | Drops the task |
 
 | On `fleetManager` | What |

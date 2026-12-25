@@ -5,7 +5,7 @@
 
 namespace flight {
 
-Pilot::Pilot(const Model& model) : model_(model), altitude_(model.cruiseAltitude), speed_(model.cruiseSpeed) {}
+Pilot::Pilot(const Model& model) : model_(model), able_(model), altitude_(model.cruiseAltitude), speed_(model.cruiseSpeed) {}
 
 void Pilot::takeOver(const State& s)
 {
@@ -24,6 +24,44 @@ void Pilot::become(Task task)
 
 // ---------------------------------------------------------------------------------------------------- commands
 
+std::string Pilot::unfit(bool engineOnly) const
+{
+    if (powerless_ || (!trouble_.empty() && !engineOnly)) return "not in this state: " + trouble_;
+    if (model_.glider || towSpeed_ > 0) return "not with a glider, nor with one on the rope";
+    return {};
+}
+
+void Pilot::setLimits(const Limits& limits)
+{
+    const bool worse = !limits.trouble.empty() && limits.trouble != trouble_, recovered = powerless_ && !limits.powerless;
+    const bool eased = recovered || (mostSpeed_ < limits.mostSpeed && speed_ >= mostSpeed_ - 0.1);
+    model_ = limits.model;
+    able_ = limits.able;
+    mostSpeed_ = limits.mostSpeed;
+    trouble_ = limits.trouble;
+    powerless_ = limits.powerless;
+    if (powerless_) speed_ = model_.glideSpeed, pullingUp_ = false;
+    else if (eased) speed_ = model_.cruiseSpeed;
+    if (recovered) altitude_ = clamp(last_.position.alt, last_.position.alt - last_.heightAboveGround + 2 * floor_, model_.ceiling), landing_ = false;
+    speed_ = std::min(speed_, mostSpeed_);
+    if (worse) breakOff();
+}
+
+void Pilot::breakOff()
+{
+    const auto* f = std::get_if<Formation>(&task_);
+    const bool goesOn = std::holds_alternative<Cruise>(task_) || std::holds_alternative<Route>(task_) || std::holds_alternative<Orbit>(task_) ||
+                        std::holds_alternative<Holding>(task_) || std::holds_alternative<Hand>(task_) || (f && f->rope) ||
+                        (!powerless_ && (std::holds_alternative<Climb>(task_) || std::holds_alternative<Appointment>(task_)));
+    if (goesOn) return;
+    if (const auto* a = std::get_if<Aerobatics>(&task_); a && a->rescue) return;
+    say("breaking off");
+    levelOff();
+    if (isOdd(last_)) rescue();
+}
+
+bool Pilot::isOdd(const State& s) { return dot(-s.down, kUp) < 0.5 || std::abs(normalized(s.airVelocity, s.forward).z) > 0.6; }
+
 double Pilot::turnRadius(double v, double bank) const { return v * v / (kGravity * std::tan(bank)); }
 
 Reply Pilot::setHeading(double heading, Side side)
@@ -34,6 +72,7 @@ Reply Pilot::setHeading(double heading, Side side)
 
 Reply Pilot::setAltitude(double altitude)
 {
+    if (powerless_) return {false, "no engine runs: it only goes down"};
     if (model_.glider) return {false, "a glider cannot choose its altitude: without an engine it only goes down"};
     if (altitude > model_.ceiling)
         return {false, text("%.0f ft is above the ceiling of this aircraft, %.0f ft", feet(altitude), feet(model_.ceiling))};
@@ -77,6 +116,8 @@ bool Pilot::onRope() const
 Reply Pilot::setSpeed(double calibrated)
 {
     if (towSpeed_ > 0 && calibrated > towSpeed_) return {false, text("not more than %.0f kt with a glider behind", knots(towSpeed_))};
+    if (powerless_) return {false, "no engine runs: the speed has to stay at the best one for gliding"};
+    if (calibrated > mostSpeed_ && calibrated <= model_.maxSpeed) return {false, text("not more than %.0f kt with this: %s", knots(mostSpeed_), trouble_.c_str())};
     if (calibrated < model_.minSpeed || calibrated > model_.maxSpeed)
         return {false, text("%.0f kt is outside the speed range of this aircraft, %.0f to %.0f kt", knots(calibrated),
                             knots(model_.minSpeed), knots(model_.maxSpeed))};
@@ -123,7 +164,7 @@ Reply Pilot::orbit(const GeoPoint& centre, double radius, bool clockwise)
 
 Reply Pilot::joinFormation(const std::string& leader, double right, double behind, double above)
 {
-    if (model_.glider || towSpeed_ > 0) return {false, "not with a glider, nor with one on the rope"};
+    if (std::string no = unfit(); !no.empty()) return {false, std::move(no)};
     const double apart = std::sqrt(right * right + behind * behind + above * above);
     if (apart < 25) return {false, text("%.0f m is too close to fly", apart)};
     if (apart > 20000) return {false, "a place in formation has to be within 20 km of the leader"};
@@ -144,7 +185,7 @@ Reply Pilot::joinFormation(const std::string& leader, double right, double behin
 
 Reply Pilot::hardTurn(double heading, Side side, double load)
 {
-    if (model_.glider || towSpeed_ > 0) return {false, "not with a glider, nor with one on the rope"};
+    if (std::string no = unfit(); !no.empty()) return {false, std::move(no)};
     if (load < 1.1 || load > model_.maxLoad)
         return {false, text("this aircraft can turn at 1.1 to %.1f g", model_.maxLoad)};
     if (side == Side::shortest) side = wrapPi(heading - last_.heading) >= 0 ? Side::right : Side::left;
@@ -154,7 +195,7 @@ Reply Pilot::hardTurn(double heading, Side side, double load)
 
 Reply Pilot::chase(const std::string& target, double distance)
 {
-    if (model_.glider || towSpeed_ > 0) return {false, "not with a glider, nor with one on the rope"};
+    if (std::string no = unfit(); !no.empty()) return {false, std::move(no)};
     if (distance < 100 || distance > 5000) return {false, "stay between 100 and 5000 m behind"};
     Duel duel;
     duel.rivals = {target};
@@ -166,7 +207,7 @@ Reply Pilot::chase(const std::string& target, double distance)
 
 Reply Pilot::evade(std::vector<std::string> rivals)
 {
-    if (model_.glider || towSpeed_ > 0) return {false, "not with a glider, nor with one on the rope"};
+    if (std::string no = unfit(); !no.empty()) return {false, std::move(no)};
     if (rivals.empty()) return {false, "evade whom?"};
     Duel duel;
     duel.rivals = std::move(rivals);
@@ -177,7 +218,7 @@ Reply Pilot::evade(std::vector<std::string> rivals)
 
 Reply Pilot::mockFight(std::vector<std::string> rivals)
 {
-    if (model_.glider || towSpeed_ > 0) return {false, "not with a glider, nor with one on the rope"};
+    if (std::string no = unfit(); !no.empty()) return {false, std::move(no)};
     if (rivals.empty()) return {false, "a mock fight needs a rival"};
     if (!model_.aerobatic) return {false, "this aircraft is not built for that"};
     Duel duel;
@@ -289,7 +330,7 @@ double Pilot::limitedSpeed(const State& s, double calibrated) const
 {
     // Leave a margin over the stall when the wings carry more than the weight.
     const double least = model_.minSpeed * std::sqrt(clamp(s.load, 1.0, 4.0));
-    return tasFor(s, clamp(calibrated, std::min(least, model_.maxSpeed), model_.maxSpeed));
+    return tasFor(s, clamp(std::min(calibrated, mostSpeed_), std::min(least, model_.maxSpeed), model_.maxSpeed));
 }
 
 Demand Pilot::fly(const State& state, const std::vector<Traffic>& traffic, const std::string& ownId, const Autopilot& ap, double dt)
@@ -319,6 +360,11 @@ Demand Pilot::fly(const State& state, const std::vector<Traffic>& traffic, const
     }
     push_ = settled() ? apart(s, traffic, ownId) : Vec3{};
     if (rocking_ > 0) rocking_ -= dt;
+
+    // Something broken lets it stall, or without an engine nothing but the height is left to get out of an odd attitude.
+    const auto* figure = std::get_if<Aerobatics>(&task_);
+    const bool stalled = !trouble_.empty() && s.alpha > 1.3 * model_.maxAlpha;
+    if (!(figure && figure->rescue) && !std::holds_alternative<Hand>(task_) && s.heightAboveGround > 60 && (stalled || (powerless_ && isOdd(s)))) rescue();
 
     // A glider cannot climb away: near the ground it flies on, as slowly as it can.
     if (tooLow(s) && !model_.glider) {
@@ -384,6 +430,14 @@ Pilot::Sideways Pilot::towards(const State& s, double wanted, double current, Si
 // Ordinary flight: turn sideways as asked, and look after altitude and speed.
 Demand Pilot::cruise(const State& s, const Autopilot& ap, Sideways turn, double dt)
 {
+    // A stuck rudder or a torn wing pushes the aircraft aside: find out how much, and lean against it.
+    if (trouble_.empty()) pushed_ = 0;
+    else {
+        const double most = kGravity * std::tan(std::min(turn.bank, 0.3)), asked = clamp(turn.acceleration, -most, most);
+        const double got = dot(s.acceleration, rightOf(normalized(s.airVelocity, s.forward)));
+        if (std::abs(turn.acceleration) < most) pushed_ = clamp(pushed_ + (asked - got) * dt / 10, -2, 2);
+        turn.acceleration += pushed_;
+    }
     // Without an engine the nose looks after the speed, and the height goes.
     if (model_.glider) {
         if (width_ == 0) phase_ = "gliding";
@@ -394,8 +448,18 @@ Demand Pilot::cruise(const State& s, const Autopilot& ap, Sideways turn, double 
             landing_ = true;
             phase_ = "coming down";
             turn = {};
+            // What is faster and heavier than a glider has to round out: it sinks more slowly the lower it is, and the speed pays for it.
+            if (powerless_) {
+                const double sink = 1 + 0.15 * std::max(0.0, s.heightAboveGround), fast = tasFor(s, model_.glideSpeed);
+                const double slope = -std::asin(clamp(sink / s.airspeed, 0.0, 0.4));
+                const bool rounds = s.velocity.z > sink - 1 && s.airspeed > tasFor(s, model_.minSpeed);
+                Demand d = onSpeed(s, ap, fast, rounds ? slope : -0.2, rounds ? slope : 0, turn, dt);
+                d.gearDown = true;
+                return d;
+            }
         }
-        return onSpeed(s, ap, tasFor(s, speed_), -0.4, 0.3, turn, dt);
+        // A route may ask for a speed, but without the engine only one is right.
+        return onSpeed(s, ap, tasFor(s, powerless_ ? model_.glideSpeed : speed_), powerless_ ? -0.2 : -0.4, 0.3, turn, dt);
     }
     if (towSpeed_ > 0) {
         speed_ = std::min(speed_, towSpeed_);
@@ -1300,7 +1364,7 @@ double Pilot::recoveryLoss(const State& s) const
     const double tilted = std::acos(clamp(dot(normalized(across(-s.down, path), upOf(path)), upOf(path)), -1, 1));
     // Until the wings are level nothing holds the aircraft up, and the dive gets steeper. A roll takes about twice as long as
     // its top speed suggests: it has to start and stop, and in a fast dive the ailerons do not get to that speed.
-    const double rolling = 0.6 + tilted / (0.5 * model_.rollRate);
+    const double rolling = 0.6 + tilted / (0.5 * able_.rollRate);
     const double sink = s.velocity.z + kGravity * rolling;
     const double level = std::hypot(s.velocity.x, s.velocity.y);
     double lost = 0.5 * (s.velocity.z + sink) * rolling;
@@ -1309,7 +1373,7 @@ double Pilot::recoveryLoss(const State& s) const
     constexpr double tick = 0.25;
     double v = std::hypot(level, sink), dive = std::atan2(sink, level);
     for (int i = 0; i < 240 && dive > 0; ++i) {
-        const double load = 0.9 * std::min(0.7 * model_.maxLoad, wings * v * v);
+        const double load = 0.9 * std::min(0.7 * able_.maxLoad, wings * v * v);
         lost += v * std::sin(dive) * tick;
         dive -= std::max(kGravity * (load - std::cos(dive)) / v, 0.01) * tick;
         v += kGravity * std::sin(dive) * tick;
@@ -1331,10 +1395,10 @@ Demand Pilot::pullUp(const State& s) const
     const double v = s.airspeed;
     const double climb = std::asin(clamp(1.2 * model_.climbRate / v, 0.05, s.calibrated < 1.2 * model_.minSpeed ? 0.05 : 0.35));
     const double now = std::asin(clamp(-path.z, -1, 1));
-    const double most = kGravity * std::max(1.25, 0.7 * model_.maxLoad);
+    const double most = kGravity * std::max(1.25, 0.7 * able_.maxLoad);
     d.lift = upOf(path) * clamp(kGravity * std::cos(now) + 1.5 * v * (climb - now), 0.3 * kGravity, most);
-    d.maxRollRate = model_.rollRate;
-    d.loadOnset = model_.maxLoad;
+    d.maxRollRate = able_.rollRate;
+    d.loadOnset = able_.maxLoad;
     d.airspeed = tasFor(s, model_.cruiseSpeed);
     d.afterburner = model_.afterburner;
     d.holdVertical = false;

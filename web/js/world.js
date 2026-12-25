@@ -18,8 +18,11 @@ const LONGEST = 300; // points of a trail
 const EFFORTS = [{ msaa: 4, coarse: 3, sharp: 1 }, { msaa: 1, coarse: 3, sharp: 1 }, { msaa: 1, coarse: 6, sharp: 1 }, { msaa: 1, coarse: 6, sharp: 0.6 }, { msaa: 1, coarse: 8, sharp: 0.4 }];
 const SLOW = 100; // ms for a picture, on average, that make it take the next one
 const FIELD = 45 * RAD; // how high the view opens
-const SMOKES = { white: [0.96, 0.96, 0.96], red: [0.86, 0.1, 0.1], yellow: [0.98, 0.8, 0.12], green: [0.15, 0.62, 0.25], blue: [0.2, 0.4, 0.9] };
+const SMOKES = { black: [0.07, 0.07, 0.07], grey: [0.32, 0.32, 0.33], fuel: [0.85, 0.9, 0.95], white: [0.96, 0.96, 0.96], red: [0.86, 0.1, 0.1], yellow: [0.98, 0.8, 0.12], green: [0.15, 0.62, 0.25], blue: [0.2, 0.4, 0.9] };
 const SMOKE_TIME = 240; // s that smoke hangs in the air
+// Puffs: how many s they last, how thick they are, how many m wide at first, and how many m wider each second.
+const PUFF = [SMOKE_TIME, 0.8, 26, 0];
+const BROKEN = { black: [40, 0.9, 9, 2.5], grey: [12, 0.25, 5, 1.5], fuel: [14, 0.4, 5, 1.5] }; // the same for what comes out of something broken
 const PUFFS = 40000; // at most
 const BLASTS = { small: 15, medium: 40, large: 90 }; // m, how far the fire of an explosion reaches
 const BLAST_TIME = 2.5; // s
@@ -281,7 +284,7 @@ export class World {
             plane.zoom = Math.max(1, (away * 0.026) / plane.shape.length);
             plane.group.scale.setScalar(plane.zoom);
             plane.group.visible = !flat; // the symbol stands for it
-            plane.shape.update(aircraft.parts ?? [], aircraft.instruments.afterburner, seconds);
+            plane.shape.update(aircraft.parts ?? [], aircraft.instruments.afterburner, seconds, aircraft.troubles);
             this.#ribbon(aircraft, plane, eye);
             this.#mast(plane);
         }
@@ -502,12 +505,13 @@ export class World {
         // The aircraft is drawn a moment in the past: leave out what it has not reached yet.
         const shown = Date.now() - this.fleet.clock - this.fleet.lag;
         const p = trail.geometry.attributes.position.array, c = trail.geometry.attributes.color.array;
+        const strong = BROKEN[aircraft.smoke?.at(-1)?.colour] && shown - aircraft.smokedAt < 1000 ? 0 : 0.75; // it would hide what comes out of a broken aircraft
         let n = 0;
         const put = (at, wing, age) => {
             const half = Math.max(plane.shape.span * 0.1, eye.distanceTo(at) * 0.0022);
             for (const side of [-half, half]) {
                 p.set([at.x + wing.x * side, at.y + wing.y * side, at.z + wing.z * side], 3 * n);
-                c.set([colour.r, colour.g, colour.b, 0.75 * (1 - age) ** 1.5], 4 * n);
+                c.set([colour.r, colour.g, colour.b, strong * (1 - age) ** 1.5], 4 * n);
                 ++n;
             }
         };
@@ -535,23 +539,25 @@ export class World {
 
     // The smoke of a display drifts away with the wind and gets thinner.
     #smoke() {
-        const p = this.smoke.geometry.attributes.position.array, c = this.smoke.geometry.attributes.color.array;
+        const { position, color, size: { array: size } } = this.smoke.geometry.attributes, p = position.array, c = color.array;
         const now = Date.now() - this.fleet.clock - this.fleet.lag, { windKt, windFromDeg } = this.fleet.weather;
         const drift = -windKt * 0.514, east = Math.sin(windFromDeg * RAD) * drift, south = -Math.cos(windFromDeg * RAD) * drift;
         let n = 0;
         for (const name of this.#planes.keys()) {
             for (const s of this.fleet.find(name)?.smoke ?? []) {
                 const age = (now - s.time) / 1000;
-                if (age < 0 || age > SMOKE_TIME || n >= PUFFS) continue;
+                const [lasts, thick, first, wider] = BROKEN[s.colour] ?? PUFF;
+                if (age < (first === PUFF[2] ? 0 : 0.15) || age > lasts || n >= PUFFS) continue; // it comes out behind, not in the middle
                 if (s.frame !== this.earth) Object.assign(s, { frame: this.earth, at: this.earth.at(s.lat, s.lon, s.alt) });
                 p.set([s.at.x + east * age, s.at.y, s.at.z + south * age], 3 * n);
-                c.set([...SMOKES[s.colour], 0.8 * (1 - age / SMOKE_TIME)], 4 * n);
+                c.set([...SMOKES[s.colour], thick * (1 - age / lasts)], 4 * n);
+                size[n] = Math.min(26, first + wider * age);
                 ++n;
             }
         }
         this.smoke.visible = n > 0;
         this.smoke.geometry.setDrawRange(0, n);
-        this.smoke.geometry.attributes.position.needsUpdate = this.smoke.geometry.attributes.color.needsUpdate = true;
+        for (const attribute of Object.values(this.smoke.geometry.attributes)) attribute.needsUpdate = true;
     }
 
     // Flares and explosions. Like the aircraft they are drawn larger than life when they are far away.
@@ -790,7 +796,8 @@ function smoke() {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(new Float32Array(PUFFS * 3), 3).setUsage(DynamicDrawUsage));
     geometry.setAttribute('color', new BufferAttribute(new Float32Array(PUFFS * 4), 4).setUsage(DynamicDrawUsage));
-    const material = new PointsMaterial({ size: 26, vertexColors: true, transparent: true, depthWrite: false });
+    geometry.setAttribute('size', new BufferAttribute(new Float32Array(PUFFS), 1).setUsage(DynamicDrawUsage));
+    const material = new PointsMaterial({ vertexColors: true, transparent: true, depthWrite: false });
     const points = new Points(geometry, material);
     points.frustumCulled = false;
     return points;

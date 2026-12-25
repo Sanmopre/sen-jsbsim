@@ -1,5 +1,6 @@
 // What a person who flies sees over the view: speed, height and the others around, drawn on a canvas of its own.
 import { Vector3 } from '../vendor/three.js';
+import { troublesOf } from './catalog.js';
 import { drawHorizon } from './horizon.js';
 
 const RAD = Math.PI / 180, GREEN = '#8dffb0', AMBER = '#ffc861', ALARM = '#ff7a6b';
@@ -123,6 +124,7 @@ export class Hud {
         this.#text(`${climb > 0 ? '+' : ''}${climb.toLocaleString('en')} ft/min`, right, y + 30);
         if (height < 5000) this.#text(`${(Math.round(height / 10) * 10).toLocaleString('en')} ft above ground`, right, y + 50, { colour: height < 1500 ? AMBER : GREEN });
         this.#text(`Fuel ${Math.round(i.fuelPercent)} %`, right, y + 70, { colour: i.fuelPercent < 12 ? ALARM : GREEN });
+        troublesOf(me).forEach((text, k) => this.#text(text, right, y - 110 + 20 * k, { colour: ALARM, bold: true }));
         // The throttle as a bar: where the hand is, and where the engine lever is.
         const top = y - 110, long = 80, bar = left - 6;
         this.#line([[bar, top], [bar, top + long]], 'rgb(141 255 176 / .4)', 6);

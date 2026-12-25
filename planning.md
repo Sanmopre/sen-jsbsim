@@ -74,6 +74,10 @@ keep flying their last task. The web page and the LLM use the same commands.
   realism is in the aircraft.
 - **Missiles and bullets are video game effects.** A missile is a point that moves straight at its target at a fixed, made-up
   speed; a bullet is a point that moves straight on. No motor, aerodynamics, guidance or damage, and it should stay that way.
+- **What breaks, breaks between the pilot and the flight model.** `Systems` (`flight/src/systems.cpp`) changes the controls on their way to JSBSim,
+  starves engines, drains tanks and pulls at a wing. The pilot is not told before it would notice, and then gets the model with lower
+  limits, so every manoeuvre minds them unchanged; to get out of a dive it may still use all that the aircraft can do. Without an
+  engine it flies like a glider. Failures only come from an order, never from missiles, bullets or by themselves.
 - **The simulation library first, sen second.** `flight/` runs hundreds of times faster than real time without sen, which
   makes it possible to fly every model through every manoeuvre in under a minute.
 - **The gains are computed, not guessed.** `tools/tune` flies each model many times and picks the gains, with limits on
@@ -142,8 +146,9 @@ keep flying their last task. The web page and the LLM use the same commands.
 - [x] 16. Talking to the pilots, and a commander that works with any language model
 - [x] 17. The ground from Iris. Tested with a stand-in for Iris; not yet tried with the real one
 - [x] 18. A person flies any aircraft, seen from behind, also in a mock fight
+- [x] 19. Failures: ten kinds, with fire and smoke on the page and for Iris. Not yet looked at in Iris itself
 
-Not done: take-off and landing, failures. Of the manoeuvres and tactics:
+Not done: take-off and landing. Of the manoeuvres and tactics:
 
 - **Cobra:** it needs an engine whose thrust can be turned, and none of the models has one. Pilots refuse it and say so.
 - **Hiding behind mountains or in clouds:** the pilots know the ground from Iris but not who can see whom, and there are no clouds.
@@ -161,9 +166,10 @@ request GitHub runs the first part of them on a build (`test.yml`), and every en
   On top of that each kind of flight has its own aims: does it hold heading, altitude and speed, also in rough air; does a
   loop come out where it began; does a formation keep its places in a turn; does nobody touch in a mock fight.
   `ground` flies over made-up mountains and counts how often the pilots ask about them.
+  `failures` lets everything that can break on every model break, also in the middle of figures and fights, down to a landing without an engine.
   Losing an aircraft in a crash fails any test but the one for crashes.
 - **Survival tests** (`survival/...`) fly the same dangers from other starts and in other weather each time: the fight over Huelva, fights with
-  little height, and orders of every kind to every model, low over the ground. Nobody may be lost. A failure names the number that repeats it.
+  little height, orders of every kind to every model, low over the ground, and fights in which one thing after the other breaks. Nobody may be lost. A failure names the number that repeats it.
 - **Commander tests** (`commander`) play both the fleet and the language model with stand-ins, so they are repeatable and free. They also
   cover the short orders by radio.
 - **End-to-end tests** (`e2e/...`) start the real program with the real configuration and connect from outside:
@@ -191,6 +197,7 @@ request GitHub runs the first part of them on a build (`test.yml`), and every en
   - `together`: a fight against the guests, watched by cameras and recorded, then played while guests and Iris stay.
   - `manoeuvres`: every figure by every model, every tactic, also against a guest, every display of a team with smoke, and a towed glider that is recorded and played.
   - `flying`: takes aircraft over with a gamepad, a joystick and the keyboard that the test plays, every model once, wins and loses a round, and takes a seat in the big fight.
+  - `failures`: breaks things from the page, and checks what the pilot says, what the page shows and what Iris would get.
   - `monkey`: 900 presses of anything on the page. `MONKEY=<number>` gives another order.
   - `display`: plays the show of the display team and watches that all seven stay close, fly on their back together, and never touch.
   - `huelva`: plays the scenario in about four minutes and watches all 23 aircraft: nobody gets closer than 15 m or
