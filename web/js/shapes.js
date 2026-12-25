@@ -1,8 +1,8 @@
 // Which 3D model each aircraft has, and where its moving parts are. The files in web/models/tacview are from Tacview and unchanged:
 // see the README.md there. The numbers are in the units and axes of the file: x to the right wing, y up, z to the tail.
 //
-// scale: metres per unit of the file. nose, tail: their z. span: of the wings. seat: [y, z] of the eyes of the pilot.
-// glass: what is dark, and taken off for whoever looks out from inside: names of groups of the file, or an outline [z, y] seen from the side,
+// scale: metres per unit of the file. nose, tail: their z. span: of the wings.
+// glass: what is dark: names of groups of the file, or an outline [z, y] seen from the side,
 // which reaches `glassWidth` to both sides.
 // wing, tail: parts of the right side, and mirrored on the left. The hinge goes from x[0], z[0] to x[1], z[1], and the part reaches from there
 // as far back as `deep`. y: between which heights to look for it. group: the file has it as a group of its own, which ends in L01 or R01.
@@ -12,7 +12,7 @@
 // props, jets: [x, y, z, radius], with those at x > 0 also on the left. gear: [x, y, z] of its top, how far down it reaches, radius of the wheel.
 export const SHAPES = {
     f16: {
-        file: 'FixedWing.F-16.obj', scale: 1, nose: -8.8, tail: 6.2, span: 9.6, paint: 0x9aa5ae, seat: [0.93, -4.45], glass: ['Glass_Canopy01', 'Glass01'], dark: ['EngineL01'],
+        file: 'FixedWing.F-16.obj', scale: 1, nose: -8.8, tail: 6.2, span: 9.6, paint: 0x9aa5ae, glass: ['Glass_Canopy01', 'Glass01'], dark: ['EngineL01'],
         parts: [
             { move: ['Aileron', 'Flap'], group: 'Aileron', x: [1.09, 3.65], z: [1.44, 1.8] },
             { move: ['LeadingEdgeFlapSlat'], group: 'Volet', x: [1.36, 4.61], z: [-0.9, 1.3], up: true },
@@ -24,7 +24,7 @@ export const SHAPES = {
         jets: [[0, 0.07, 5.5, 0.5]], gear: { main: [0.85, -0.4, 1, 1.5, 0.33], nose: [0, -0.7, -2.9, 1.2, 0.24] }, hook: [-0.55, 3.3],
     },
     f15: {
-        file: 'FixedWing.F-15.obj', scale: 1, nose: -12.3, tail: 7.2, span: 12.9, paint: 0x8d9aa6, seat: [1.45, -6.7], glass: ['Glass_Canopy01', 'Glass01'], dark: ['EngineL01', 'EngineR01'],
+        file: 'FixedWing.F-15.obj', scale: 1, nose: -12.3, tail: 7.2, span: 12.9, paint: 0x8d9aa6, glass: ['Glass_Canopy01', 'Glass01'], dark: ['EngineL01', 'EngineR01'],
         parts: [
             { move: ['Flap'], group: 'Flap', x: [1.93, 3.9], z: [1.82, 1.82] },
             { move: ['Aileron'], group: 'Aileron', x: [3.91, 5.6], z: [1.83, 2.2] },
@@ -35,7 +35,7 @@ export const SHAPES = {
         jets: [[0.72, -0.08, 5.6, 0.48]], gear: { main: [1.35, -0.6, 1.2, 1.5, 0.42], nose: [0, -0.6, -6.5, 1.5, 0.32] },
     },
     t38: {
-        file: 'FixedWing.T-38.obj', scale: 1, nose: -7.4, tail: 6.7, span: 7.7, paint: 0xe8ebee, seat: [1.0, -3.3], glass: [[-4.6, 0.55], [-3.7, 1.5], [-1, 1.5], [-1, 0.62]], glassWidth: 0.5,
+        file: 'FixedWing.T-38.obj', scale: 1, nose: -7.4, tail: 6.7, span: 7.7, paint: 0xe8ebee, glass: [[-4.6, 0.55], [-3.7, 1.5], [-1, 1.5], [-1, 0.62]], glassWidth: 0.5,
         parts: [
             { move: ['Flap'], x: [0.98, 1.95], z: [2.05, 2], deep: 1, y: [-0.3, 0] },
             { move: ['Aileron'], x: [1.95, 3], z: [2, 1.93], deep: 1, y: [-0.3, 0] },
@@ -46,7 +46,7 @@ export const SHAPES = {
         jets: [[0.33, 0.1, 6.6, 0.28]], gear: { main: [1.3, -0.15, 1.2, 1.1, 0.25], nose: [0, -0.4, -4.3, 1, 0.2] },
     },
     a4: {
-        file: 'FixedWing.A-4.obj', scale: 1, nose: -6.1, tail: 8.2, span: 8.4, paint: 0xc9d2d8, seat: [1.62, -3], glass: [[-4.3, 0.95], [-3.4, 1.9], [-1.6, 1.9], [-1.6, 1.05]], glassWidth: 0.42,
+        file: 'FixedWing.A-4.obj', scale: 1, nose: -6.1, tail: 8.2, span: 8.4, paint: 0xc9d2d8, glass: [[-4.3, 0.95], [-3.4, 1.9], [-1.6, 1.9], [-1.6, 1.05]], glassWidth: 0.42,
         parts: [
             { move: ['Flap'], x: [0.86, 2.35], z: [3, 3], deep: 1, y: [-0.3, 0.2] },
             { move: ['Aileron'], x: [2.4, 3.9], z: [3.05, 3.05], deep: 1, y: [-0.3, 0.2] },
@@ -57,7 +57,7 @@ export const SHAPES = {
         jets: [[0, 0.6, 7.3, 0.4]], gear: { main: [1.2, -0.2, 0.9, 1.6, 0.28], nose: [0, -0.3, -3.6, 1.6, 0.24] },
     },
     p51d: {
-        file: 'FixedWing.P-51D.obj', scale: 1, nose: -3.8, tail: 6.1, span: 11.3, paint: 0xc8ccd0, seat: [0.85, 0.2], glass: [[-0.75, 0.5], [-0.1, 1.1], [1.2, 1.05], [2, 0.5]], glassWidth: 0.4,
+        file: 'FixedWing.P-51D.obj', scale: 1, nose: -3.8, tail: 6.1, span: 11.3, paint: 0xc8ccd0, glass: [[-0.75, 0.5], [-0.1, 1.1], [1.2, 1.05], [2, 0.5]], glassWidth: 0.4,
         parts: [
             { move: ['Flap'], x: [1.1, 3.35], z: [0.85, 0.6], deep: 1, y: [-1, -0.2] },
             { move: ['Aileron'], x: [3.4, 5.3], z: [0.6, 0.38], deep: 1, y: [-1, -0.1] },
@@ -67,7 +67,7 @@ export const SHAPES = {
         props: [[0, 0, -3.27, 1.68]], blades: 4, gear: { main: [1.8, -0.5, -0.7, 1.4, 0.35], nose: [0, -0.1, 4.4, 0.6, 0.15] },
     },
     c172: {
-        file: 'FixedWing.C172.obj', scale: 0.912, nose: -2.95, tail: 5.75, span: 12.06, paint: 0xf1efe8, seat: [1.15, -0.3], wide: true, glass: [[-1.4, 0.2], [-0.85, 0.72], [0.9, 0.62], [1.7, 0.2]], glassWidth: 0.56,
+        file: 'FixedWing.C172.obj', scale: 0.912, nose: -2.95, tail: 5.75, span: 12.06, paint: 0xf1efe8, glass: [[-1.4, 0.2], [-0.85, 0.72], [0.9, 0.62], [1.7, 0.2]], glassWidth: 0.56,
         parts: [
             { move: ['Flap'], x: [0.62, 2.93], z: [0.46, 0.46], deep: 1, y: [0.4, 0.9] },
             { move: ['Aileron'], x: [2.93, 5.87], z: [0.46, 0.33], deep: 1, y: [0.4, 0.95] },
@@ -78,7 +78,7 @@ export const SHAPES = {
     },
     // Tacview has no Schweizer 2-33: an ASK 21, also a training glider with two seats.
     sgs233: {
-        file: 'FixedWing.ASK21.obj', scale: 1.036, nose: -2.3, tail: 4.54, span: 14.95, paint: 0xf4d35e, seat: [0.45, -1.2], glass: [[-1.75, 0.12], [-1, 0.6], [0, 0.6], [0.4, 0.22]], glassWidth: 0.4,
+        file: 'FixedWing.ASK21.obj', scale: 1.036, nose: -2.3, tail: 4.54, span: 14.95, paint: 0xf4d35e, glass: [[-1.75, 0.12], [-1, 0.6], [0, 0.6], [0.4, 0.22]], glassWidth: 0.4,
         parts: [
             { move: ['Aileron'], x: [3.7, 7.2], z: [0.42, 0.28], deep: 0.6, y: [0, 0.5] },
             { move: ['Stabilator'], x: [0.05, 1.12], z: [4.25, 4.25], deep: 0.5, y: [0.98, 1.1] },
@@ -87,7 +87,7 @@ export const SHAPES = {
     },
     // Nor a Cessna 310: a Diamond DA42, also a light one with two propellers.
     c310: {
-        file: 'FixedWing.DA42.obj', scale: 0.854, nose: -3.3, tail: 5.23, span: 13.18, paint: 0xf1efe8, seat: [0.95, -0.9], wide: true, glass: [[-1.9, 0.3], [-1, 0.95], [0.5, 0.95], [1, 0.3]], glassWidth: 0.66,
+        file: 'FixedWing.DA42.obj', scale: 0.854, nose: -3.3, tail: 5.23, span: 13.18, paint: 0xf1efe8, glass: [[-1.9, 0.3], [-1, 0.95], [0.5, 0.95], [1, 0.3]], glassWidth: 0.66,
         parts: [
             { move: ['Flap'], x: [2.2, 3.85], z: [0.4, 0.38], deep: 0.6, y: [-0.2, 0.35] },
             { move: ['Aileron'], x: [3.9, 6.3], z: [0.38, 0.3], deep: 0.6, y: [-0.1, 0.5] },
@@ -97,7 +97,7 @@ export const SHAPES = {
         props: [[1.72, 0.04, -1.68, 0.96]], blades: 3, gear: { main: [1.72, -0.2, 0.3, 1.2, 0.26], nose: [0, -0.4, -2.5, 1, 0.22] },
     },
     c130: {
-        file: 'FixedWing.C-130.obj', scale: 1, nose: -12, tail: 18.9, span: 39.7, paint: 0x8f9a94, seat: [3.1, -9], wide: true, glass: [[-10.7, 1], [-9.9, 1.9], [-9.2, 1.9], [-9.2, 1]],
+        file: 'FixedWing.C-130.obj', scale: 1, nose: -12, tail: 18.9, span: 39.7, paint: 0x8f9a94, glass: [[-10.7, 1], [-9.9, 1.9], [-9.2, 1.9], [-9.2, 1]],
         parts: [
             { move: ['Flap'], x: [2.15, 10.4], z: [3.1, 2.6], deep: 2.5, y: [1.4, 2.6] },
             { move: ['Aileron'], x: [10.6, 18.9], z: [2.65, 1.75], deep: 2.5, y: [1.4, 2.8] },
@@ -107,7 +107,7 @@ export const SHAPES = {
         props: [[5.06, 1.55, -3.07, 2.15], [10.09, 1.66, -3.07, 2.15]], blades: 4, gear: { main: [1.7, -1.2, 1.5, 1.5, 0.7], nose: [0, -1.2, -8.5, 1.5, 0.5] },
     },
     b737: {
-        file: 'FixedWing.B737-MAX-8.obj', scale: 1, nose: -18.7, tail: 19.9, span: 35.9, paint: 0xf3f5f7, seat: [2.5, -15.4], wide: true, glass: [[-17.2, 0.55], [-16.3, 1.35], [-15.4, 1.35], [-15.4, 0.6]],
+        file: 'FixedWing.B737-MAX-8.obj', scale: 1, nose: -18.7, tail: 19.9, span: 35.9, paint: 0xf3f5f7, glass: [[-17.2, 0.55], [-16.3, 1.35], [-15.4, 1.35], [-15.4, 0.6]],
         parts: [
             { move: ['Flap'], x: [2, 11], z: [1, 3.2], deep: 2, y: [-1, 0.6] },
             { move: ['Aileron'], x: [11.1, 16], z: [3.5, 5.2], deep: 1.5, y: [0, 1.1] },
@@ -117,7 +117,7 @@ export const SHAPES = {
         gear: { main: [2.9, -0.8, 1.2, 2.3, 0.55], nose: [0, -1.5, -14, 2, 0.4] },
     },
     a320: {
-        file: 'FixedWing.A320.obj', scale: 0.716, nose: -22, tail: 26.5, span: 47.63, paint: 0xf3f5f7, seat: [3.4, -18], wide: true, glass: [[-20.6, 0.9], [-19.4, 2], [-18.4, 2], [-18.4, 1]],
+        file: 'FixedWing.A320.obj', scale: 0.716, nose: -22, tail: 26.5, span: 47.63, paint: 0xf3f5f7, glass: [[-20.6, 0.9], [-19.4, 2], [-18.4, 2], [-18.4, 1]],
         parts: [
             { move: ['Flap'], x: [2.9, 16], z: [2.2, 6.1], deep: 3, y: [-1.9, 1] },
             { move: ['Aileron'], x: [16.3, 22.5], z: [6.3, 8.95], deep: 2, y: [0, 1.4] },

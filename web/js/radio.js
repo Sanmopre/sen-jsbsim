@@ -78,7 +78,7 @@ export class Radio {
         for (const part of text.match(/[^.!?\n]+[.!?]*/g) ?? []) this.mouth.say(from, language.startsWith('en') ? aloud(part.trim()) : part.trim(), { language, important });
     }
 
-    // In the cockpit the panels are hidden, so the words are shown over the view.
+    // While somebody flies the panels are hidden, so the words are shown over the view.
     #show(text) {
         if (!document.body.classList.contains('flying')) return;
         this.app.hint(text);

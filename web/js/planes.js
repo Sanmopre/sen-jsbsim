@@ -9,8 +9,7 @@ const TEAM = { blue: 0x3f8fe8, red: 0xe5533f, neutral: 0xe0b64a };
 // The model is there as soon as its file has been read; until then the group is empty.
 export function buildPlane(id, team) {
     const s = SHAPES[id] ?? SHAPES.f16, k = s.scale;
-    const plane = new Group(), glass = new Group(), moving = {}, own = [];
-    plane.add(glass);
+    const plane = new Group(), moving = {}, own = [];
     const lambert = color => new MeshLambertMaterial({ color, side: DoubleSide });
     const looks = {
         paint: lambert(s.paint), accent: lambert(TEAM[team]), dark: lambert(0x2a3238), glass: lambert(0x1c2a33),
@@ -23,7 +22,7 @@ export function buildPlane(id, team) {
         for (const { geometry, look, move = [], pivot, axis, turn } of pieces) {
             const mesh = new Mesh(geometry, looks[look]);
             mesh.position.copy(pivot);
-            (look === 'glass' ? glass : plane).add(mesh);
+            plane.add(mesh);
             // One surface can do the work of two, as on the F-16.
             const angles = move.map(() => 0);
             move.forEach((name, i) => (moving[name] ??= []).push(value => {
@@ -89,9 +88,6 @@ export function buildPlane(id, team) {
         span: s.span * k,
         nose: s.nose * k,
         tail: s.tail * k,
-        glass, // to be taken off when somebody looks out from inside
-        seat: s.seat && new Vector3(0, s.seat[0] * k, s.seat[1] * k), // the eyes of the pilot
-        wideCabin: Boolean(s.wide),
         // parts: list of { part, metric, value } as the aircraft publishes it
         update(parts, afterburner, seconds) {
             for (const { part, metric, value } of parts) {
@@ -112,39 +108,6 @@ export function buildPlane(id, team) {
             for (const look of Object.values(looks)) look.dispose();
         },
     };
-}
-
-// What a pilot sees of the aircraft from the seat: the frame of the canopy, the top of the panel and the sides. The eyes are the origin.
-export function buildCabin(wide) {
-    const group = new Group(), dark = new MeshLambertMaterial({ color: 0x1d242a, side: DoubleSide }), grey = new MeshLambertMaterial({ color: 0x39434b, side: DoubleSide });
-    const add = (geometry, material, x, y, z) => {
-        const mesh = new Mesh(geometry, material);
-        mesh.position.set(x, y, z);
-        group.add(mesh);
-        return mesh;
-    };
-    const rod = (from, to, thick) => {
-        const a = new Vector3(...from), b = new Vector3(...to), mesh = add(new CylinderGeometry(thick, thick, a.distanceTo(b), 8), grey, 0, 0, 0);
-        mesh.position.copy(a).add(b).divideScalar(2);
-        mesh.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), b.clone().sub(a).normalize());
-    };
-    const w = wide ? 0.95 : 0.5;
-    // The hood over the instruments, rounded towards the pilot, and the sills.
-    add(new CylinderGeometry(w * 0.95, w * 0.95, 0.05, 32, 1, false, Math.PI / 2, Math.PI).scale(1, 1, wide ? 0.4 : 0.6), dark, 0, -0.36, -0.62);
-    add(slab([[-w, -0.36], [w, -0.36], [w, -1.2], [-w, -1.2]].map(([x, y]) => new Vector3(x, y, 0)), 0.02), dark, 0, 0, -0.62);
-    for (const side of [-1, 1]) {
-        add(slab([[-0.06, -0.62], [0.06, -0.62], [0.06, 0.9], [-0.06, 0.9]].map(([x, z]) => new Vector3(x, 0, z)), 0.1), dark, side * w, -0.36, 0);
-        if (wide) rod([side * 0.05, -0.33, -1.15], [side * 0.05, 0.6, -0.95], 0.018);
-    }
-    // The bow of the canopy.
-    const bow = Array.from({ length: 41 }, (_, i) => { const a = (Math.PI * i) / 40; return [Math.cos(a) * w * 1.08, -0.36 + Math.sin(a) * 0.95, -0.7 + Math.sin(a) * 0.3]; });
-    for (let i = 1; i < bow.length; ++i) rod(bow[i - 1], bow[i], 0.012);
-    // The glass of the head-up display.
-    if (!wide) {
-        for (const side of [-1, 1]) rod([side * 0.11, -0.34, -0.75], [side * 0.11, -0.12, -0.72], 0.005);
-        add(slab([[-0.11, -0.33, -0.75], [0.11, -0.33, -0.75], [0.11, -0.12, -0.72], [-0.11, -0.12, -0.72]].map(p => new Vector3(...p)), 0.002), new MeshBasicMaterial({ color: 0x9fe8c0, transparent: true, opacity: 0.07, depthWrite: false }), 0, 0, 0);
-    }
-    return { group, dispose() { group.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); } };
 }
 
 // The shape that comes closest to the category of a DIS type for the air: fighters, bombers, transports, trainers, helicopters, civil ones.

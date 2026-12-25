@@ -27,7 +27,7 @@ export function setTaste(values) {
 
 export class Hands {
     roll = 0; pull = 0; rudder = 0;
-    look = null; // { x, y } of the stick that turns the head, if it is held
+    look = null; // { x, y } of the stick that turns the view, if it is held
     #keys = { roll: 0, pull: 0, rudder: 0 };
     #down = new Set();
     #pressed = new Set(); // buttons of the gamepad

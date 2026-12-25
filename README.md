@@ -9,7 +9,7 @@ throttle and gear. You say what to do, from a web page or in plain language, and
   a light aircraft tows.
 - **Commands:** heading, altitude, speed, routes, orbits, holding patterns, searches, arriving on time, a line drawn in the sky,
   27 aerobatic figures and any sequence of them, and what test pilots do.
-- **Fly yourself:** take any aircraft over and sit in its cockpit, with a gamepad, a joystick or the keyboard, or join a mock fight.
+- **Fly yourself:** take any aircraft over, with a gamepad, a joystick or the keyboard, also in the middle of a mock fight.
 - **Tactics**, flying only: 16 for one aircraft, such as yo-yos, scissors and intercepts, and 15 for a team, such as bracket,
   sandwich, Thach weave, patrol and escort.
 - **Formations and displays:** 14 shapes that change without crossing, loops flown together, and with smoke: bomb burst,
@@ -31,7 +31,7 @@ throttle and gear. You say what to do, from a web page or in plain language, and
 
 ![The web page: an F-16 over the Alps with its instruments and orders](docs/images/overview.jpg)
 
-![Flying yourself: the cockpit over the Alps, with a rival out of sight to the left](docs/images/cockpit.jpg)
+![Flying yourself in the mock fight over Huelva](docs/images/flying.jpg)
 
 ## Documentation
 
@@ -51,7 +51,7 @@ sen, JSBSim, Node and all libraries.
   right-click it and choose *Run as a Program*.
 
 The page opens in the browser, with five aircraft over the Alps. **Scenario > Play** starts the mock fight over Huelva, and
-**Fly yourself** puts you in it. Closing the window stops it all. The [commander](#commander) starts too when it has a model:
+**Fly yourself** puts you in any aircraft that is there. Closing the window stops it all. The [commander](#commander) starts too when it has a model:
 with `ANTHROPIC_API_KEY` set, or with a local one chosen in `config/commander.json`.
 
 ## Build and run (Linux)

@@ -25,7 +25,7 @@ function fly(app, box) {
     const light = app.names().every(n => ['light', 'glider'].includes(app.fleet.aircraft.get(n).model.category));
     if (light) form(box, '<div class="row"><button value="towGlider">Tow a glider</button><button value="releaseRope">Let go of the rope</button></div><p class="note">The glider comes once the aircraft flies slowly and straight.</p>', (_, button) => app.order(button.value));
     form(box, '<button>Level off and drop the task</button>', () => app.order('levelOff'));
-    if (app.names().length === 1) form(box, '<button>Fly it by hand</button><p class="note">From the cockpit, with a gamepad, a joystick or the keyboard. <b>Fly yourself</b> at the top has the keys, and fights to fly in.</p>', () => app.cockpit.enter(app.names()[0]));
+    if (app.names().length === 1) form(box, '<button>Fly it by hand</button><p class="note">From the cockpit, with a gamepad, a joystick or the keyboard. <b>Fly yourself</b> at the top has the keys, and fights to fly in.</p>', () => app.flying.enter(app.names()[0]));
 }
 
 function route(app, box) {
