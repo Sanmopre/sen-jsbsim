@@ -1784,6 +1784,7 @@ void forcedLanding(const std::string& id)
     Sky sky;
     Aircraft& a = sky.add("one", id, {}, 0, 0, 900);
     sky.watches.clear();
+    const double least = a.model().minSpeed; // the aircraft is gone in the end
     for (int i = 0; i < a.model().engines; ++i) accept(a.fail(Failure::engineFailure, i));
     refuse(a.fail(Failure::engineFire));
     double sink = 0, roll = 0, speed = 0;
@@ -1798,7 +1799,7 @@ void forcedLanding(const std::string& id)
     measure("time in the air, s", took, 60, 800);
     measure("sink at the ground, m/s", sink, 0, 4);
     measure("bank at the ground, deg", degrees(std::abs(roll)), 0, 4);
-    measure("speed at the ground, part of the least", speed / a.model().minSpeed, 0.9, 1.6);
+    measure("speed at the ground, part of the least", speed / least, 0.9, 1.6);
     check(gear, "the wheels are up");
     check(sky.heard("gliding") && sky.heard("coming down"), "it does not say what happens");
 }
