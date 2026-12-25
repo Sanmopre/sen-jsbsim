@@ -50,11 +50,11 @@ keep flying their last task. The web page and the LLM use the same commands.
 | `fom/` | The RPR FOM 2.0 as a sen package, and the event sources of Iris |
 | `iris/` | The cameras, sensors and answers of Iris as a sen package: Iris' own STL files, unmodified |
 | `fleet/` | sen package: the STL interface and the objects that publish the library |
-| `web/` | The web page, plain JavaScript without a build step. `js/sen.js` and `js/fleet.js` also serve the commander and the tests |
+| `web/` | The web page, plain JavaScript without a build step. `vendor/` has the packed libraries of others. `js/sen.js` and `js/fleet.js` also serve the commander and the tests |
 | `web/scenarios/` | The mock fight over Huelva |
 | `commander/` | The LLM commander, Node 22. `services/` has one file for each kind of language model |
 | `config/` | The sen configuration |
-| `tools/` | `tune` finds the gains of a model, `get-sen.sh` downloads sen, `play.js` plays the scenario without a browser |
+| `tools/` | `vendor` packs the libraries of the page (`npm ci && npm run build`), `tune` finds the gains of a model, `get-sen.sh` downloads sen, `play.js` plays the scenario without a browser |
 | `release/` | The release for Windows and Linux: what goes in, and the launcher that starts it all |
 | `tests/` | Flight tests (C++), commander and end-to-end tests (JavaScript) |
 
@@ -103,6 +103,13 @@ keep flying their last task. The web page and the LLM use the same commands.
   plays instead, with the replayed objects of sen (`fleet/sen_replayer/`) and the types of each recording kept apart.
 - **The fleet steps aside for a recording.** Both may have the same names. It waits, and goes on from where it was.
 - **The page works without internet.** Relief comes from open elevation tiles if there is a connection.
+- **Cesium draws, three.js only thinks.** Cesium has the globe, the 3D Tiles and the only canvas. The shapes and the maths of the aircraft stay
+  in three.js, and `web/js/stage.js` hands them to Cesium, so that a mountain hides an aircraft behind it.
+- **The 2D map is the same scene** through a lens without perspective, with labels in place of the aircraft. So orders, routes and
+  tiles work in it without code of their own.
+- **The ground is a choice of the browser, not a setting in `config/`.** A token of Cesium ion is a secret, and files get committed.
+- **The libraries of the page are packed small.** While it starts, sen's web server takes over 100 bytes of memory for each byte in
+  `web/`. So Cesium goes in as one packed file with only what is used, which the browser unpacks.
 - **Pilots differ a little.** In a mock fight some pull harder than others, always the same for the same name, and nobody can
   pull hard for long. Otherwise equal aircraft would circle for ever.
 
@@ -172,6 +179,8 @@ request GitHub runs the first part of them on a build (`test.yml`), and every en
   - `radio`: a spoken order goes from the page to the aircraft and comes back as a voice, also through a stand-in for a model on this computer.
     Microphone and loudspeaker are stand-ins too.
   - `web`: a real browser drives the page: the menu, orders to one and to several, a route on the map, adding, removing, weather.
+  - `ground`: the 2D map and its symbols, and each choice of ground, with a small tileset and a stand-in for Cesium ion. When one
+    cannot be had, the next best is shown.
   - `recordings`: records and plays from the page, and compares what is shown with what was flown. Also plays a recording that
     another program made, and damaged ones.
   - `play`: starts a release the way a person does, also when the port is taken. Only runs on releases (`APP=<folder>`).

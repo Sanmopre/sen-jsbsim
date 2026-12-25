@@ -75,6 +75,7 @@ private:
             if (!entry.is_regular_file()) continue;
             std::ifstream in(entry.path(), std::ios::binary);
             sen::VarList bytes;
+            bytes.reserve(entry.file_size()); // each byte takes many here, so do not let it grow in steps
             for (std::istreambuf_iterator<char> it(in), end; it != end; ++it) bytes.emplace_back(static_cast<u8>(*it));
             files.emplace_back(toFile(entry.path().lexically_relative(folder).generic_string(), contentType(entry.path()), std::move(bytes)));
         }

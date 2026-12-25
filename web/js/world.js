@@ -1,21 +1,37 @@
-// The view: aircraft, their trails and the ground in 3D, with a camera that also makes it a map.
+// The view: aircraft, their trails and the ground in 3D, with a camera that also makes it a map, or a flat map with symbols.
 import {
-    BufferAttribute, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Euler, Fog, Group, HemisphereLight,
-    CanvasTexture, Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, Points, PointsMaterial, Quaternion, Scene, SphereGeometry, Vector3, WebGLRenderer,
+    BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, DynamicDrawUsage, Euler, Group, Line, LineBasicMaterial, LineSegments,
+    Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, Points, PointsMaterial, Quaternion, Scene, SphereGeometry, Vector3,
 } from '../vendor/three.js';
-import { Ground, Plane } from './ground.js';
+import { Cesium } from './cesium.js';
+import { Frame } from './earth.js';
+import { Ground } from './ground.js';
+import { symbolFor } from './nato.js';
+import { Stage } from './stage.js';
 import { buildContact, buildPlane } from './planes.js';
 import { poseOf } from './fleet.js';
 
 const RAD = Math.PI / 180;
 const TEAMS = { blue: new Color(0x4fa3ff), red: new Color(0xff5a47), neutral: new Color(0xf0dca0) };
 const LONGEST = 300; // points of a trail
-const HAZE = 0x9db4c2;
+// How well the view is drawn, from the best to what a computer without a graphics card can do: smooth edges, how coarse the ground may be, sharpness.
+const EFFORTS = [{ msaa: 4, coarse: 3, sharp: 1 }, { msaa: 1, coarse: 3, sharp: 1 }, { msaa: 1, coarse: 6, sharp: 1 }, { msaa: 1, coarse: 6, sharp: 0.6 }, { msaa: 1, coarse: 8, sharp: 0.4 }];
+const SLOW = 100; // ms for a picture, on average, that make it take the next one
+const FIELD = 45 * RAD; // how high the view opens
 const SMOKES = { white: [0.96, 0.96, 0.96], red: [0.86, 0.1, 0.1], yellow: [0.98, 0.8, 0.12], green: [0.15, 0.62, 0.25], blue: [0.2, 0.4, 0.9] };
 const SMOKE_TIME = 240; // s that smoke hangs in the air
 const PUFFS = 40000; // at most
 const BLASTS = { small: 15, medium: 40, large: 90 }; // m, how far the fire of an explosion reaches
 const BLAST_TIME = 2.5; // s
+
+// How much of its way something that moves softly makes in this time, if it makes this much in each of 60 pictures a second.
+const part = (each, seconds) => 1 - (1 - each) ** (60 * Math.max(0, seconds));
+
+// Whether the processor draws in place of a graphics card, as far as the browser tells.
+function withoutCard(canvas) {
+    const gl = canvas.getContext('webgl2'), names = gl?.getExtension('WEBGL_debug_renderer_info');
+    return /swiftshader|llvmpipe|basic render/i.test(gl?.getParameter(names?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) ?? '');
+}
 
 const FRUSTUM = new LineBasicMaterial({ color: 0xffe08a });
 
@@ -53,23 +69,36 @@ export class World {
     #ball = new SphereGeometry(1, 16, 12);
     #view = 'around';
     #follow = null;       // name of the aircraft that the camera follows
-    #camera = new PerspectiveCamera(45, 1, 1, 6e6);
-    #look = { centre: new Vector3(), turn: 30 * RAD, tilt: 25 * RAD, away: 30000 };
+    // What the picture is taken with; Cesium's camera does the same.
+    #lens = new PerspectiveCamera(45, 1, 1, 6e6);
+    #flatLens = new OrthographicCamera();
+    #camera = this.#lens;
+    #look = { at: { lat: 0, lon: 0, alt: 0 }, turn: 30 * RAD, tilt: 25 * RAD, away: 30000 };
     #scene = new Scene();
     #last = 0;
+    best = false;         // whether to draw as well as it can, however long it takes: for pictures
+    #effort = 0;
+    #pace = { mean: 0, count: 0 };
+    #unseen = false;
 
     constructor(canvas, labels, fleet) {
         this.canvas = canvas;
         this.labels = labels;
         this.fleet = fleet;
-        this.renderer = new WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
-        this.renderer.setPixelRatio(Math.min(2, devicePixelRatio));
-        this.#scene.background = new Color(HAZE);
-        this.#scene.fog = new Fog(HAZE, 60000, 300000);
-        this.#scene.add(new HemisphereLight(0xe6f0f8, 0x5d6656, 2.2));
-        const sun = new DirectionalLight(0xfff2dc, 2.2);
-        sun.position.set(-1, 1.4, -1);
-        this.#scene.add(sun);
+        this.credits = document.createElement('span');
+        this.cesium = new Cesium.Scene({
+            canvas, creditContainer: this.credits, orderIndependentTranslucency: false,
+            contextOptions: { webgl: { alpha: false, powerPreference: 'high-performance' } },
+        });
+        if (withoutCard(canvas)) this.#effort = EFFORTS.length - 1;
+        this.cesium.globe = Object.assign(new Cesium.Globe(), { baseColor: Cesium.Color.fromCssColorString('#34586b') });
+        this.cesium.skyAtmosphere = new Cesium.SkyAtmosphere();
+        this.cesium.backgroundColor = Cesium.Color.fromCssColorString('#24323d');
+        this.cesium.light = new Cesium.DirectionalLight({ direction: new Cesium.Cartesian3(0, 0, -1), intensity: 2.5 });
+        document.addEventListener('visibilitychange', () => { this.#unseen = true; });
+        this.cesium.renderError.addEventListener((_, error) => console.error('The view cannot be drawn.', error));
+        this.ground = new Ground(this.cesium);
+        this.stage = this.cesium.primitives.add(new Stage(this.#scene));
         this.route = new Line(new BufferGeometry(), new LineBasicMaterial({ color: 0xf2b84b }));
         this.route.frustumCulled = false;
         this.#scene.add(this.route);
@@ -83,12 +112,10 @@ export class World {
 
     // Puts the origin of the scene here. Only while there are no aircraft.
     begin(lat, lon) {
-        if (this.ground) this.#scene.remove(this.ground.group);
-        this.ground?.dispose();
-        this.#look.centre.set(0, 0, 0);
-        this.plane = new Plane(lat, lon);
-        this.ground = new Ground(this.plane);
-        this.#scene.add(this.ground.group);
+        this.#look.at = { lat, lon, alt: 0 };
+        this.earth = new Frame(lat, lon);
+        this.stage.frame = this.earth;
+        for (const p of this.#points) p.there = null;
     }
 
     async places(url) {
@@ -99,17 +126,23 @@ export class World {
 
     get view() { return this.#view; }
 
+    // Whether the ground lies there like on paper, with north up: a drag moves it.
+    get fromAbove() { return this.#view === 'map' || this.#view === 'flat'; }
+
+    // Whether the picture is the flat one, with symbols.
+    get #flat() { return this.#view === 'flat' && !this.through; }
+
     look(view, name = this.#follow) {
         this.through = null;
         this.#view = view;
-        if (view === 'map') {
-            Object.assign(this.#look, { turn: 0, tilt: 89.9 * RAD, away: Math.max(this.#look.away, 60000) });
+        if (this.fromAbove) {
+            Object.assign(this.#look, { turn: 0, tilt: 89.9 * RAD, away: Math.max(this.#look.away, view === 'flat' && this.#follow ? 30000 : 60000) });
         } else {
             if (name && this.#planes.has(name)) this.#follow = name;
             const plane = this.#planes.get(this.#follow);
             const near = (plane?.shape.length ?? 15) * 5;
             if (view === 'behind') Object.assign(this.#look, { turn: 0, tilt: 12 * RAD, away: near });
-            else if (this.#look.tilt > 80 * RAD || this.#look.away > 20000) Object.assign(this.#look, { turn: 30 * RAD, tilt: 22 * RAD, away: near * 2.5 });
+            else if (this.#look.tilt > 80 * RAD || this.#look.away > 20000) Object.assign(this.#look, { turn: 30 * RAD, tilt: 22 * RAD, away: plane ? near * 2.5 : this.#look.away });
         }
     }
 
@@ -142,8 +175,9 @@ export class World {
         const centre = poses.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(poses.length);
         const reach = Math.max(...poses.map(p => p.distanceTo(centre)));
         this.#follow = this.through = null;
-        this.#view = tilt > 80 ? 'map' : 'around';
-        Object.assign(this.#look, { centre, tilt: Math.min(tilt, 89.9) * RAD, turn: tilt > 80 ? 0 : 30 * RAD, away: Math.max(400, reach * 3.2) });
+        if (this.#view !== 'flat') this.#view = tilt > 80 ? 'map' : 'around';
+        if (this.fromAbove) tilt = 89.9;
+        Object.assign(this.#look, { at: this.earth.place(centre), tilt: tilt * RAD, turn: this.fromAbove ? 0 : 30 * RAD, away: Math.max(400, reach * 3.2) });
     }
 
     // For the tests and for a view that a link asks for.
@@ -152,15 +186,17 @@ export class World {
     }
 
     get centre() {
-        return { lat: this.plane.lat(this.#look.centre.z), lon: this.plane.lon(this.#look.centre.x) };
+        const { lat, lon } = this.#look.at;
+        return { lat, lon };
     }
 
     get away() { return this.#look.away; }
 
     // Where the view is seen from: metres and degrees.
     get eye() {
-        const { x, y, z } = this.#camera.position, to = this.#camera.getWorldDirection(new Vector3());
-        return { lat: this.plane.lat(z), lon: this.plane.lon(x), alt: y, yaw: Math.atan2(to.x, -to.z) / RAD, pitch: Math.asin(to.y) / RAD };
+        if (this.#flat) return { ...this.centre, alt: this.#look.away, yaw: 0, pitch: -90 };
+        const at = this.earth.place(this.#camera.position), to = this.#camera.getWorldDirection(new Vector3()).applyQuaternion(this.earth.upright(at).invert());
+        return { ...at, yaw: Math.atan2(to.x, -to.z) / RAD, pitch: Math.asin(to.y) / RAD };
     }
 
     // A good place for a camera on an entity: metres forward, right and up.
@@ -212,38 +248,39 @@ export class World {
     }
 
     explode({ lat, lon, alt, size }) {
-        if (!this.plane) return;
+        if (!this.earth) return;
         const mesh = new Mesh(this.#ball, new MeshBasicMaterial({ color: 0xffc36b, transparent: true, depthWrite: false }));
-        mesh.position.set(this.plane.x(lon), alt, this.plane.z(lat));
+        this.earth.at(lat, lon, alt, mesh.position);
         mesh.visible = false; // until the next picture gives it a size
         this.#scene.add(mesh);
         this.#blasts.push({ mesh, size: BLASTS[size], begin: performance.now() });
     }
 
     draw(now) {
-        if (!this.plane) return;
+        if (!this.earth) return;
         const seconds = Math.min(0.2, (now - this.#last) / 1000);
+        const before = this.#last, effort = this.#efforts(now - before);
         this.#last = now;
-        const { clientWidth: w, clientHeight: h } = this.canvas;
-        const size = this.renderer.getSize(this._size ??= new Vector3());
-        if (size.x !== w || size.y !== h) {
-            this.renderer.setSize(w, h, false);
-            this.#camera.aspect = w / h;
-            this.#camera.updateProjectionMatrix();
-        }
-        for (const [name, plane] of this.#planes) this.#pose(name, plane);
-        this.#aim();
+        const { canvas } = this, { clientWidth: w, clientHeight: h } = canvas, sharp = Math.min(2, devicePixelRatio) * effort.sharp;
+        this.cesium.msaaSamples = effort.msaa;
+        this.cesium.globe.maximumScreenSpaceError = effort.coarse;
+        if (canvas.width !== Math.round(w * sharp) || canvas.height !== Math.round(h * sharp)) Object.assign(canvas, { width: Math.round(w * sharp), height: Math.round(h * sharp) });
+        this.cesium.pixelRatio = sharp;
+        this.#lens.aspect = w / h;
+        for (const [name, plane] of this.#planes) this.#pose(name, plane, now);
+        this.#aim((now - before) / 1000);
         this.#lookThrough();
-        const eye = this.#camera.position;
-        this.ground.update(eye, this.#look.centre);
-        this.#scene.fog.near = Math.max(60000, eye.y * 3);
-        this.#scene.fog.far = Math.max(300000, eye.y * 9);
+        this.#show();
+        const flat = this.#flat;
+        // On the flat map everything is as far away as the map is.
+        const eye = flat ? { distanceTo: () => this.#look.away } : this.#camera.position;
         for (const [name, plane] of this.#planes) {
             const aircraft = this.fleet.find(name);
             const away = eye.distanceTo(plane.group.position);
             // Far away the shape is drawn larger than life, so that its attitude can still be seen.
             plane.zoom = Math.max(1, (away * 0.026) / plane.shape.length);
             plane.group.scale.setScalar(plane.zoom);
+            plane.group.visible = !flat; // the symbol stands for it
             plane.shape.update(aircraft.parts ?? [], aircraft.instruments.afterburner, seconds);
             this.#ribbon(aircraft, plane, eye);
             this.#mast(plane);
@@ -254,74 +291,136 @@ export class World {
         this.#shooting(eye);
         this.#showCameras(eye);
         this.#route();
-        this.renderer.render(this.#scene, this.#camera);
+        this.cesium.initializeFrame();
+        this.cesium.render(Cesium.JulianDate.now(this._time ??= new Cesium.JulianDate()));
         this.#write(w, h);
         this.onDrawn(w, h);
     }
 
-    #pose(name, plane) {
+    // ms to wait after each picture where the computer has trouble to draw. The longer pictures take, the longer.
+    get rest() { return this.#pace.mean > SLOW ? Math.min(200, 0.4 * this.#pace.mean) : 0; }
+
+    // Makes it easier for a computer that is slow for a while.
+    #efforts(ms) {
+        const pace = this.#pace;
+        if (this.best) return EFFORTS[0];
+        if (this.#unseen) this.#unseen = false; // no pictures were due while the page was not in sight
+        else {
+            pace.mean = pace.count ? pace.mean + (Math.min(ms, 1000) - pace.mean) * 0.2 : ms;
+            if (++pace.count > 12 && pace.mean > SLOW && this.#effort < EFFORTS.length - 1) {
+                ++this.#effort;
+                pace.count = 0;
+            }
+        }
+        return EFFORTS[this.#effort];
+    }
+
+    // Gives Cesium the same camera, and a light that comes over the left shoulder of the map.
+    #show() {
+        const { camera, light, fog, skyAtmosphere, globe } = this.cesium, lens = this.#camera, flat = this.#flat, { matrix } = this.earth;
+        const along = (x, y, z) => new Vector3(x, y, z).applyQuaternion(lens.quaternion).transformDirection(matrix);
+        for (const [key, v] of [['direction', along(0, 0, -1)], ['up', along(0, 1, 0)], ['right', along(1, 0, 0)]]) Object.assign(camera[key], { x: v.x, y: v.y, z: v.z });
+        const { x, y, z } = lens.position.clone().applyMatrix4(matrix);
+        Object.assign(camera.position, { x, y, z });
+        const aspectRatio = this.canvas.clientWidth / this.canvas.clientHeight;
+        if (flat) {
+            if (!(camera.frustum instanceof Cesium.OrthographicFrustum)) camera.frustum = new Cesium.OrthographicFrustum();
+            Object.assign(camera.frustum, { width: lens.right - lens.left, aspectRatio, near: 1, far: 5e7 });
+        } else {
+            if (!(camera.frustum instanceof Cesium.PerspectiveFrustum)) camera.frustum = new Cesium.PerspectiveFrustum();
+            // Cesium wants the angle of the longer side.
+            const fov = lens.fov * RAD;
+            Object.assign(camera.frustum, { fov: aspectRatio > 1 ? 2 * Math.atan(Math.tan(fov / 2) * aspectRatio) : fov, aspectRatio, near: lens.near, far: 5e8 });
+        }
+        fog.enabled = skyAtmosphere.show = globe.showGroundAtmosphere = !flat;
+        const upright = this.earth.upright(this.#look.at), from = (...v) => new Vector3(...v).normalize().applyQuaternion(upright).transformDirection(matrix);
+        this.stage.up = Cesium.Cartesian3.clone(from(0, 1, 0));
+        this.stage.sun = Cesium.Cartesian3.clone(from(-1, 1.4, -1));
+        Cesium.Cartesian3.negate(this.stage.sun, light.direction);
+    }
+
+    #pose(name, plane, now) {
         const pose = poseOf(this.fleet.find(name), this.fleet);
         if (!pose) return;
-        plane.group.position.set(this.plane.x(pose.lon), pose.alt, this.plane.z(pose.lat));
+        const { lat, lon, alt } = pose;
+        this.earth.at(lat, lon, alt, plane.group.position);
         if (pose.between) {
             // Straight from the one attitude to the other: angles of their own would jump near the vertical.
             const [a, b, f] = pose.between;
             plane.group.quaternion.copy(attitude(a)).slerp(attitude(b), f);
-        } else plane.group.rotation.set(pose.pitch * RAD, -pose.heading * RAD, -pose.roll * RAD);
+        } else plane.group.quaternion.copy(attitude({ headingDeg: pose.heading, pitchDeg: pose.pitch, rollDeg: pose.roll }));
+        plane.group.quaternion.premultiply(this.earth.upright(pose));
         plane.heading = pose.heading * RAD;
+        plane.at = { lat, lon, alt };
+        // Asking for the ground takes a while.
+        if (!(now - plane.asked < 250)) Object.assign(plane, { asked: now, ground: this.ground.height(lat, lon) });
     }
 
-    #aim() {
+    #aim(seconds) {
         const look = this.#look, followed = this.#planes.get(this.#follow);
-        if (followed) look.centre.copy(followed.group.position);
-        else if (this.#view === 'map') look.centre.y = 0;
+        if (followed?.at) look.at = followed.at;
+        else if (this.fromAbove) look.at.alt = 0;
+        const centre = this.earth.at(look.at.lat, look.at.lon, look.at.alt), upright = this.earth.upright(look.at);
+        const { clientWidth: w, clientHeight: h } = this.canvas;
+        this.#camera = this.#flat ? this.#flatLens : this.#lens;
+        if (this.#flat) {
+            const high = look.away * Math.tan(FIELD / 2), wide = (high * w) / h;
+            Object.assign(this.#camera, { left: -wide, right: wide, top: high, bottom: -high, near: 1, far: 5e7 });
+            this.#camera.updateProjectionMatrix();
+            // From so far that the whole side of the earth is in sight.
+            this.#camera.position.set(0, 1e7, 0).applyQuaternion(upright).add(centre);
+            this.#camera.quaternion.setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2).premultiply(upright);
+            this.#camera.updateMatrixWorld();
+            return;
+        }
         let { turn, tilt } = look;
         if (this.#view === 'behind' && followed) {
             // The camera swings round softly, and not at all while the nose points straight up or down.
             const to = followed.heading;
-            this._swing = (this._swing ?? to) + Math.atan2(Math.sin(to - (this._swing ?? to)), Math.cos(to - (this._swing ?? to))) * 0.06;
+            this._swing = (this._swing ?? to) + Math.atan2(Math.sin(to - (this._swing ?? to)), Math.cos(to - (this._swing ?? to))) * part(0.06, seconds);
             turn += this._swing;
         }
-        const aside = this.#lookAside(turn, tilt, followed);
+        const aside = this.#lookAside(turn, tilt, followed, upright, part(0.2, seconds));
         turn += aside.turn;
         tilt = Math.min(89 * RAD, Math.max(-80 * RAD, tilt + aside.tilt));
         const flat = Math.cos(tilt) * look.away;
-        this.#camera.position.set(look.centre.x - Math.sin(turn) * flat, look.centre.y + Math.sin(tilt) * look.away, look.centre.z + Math.cos(turn) * flat);
-        const floor = this.ground.height(this.#camera.position.x, this.#camera.position.z) + 15;
-        if (this.#camera.position.y < floor) this.#camera.position.y = floor;
+        this.#camera.position.set(-Math.sin(turn) * flat, Math.sin(tilt) * look.away, Math.cos(turn) * flat).applyQuaternion(upright).add(centre);
+        const under = this.earth.place(this.#camera.position), floor = this.ground.height(under.lat, under.lon) + 15;
+        if (under.alt < floor) this.earth.at(under.lat, under.lon, floor, this.#camera.position);
         this.#camera.near = Math.max(1, look.away * 0.002);
         this.#camera.updateProjectionMatrix();
         // Whoever flies sees the aircraft a little below the middle, with the way ahead above it.
-        this.#camera.lookAt(this.chase ? look.centre.clone().setY(look.centre.y + 0.1 * look.away) : look.centre);
+        this.#camera.up.set(0, 1, 0).applyQuaternion(upright);
+        this.#camera.lookAt(this.chase ? centre.addScaledVector(this.#camera.up, 0.1 * look.away) : centre);
         this.#camera.updateMatrixWorld();
     }
 
     // Turns the camera round the aircraft that a person flies, towards where that person wants to look.
-    #lookAside(turn, tilt, followed) {
+    #lookAside(turn, tilt, followed, upright, some) {
         const to = { turn: 0, tilt: 0 }, aside = this.#aside, watched = this.chase && this.#planes.get(this.chase.watch);
         if (watched && followed) {
-            const way = watched.group.position.clone().sub(followed.group.position).normalize();
+            const way = watched.group.position.clone().sub(followed.group.position).normalize().applyQuaternion(upright.clone().invert());
             Object.assign(to, { turn: Math.atan2(way.x, -way.z) - turn, tilt: 8 * RAD - Math.asin(way.y) - tilt });
         } else if (this.chase) Object.assign(to, { turn: this.chase.yaw * RAD, tilt: -this.chase.pitch * RAD });
         else return Object.assign(aside, to);
-        aside.turn += Math.atan2(Math.sin(to.turn - aside.turn), Math.cos(to.turn - aside.turn)) * 0.2;
-        aside.tilt += (to.tilt - aside.tilt) * 0.2;
+        aside.turn += Math.atan2(Math.sin(to.turn - aside.turn), Math.cos(to.turn - aside.turn)) * some;
+        aside.tilt += (to.tilt - aside.tilt) * some;
         return aside;
     }
 
     // Where a camera for Iris is and looks, or nothing while its entity is not here. `grown`: as if the entity were as large as it is drawn.
     #cameraPose({ name, kind: { type, value } }, grown) {
-        const turned = (yaw, pitch, roll) => {
+        const turned = (yaw, pitch, roll, upright = null) => {
             const body = new Group();
             body.rotation.set(pitch * RAD, -yaw * RAD, -roll * RAD, 'YXZ');
-            return body.quaternion;
+            return upright ? body.quaternion.premultiply(upright) : body.quaternion;
         };
         if (type === 'fleet.FreeCamera') {
             const { position: p, orientation: o } = value;
-            return { at: new Vector3(this.plane.x(p.lon), p.alt, this.plane.z(p.lat)), turn: turned(o.yaw, o.pitch, o.roll) };
+            return { at: this.earth.at(p.lat, p.lon, p.alt), turn: turned(o.yaw, o.pitch, o.roll, this.earth.upright(p)) };
         }
         const plane = this.#planes.get(value.entity);
-        if (!plane) return null;
+        if (!plane?.at) return null;
         const body = plane.group.quaternion.clone(), p = value.position ?? value.situation.position;
         const at = new Vector3(p.y, p.z, -p.x).multiplyScalar(grown ? plane.zoom ?? 1 : 1).applyQuaternion(body).add(plane.group.position);
         if (value.situation) {
@@ -330,7 +429,7 @@ export class World {
         }
         // Iris turns the gimbal and tells where it looks. Without Iris only fixed angles are known.
         const status = this.fleet.feedback.get(name)?.gimbal?.status;
-        if (status) return { at, turn: turned(status.azimuthDeg, status.elevationDeg, 0) };
+        if (status) return { at, turn: turned(status.azimuthDeg, status.elevationDeg, 0, this.earth.upright(plane.at)) };
         const { pan = 0, tilt = 0 } = value.function.type === 'iris.GimbalAngles' ? value.function.value : {};
         return { at, turn: body.multiply(turned(pan, tilt, 0)) };
     }
@@ -338,9 +437,9 @@ export class World {
     #lookThrough() {
         const camera = this.through && this.fleet.cameras.get(this.through), pose = camera && this.#cameraPose(camera, false);
         const { fov = 45 } = pose ? edgesOf(camera) : {};
-        if (this.#camera.fov !== fov) {
-            this.#camera.fov = fov;
-            this.#camera.updateProjectionMatrix();
+        if (this.#lens.fov !== fov) {
+            this.#lens.fov = fov;
+            this.#lens.updateProjectionMatrix();
         }
         if (!pose) return;
         this.#camera.near = 0.5;
@@ -348,7 +447,7 @@ export class World {
         this.#camera.position.copy(pose.at);
         this.#camera.quaternion.copy(pose.turn);
         this.#camera.updateMatrixWorld();
-        if (!this.#follow) this.#look.centre.copy(new Vector3(0, 0, -2000).applyQuaternion(pose.turn).add(pose.at));
+        if (!this.#follow) this.#look.at = this.earth.place(new Vector3(0, 0, -2000).applyQuaternion(pose.turn).add(pose.at));
     }
 
     // The cameras for Iris as pyramids that open to where they look.
@@ -393,8 +492,8 @@ export class World {
         const from = ribbon.at(-1)?.time ?? -1;
         for (const s of aircraft.trail) {
             if (s.time <= from) continue;
-            const e = new Euler(s.pitch * RAD, -s.heading * RAD, -s.roll * RAD, 'YXZ');
-            ribbon.push({ time: s.time, at: new Vector3(this.plane.x(s.lon), s.alt, this.plane.z(s.lat)), wing: new Vector3(1, 0, 0).applyEuler(e) });
+            const wing = new Vector3(1, 0, 0).applyQuaternion(attitude({ headingDeg: s.heading, pitchDeg: s.pitch, rollDeg: s.roll })).applyQuaternion(this.earth.upright(s));
+            ribbon.push({ time: s.time, at: this.earth.at(s.lat, s.lon, s.alt), wing });
         }
         if (ribbon.length > LONGEST - 1) ribbon.splice(0, ribbon.length - LONGEST + 1);
         // The aircraft is drawn a moment in the past: leave out what it has not reached yet.
@@ -410,7 +509,7 @@ export class World {
             }
         };
         for (const s of ribbon) if (s.time < shown) put(s.at, s.wing, Math.min(1, (shown - s.time) / (LONGEST * 420)));
-        put(group.position, new Vector3(1, 0, 0).applyEuler(group.rotation), 0);
+        put(group.position, new Vector3(1, 0, 0).applyQuaternion(group.quaternion), 0);
         trail.geometry.attributes.position.needsUpdate = trail.geometry.attributes.color.needsUpdate = true;
         trail.geometry.setDrawRange(0, Math.max(0, (n / 2 - 1) * 6));
     }
@@ -441,7 +540,8 @@ export class World {
             for (const s of this.fleet.find(name)?.smoke ?? []) {
                 const age = (now - s.time) / 1000;
                 if (age < 0 || age > SMOKE_TIME || n >= PUFFS) continue;
-                p.set([this.plane.x(s.lon) + east * age, s.alt, this.plane.z(s.lat) + south * age], 3 * n);
+                if (s.frame !== this.earth) Object.assign(s, { frame: this.earth, at: this.earth.at(s.lat, s.lon, s.alt) });
+                p.set([s.at.x + east * age, s.at.y, s.at.z + south * age], 3 * n);
                 c.set([...SMOKES[s.colour], 0.8 * (1 - age / SMOKE_TIME)], 4 * n);
                 ++n;
             }
@@ -467,7 +567,7 @@ export class World {
                 this.#flares.set(name, light);
             }
             const t = Math.min(1, (Date.now() - time) / 1000);
-            light.position.set(this.plane.x(lon) + east * t, alt - down * t, this.plane.z(lat) - north * t);
+            this.earth.at(lat, lon, alt, light.position).add(new Vector3(east, -down, -north).multiplyScalar(t));
             light.scale.setScalar(Math.max(0.6, eye.distanceTo(light.position) * 0.0025) * (0.85 + 0.3 * Math.random()));
         }
         this.#blasts = this.#blasts.filter(({ mesh, size, begin }) => {
@@ -507,7 +607,7 @@ export class World {
                 this.#shots.set(name, shot);
             }
             const { body, trail, path } = shot, t = Math.max(0, Math.min(5, (Date.now() - time) / 1000));
-            body.position.set(this.plane.x(lon) + east * t, alt - down * t, this.plane.z(lat) - north * t);
+            this.earth.at(lat, lon, alt, body.position).add(new Vector3(east, -down, -north).multiplyScalar(t));
             body.lookAt(body.position.x + east, body.position.y - down, body.position.z - north);
             const thick = Math.max(0.08, eye.distanceTo(body.position) * 0.0012);
             if (!missile) {
@@ -524,12 +624,12 @@ export class World {
     }
 
     // A thin line down to the ground, to judge height and place.
-    #mast({ mast, group }) {
-        const { x, y, z } = group.position;
+    #mast({ mast, group, at, ground }) {
+        if (!at) return;
         const a = mast.geometry.attributes.position;
-        a.array.set([x, y, z, x, this.ground.height(x, z), z]);
+        a.array.set([...group.position.toArray(), ...this.earth.at(at.lat, at.lon, ground).toArray()]);
         a.needsUpdate = true;
-        mast.visible = this.#look.away > 600;
+        mast.visible = this.#look.away > 600 && !this.#flat;
     }
 
     // The route that the first of the selected aircraft flies, or the one being marked.
@@ -541,7 +641,12 @@ export class World {
         this.route.visible = points.length > 1;
         if (key === this._route) return;
         this._route = key;
-        const flat = points.flatMap(p => { const x = this.plane.x(p.lon), z = this.plane.z(p.lat); return [x, Math.max(p.alt, this.ground.height(x, z) + 60), z]; });
+        // In steps, so that a long leg goes round the earth and not through it.
+        const steps = points.flatMap((p, i) => {
+            const to = points[i + 1];
+            return to ? Array.from({ length: 16 }, (_, k) => ({ lat: p.lat + ((to.lat - p.lat) * k) / 16, lon: p.lon + ((to.lon - p.lon) * k) / 16, alt: p.alt + ((to.alt - p.alt) * k) / 16 })) : [p];
+        });
+        const flat = steps.flatMap(p => this.earth.at(p.lat, p.lon, Math.max(p.alt, this.ground.height(p.lat, p.lon) + 60)).toArray());
         this.route.geometry.dispose();
         this.route.geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(flat), 3));
     }
@@ -562,38 +667,54 @@ export class World {
             if (seen) element.style.transform = `translate(${((p.x + 1) / 2) * w + dx}px, ${((1 - p.y) / 2) * h + dy}px)`;
             return seen && { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h };
         };
-        const close = this.#planes.size > 12 && this.#look.away > 4000;
+        const flat = this.#flat, close = this.#planes.size > 12 && this.#look.away > 4000;
         for (const [name, plane] of this.#planes) {
-            const i = this.fleet.find(name).instruments, on = this.selected.has(name);
-            const text = close && !on ? name : `${name}  ${Math.round(i.speedKt)} kt  ${Math.round(i.altitudeFt / 100) * 100} ft`;
-            if (plane.label.textContent !== text) plane.label.textContent = text;
-            plane.label.classList.toggle('on', on);
-            plane.screen = place(plane.label, plane.group.position, 14, -24, true);
+            const who = this.fleet.find(name), i = who.instruments, on = this.selected.has(name), { label } = plane;
+            let dx = 14, dy = -24;
+            if (flat) {
+                const symbol = symbolFor(who, { chosen: on, brief: close && !on });
+                if (plane.written !== symbol.key) {
+                    plane.symbol = symbol.draw();
+                    label.innerHTML = plane.symbol.svg;
+                }
+                plane.written = symbol.key;
+                [dx, dy] = [-plane.symbol.x, -plane.symbol.y];
+            } else {
+                const text = close && !on ? name : `${name}  ${Math.round(i.speedKt)} kt  ${Math.round(i.altitudeFt / 100) * 100} ft`;
+                if (plane.written !== text) label.textContent = plane.written = text;
+            }
+            label.classList.toggle('symbol', flat);
+            label.classList.toggle('on', on);
+            plane.screen = place(label, plane.group.position, dx, dy, true);
         }
         for (const { lines, label } of this.#frusta.values()) place(label, lines.position, 8, 6, lines.visible);
         for (const p of this.#points) {
-            const x = this.plane.x(p.lon), z = this.plane.z(p.lat);
-            const at = new Vector3(x, this.ground.height(x, z), z);
-            const away = at.distanceTo(this.#camera.position);
-            place(p.element, at, 0, 0, !p.place || (away < 260000 && this.#look.away > 1500) || (this.#view === 'map' && away < 1.5e6));
+            // The ground may still be loading, so look again now and then.
+            if (!p.there || !(performance.now() - p.asked < 3000)) Object.assign(p, { asked: performance.now() + 500 * Math.random(), there: this.earth.at(p.lat, p.lon, this.ground.height(p.lat, p.lon)) });
+            const at = p.there, away = flat ? this.#look.away : at.distanceTo(this.#camera.position);
+            place(p.element, at, 0, 0, !p.place || (away < 260000 && this.#look.away > 1500) || (this.fromAbove && away < 1.5e6));
         }
     }
 
     heightAt({ lat, lon }) {
-        return this.ground.height(this.plane.x(lon), this.plane.z(lat));
+        return this.ground.height(lat, lon);
     }
 
     // Where a point of the window meets the ground.
     groundAt(x, y) {
         const { clientWidth: w, clientHeight: h } = this.canvas;
-        const eye = this.#camera.position, ray = new Vector3((x / w) * 2 - 1, 1 - (y / h) * 2, 0.5).unproject(this.#camera).sub(eye).normalize();
-        if (ray.y > -0.005) return null;
-        let height = 0, at;
-        for (let i = 0; i < 6; ++i) {
-            at = eye.clone().addScaledVector(ray, (height - eye.y) / ray.y);
-            height = this.ground.height(at.x, at.z);
+        const at = new Vector3((x / w) * 2 - 1, 1 - (y / h) * 2, -1).unproject(this.#camera);
+        const ray = this.#flat ? new Vector3(0, 0, -1).applyQuaternion(this.#camera.quaternion) : at.clone().sub(this.#camera.position).normalize();
+        // Down along the ray, each time as far as the ground would be if it were level from there on.
+        for (let i = 0; i < 25; ++i) {
+            const place = this.earth.place(at), above = place.alt - this.ground.height(place.lat, place.lon);
+            if (Math.abs(above) < 0.5) return { lat: place.lat, lon: place.lon };
+            const down = -ray.dot(new Vector3(0, 1, 0).applyQuaternion(this.earth.upright(place)));
+            if (down < 0.005) return null;
+            at.addScaledVector(ray, above / down);
         }
-        return { lat: this.plane.lat(at.z), lon: this.plane.lon(at.x) };
+        const { lat, lon } = this.earth.place(at);
+        return { lat, lon };
     }
 
     // Who is at this point of the window: the nearest one, or else the one whose label is there.
@@ -610,7 +731,7 @@ export class World {
     #listen() {
         const canvas = this.canvas, look = this.#look, touching = new Map();
         let moved = 0;
-        const zoom = factor => { look.away = Math.min(4e6, Math.max(18, look.away * factor)); };
+        const zoom = factor => { look.away = Math.min(1e7, Math.max(18, look.away * factor)); };
         canvas.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(e.deltaY * (e.deltaMode ? 0.04 : 0.0012))); }, { passive: false });
         canvas.addEventListener('contextmenu', e => e.preventDefault());
         canvas.addEventListener('pointerdown', e => {
@@ -631,11 +752,11 @@ export class World {
             if (moved < 5) return;
             this.through = null;
             // On the map a drag moves the map; elsewhere it turns the camera, and with Shift or the right button moves it.
-            if (!this.chase && (this.#view === 'map' || e.shiftKey || e.buttons === 2)) {
+            if (!this.chase && (this.fromAbove || e.shiftKey || e.buttons === 2)) {
                 this.#follow = null;
                 const metres = (look.away * 0.83) / canvas.clientHeight, c = Math.cos(look.turn), s = Math.sin(look.turn);
-                look.centre.x -= (dx * c - dy * s) * metres;
-                look.centre.z -= (dx * s + dy * c) * metres;
+                const { lat, lon, alt } = look.at, east = -(dx * c - dy * s) * metres, south = -(dx * s + dy * c) * metres;
+                look.at = { lat: Math.max(-85, Math.min(85, lat - south / 111320)), lon: ((lon + east / (111320 * Math.cos(lat * RAD)) + 540) % 360) - 180, alt };
             } else {
                 look.turn += dx * 0.006;
                 look.tilt = Math.min(89.9 * RAD, Math.max(-60 * RAD, look.tilt + dy * 0.005));
@@ -661,22 +782,12 @@ export class World {
 
 const attitude = s => new Quaternion().setFromEuler(new Euler(s.pitchDeg * RAD, -s.headingDeg * RAD, -s.rollDeg * RAD, 'YXZ'));
 
-// Puffs of smoke: soft round dots, at least a few pixels wide so that they show from far away.
+// Puffs of smoke: soft round dots.
 function smoke() {
-    const disc = document.createElement('canvas');
-    disc.width = disc.height = 64;
-    const c = disc.getContext('2d'), fade = c.createRadialGradient(32, 32, 4, 32, 32, 32);
-    fade.addColorStop(0, 'rgba(255,255,255,1)');
-    fade.addColorStop(1, 'rgba(255,255,255,0)');
-    c.fillStyle = fade;
-    c.fillRect(0, 0, 64, 64);
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(new Float32Array(PUFFS * 3), 3).setUsage(DynamicDrawUsage));
     geometry.setAttribute('color', new BufferAttribute(new Float32Array(PUFFS * 4), 4).setUsage(DynamicDrawUsage));
-    const material = new PointsMaterial({ size: 26, map: new CanvasTexture(disc), vertexColors: true, transparent: true, depthWrite: false });
-    material.onBeforeCompile = shader => {
-        shader.vertexShader = shader.vertexShader.replace('#include <logdepthbuf_vertex>', 'gl_PointSize = max(gl_PointSize, 4.0);\n#include <logdepthbuf_vertex>');
-    };
+    const material = new PointsMaterial({ size: 26, vertexColors: true, transparent: true, depthWrite: false });
     const points = new Points(geometry, material);
     points.frustumCulled = false;
     return points;

@@ -19,6 +19,7 @@
   <span id="link" role="status">Connecting</span>
   <div class="group" id="views" role="group" aria-label="View">
     <button data-view="map">Map</button>
+    <button data-view="flat" title="Flat map with the symbols of NATO">2D</button>
     <button data-view="around">Around</button>
     <button data-view="behind">Behind</button>
     <button data-view="tour">Tour</button>
@@ -33,6 +34,7 @@
   <button data-open="fly">Fly yourself</button>
   <hr>
   <button id="cameras_open" aria-pressed="false">Cameras</button>
+  <button data-open="ground">Ground</button>
   <button data-open="weather">Weather</button>
   <button id="blast">Explosion</button>
   <button data-open="picture">Picture in the sky</button>
@@ -170,6 +172,21 @@
     <p class="note">Any sen recording, on the computer where the fleet runs. The aircraft that are here now wait, and come back when it is over.</p>
     <p id="replay_problem" role="alert"></p>
     <div class="row"><button type="button" id="replay_cancel" class="quiet">Cancel</button><button value="ok">Play</button></div>
+  </form>
+</dialog>
+
+<dialog id="ground">
+  <form method="dialog">
+    <h2>Ground</h2>
+    <label class="wide">Where it comes from <select name="source">
+      <option value="relief">Relief from open data</option>
+      <option value="tiles">Your own 3D Tiles</option>
+      <option value="online">Cesium, from the internet</option></select></label>
+    <label class="wide">Address of your tileset.json <input name="tiles" type="url" spellcheck="false" autocomplete="off" placeholder="http://localhost:8003/tileset.json"></label>
+    <label class="wide">Token of Cesium ion <input name="token" type="password" autocomplete="off"></label>
+    <p class="note" id="ground_about"></p>
+    <p class="note">This browser remembers it.</p>
+    <div class="row"><button value="cancel" formnovalidate class="quiet">Cancel</button><button value="ok">Show</button></div>
   </form>
 </dialog>
 

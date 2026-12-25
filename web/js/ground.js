@@ -1,144 +1,184 @@
-// The ground: real relief from open elevation tiles, or plain land and sea when there is no internet.
-import { BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, Group, Mesh, MeshBasicMaterial } from '../vendor/three.js';
+// The ground under the aircraft, from one of three places: 3D Tiles from an address of one's own, the maps of Cesium on the internet,
+// or relief from open elevation tiles, which is plain land and sea when there is no internet.
+import { Cesium } from './cesium.js';
 
+const { Cartographic, Cesium3DTileset, Credit, CustomHeightmapTerrainProvider, Event, ImageryLayer, Ion, IonImageryProvider, WebMercatorTilingScheme, createWorldImageryAsync, createWorldTerrainAsync } = Cesium;
 const ELEVATION = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium';
 const CREDIT = 'Relief: Mapzen Terrain Tiles on AWS (SRTM, EU-DEM, GMTED, ETOPO1 and others). Land: Natural Earth.';
-const AROUND = 2 * Math.PI * 6378137, PIXELS = 256, GRID = 64, DEEPEST = 12, KEEP = 260;
+const PIXELS = 256, GRID = 65, DEEPEST = 12, KEEP = 150, AT_ONCE = 24;
+const BELOW = -500; // m, where the plain map lies under tiles, so that it only shows where they end
+const AROUND = 2 * Math.PI * 6378137;
 
-// Metres on a flat plane that touches the earth at the origin, as Web Mercator has it: x east, z south, y up.
-export class Plane {
-    constructor(lat, lon) {
-        this.scale = Math.cos((lat * Math.PI) / 180) * AROUND;
-        this.u = (lon + 180) / 360;
-        this.v = mercator(lat);
-    }
-    x(lon) { return ((lon + 180) / 360 - this.u) * this.scale; }
-    z(lat) { return (mercator(lat) - this.v) * this.scale; }
-    lon(x) { return (x / this.scale + this.u) * 360 - 180; }
-    lat(z) { return (Math.atan(Math.sinh(Math.PI * (1 - 2 * (z / this.scale + this.v)))) * 180) / Math.PI; }
-}
+const mercator = lat => 0.5 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / (2 * Math.PI);
 
-function mercator(lat) {
-    return 0.5 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / (2 * Math.PI);
+// Where the ground comes from: source is relief, tiles or online; tiles the address of a tileset.json; token one of Cesium ion. Kept by the browser.
+const KEPT = 'fleet.map';
+export const choice = { source: 'relief', tiles: '', token: '' };
+try { Object.assign(choice, JSON.parse(localStorage.getItem(KEPT))); } catch { /* nothing kept */ }
+export function setChoice(values) {
+    Object.assign(choice, values);
+    try { localStorage.setItem(KEPT, JSON.stringify(choice)); } catch { /* then only until the page closes */ }
 }
 
 export class Ground {
-    group = new Group();
-    credit = CREDIT;
-    #tiles = new Map();
-    #loading = 0;
-    #age = 0;
-    #offline = false;
+    source = '';
+    #scene;
+    #relief = new Relief();
+    #tileset = null;
+    #turn = 0; // which use() is the last one
 
-    constructor(plane) {
-        this.plane = plane;
+    constructor(scene) {
+        this.#scene = scene;
+        this.#showRelief(false);
+        this.source = 'relief';
     }
 
-    // Shows the tiles that suit a camera at `eye` which looks at `centre`.
-    update(eye, centre) {
-        ++this.#age;
-        for (const tile of this.#tiles.values()) if (tile.mesh) tile.mesh.visible = false;
-        const { plane } = this;
-        const far = Math.max(eye.distanceTo(centre) * 3, 150000);
-        const z = Math.min(9, Math.max(2, Math.floor(Math.log2(plane.scale / far))));
-        const n = 2 ** z;
-        const x = Math.floor((centre.x / plane.scale + plane.u) * n), y = Math.floor((centre.z / plane.scale + plane.v) * n);
-        for (let i = -2; i <= 2; ++i) for (let j = -2; j <= 2; ++j) if (y + j >= 0 && y + j < n) this.#show(z, x + i, y + j, eye);
-        if (this.#tiles.size > KEEP) this.#forget();
-    }
-
-    // Metres above the sea, as far as the loaded tiles tell.
-    height(x, z) {
-        const u = x / this.plane.scale + this.plane.u, v = z / this.plane.scale + this.plane.v;
-        for (let k = DEEPEST; k >= 2; --k) {
-            const n = 2 ** k, tile = this.#tiles.get(`${k}/${Math.floor(u * n)}/${Math.floor(v * n)}`);
-            if (!tile?.heights) continue;
-            const i = Math.floor(((u * n) % 1) * PIXELS), j = Math.floor(((v * n) % 1) * PIXELS);
-            return Math.max(0, tile.heights[j * PIXELS + i]);
+    // Shows what the choice says. If that cannot be had, it takes the next best, and the answer says why.
+    async use({ source, tiles, token }) {
+        const turn = ++this.#turn, problems = [];
+        const order = source === 'online' ? ['online', ...(tiles ? ['tiles'] : [])] : source === 'tiles' ? ['tiles'] : [];
+        for (const one of order) {
+            try {
+                const show = one === 'online' ? await this.#online(token) : await this.#tiles(tiles);
+                if (turn !== this.#turn) return '';
+                this.#clear();
+                show();
+                this.source = one;
+                return problems.join(' ');
+            } catch (error) {
+                problems.push(one === 'online' ? `The maps of Cesium cannot be had: ${reason(error)}.`
+                    : `${tiles} cannot be read: ${reason(error)}. Is its server running, and does it let other pages read it (CORS)?`);
+            }
         }
-        return 0;
+        if (turn !== this.#turn) return '';
+        this.#clear();
+        this.#showRelief(false);
+        this.source = 'relief';
+        return problems.join(' ');
     }
 
-    dispose() {
-        for (const { mesh } of this.#tiles.values()) if (mesh) this.#free(mesh);
-        this.#tiles.clear();
+    // Metres above the sea, as far as what is loaded tells.
+    height(lat, lon) {
+        return Math.max(0, this.#scene.getHeight(Cartographic.fromDegrees(lon, lat, 0, place)) ?? 0);
     }
 
     get settled() {
-        return this.#loading === 0;
+        return this.#scene.globe.tilesLoaded && (this.#tileset?.tilesLoaded ?? true);
     }
 
-    #show(z, x, y, eye) {
-        const tile = this.#tile(z, x, y);
-        const size = this.plane.scale / 2 ** z;
-        const cx = (x + 0.5) * size - this.plane.u * this.plane.scale, cz = (y + 0.5) * size - this.plane.v * this.plane.scale;
-        const away = Math.hypot(Math.max(0, Math.abs(eye.x - cx) - size / 2), Math.max(0, Math.abs(eye.z - cz) - size / 2), eye.y);
-        if (z < DEEPEST && !tile.plain && away < size * 1.1) {
-            const four = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => [z + 1, 2 * x + i, 2 * y + j]);
-            // Ask for all of them before looking at any, so that they load together.
-            if (four.map(t => this.#tile(...t).mesh).every(Boolean)) {
-                for (const t of four) this.#show(...t, eye);
-                return;
+    #clear() {
+        if (this.#tileset) this.#scene.primitives.remove(this.#tileset); // which destroys it
+        this.#tileset = null;
+        this.#scene.imageryLayers.removeAll();
+    }
+
+    #showRelief(below) {
+        this.#scene.imageryLayers.add(new ImageryLayer(this.#relief));
+        this.#scene.terrainProvider = new CustomHeightmapTerrainProvider({
+            width: GRID, height: GRID, tilingScheme: this.#relief.tilingScheme,
+            callback: below ? () => new Float32Array(GRID * GRID).fill(BELOW) : (x, y, z) => this.#relief.heights(x, y, z),
+        });
+    }
+
+    async #tiles(url) {
+        const tileset = await Cesium3DTileset.fromUrl(url, { enableCollision: true, environmentMapOptions: { enabled: false } });
+        return () => {
+            this.#showRelief(true);
+            this.#tileset = this.#scene.primitives.add(tileset);
+        };
+    }
+
+    async #online(token) {
+        if (!token) throw new Error('they need a token');
+        Ion.defaultAccessToken = token;
+        IonImageryProvider._endpointCache = {}; // it would remember a refusal, also after the token or the internet is right
+        const [terrain, imagery] = await Promise.all([createWorldTerrainAsync({ requestVertexNormals: true, requestWaterMask: true }), createWorldImageryAsync()]);
+        return () => {
+            this.#scene.imageryLayers.add(new ImageryLayer(imagery));
+            this.#scene.terrainProvider = terrain;
+        };
+    }
+}
+
+const place = new Cartographic();
+const reason = error => (error.statusCode === 401 ? 'the token is not valid' : error.statusCode ? `the answer was ${error.statusCode}` : error.message || 'there is no answer');
+
+// Pictures for Cesium, and the heights that they are made from.
+class Relief {
+    tilingScheme = new WebMercatorTilingScheme();
+    rectangle = this.tilingScheme.rectangle;
+    tileWidth = PIXELS;
+    tileHeight = PIXELS;
+    minimumLevel = 0;
+    maximumLevel = DEEPEST;
+    hasAlphaChannel = false;
+    errorEvent = new Event();
+    credit = new Credit(CREDIT, true);
+    #tiles = new Map(); // the promises of { canvas, heights }, the last one used at the end
+    #loading = 0;
+    #any = false;
+    #offline = false;
+
+    getTileCredits() { return undefined; }
+    pickFeatures() { return undefined; }
+
+    // Nothing means: not now, ask again.
+    requestImage(x, y, z) {
+        return this.#tile(z, x, y)?.then(({ canvas }) => canvas);
+    }
+
+    // The heights of a tile from north to south, edges included. Those deeper than the deepest are cut out of it.
+    heights(x, y, z) {
+        const up = Math.max(0, z - DEEPEST), part = 2 ** -up;
+        return this.#tile(z - up, x >> up, y >> up)?.then(({ heights }) => {
+            const grid = new Float32Array(GRID * GRID);
+            if (!heights) return grid;
+            const left = (x * part) % 1, top = (y * part) % 1, at = (i, start) => Math.max(0, Math.min(PIXELS - 1, (start + (i / (GRID - 1)) * part) * PIXELS - 0.5));
+            for (let j = 0, k = 0; j < GRID; ++j) {
+                const v = at(j, top), row = Math.min(PIXELS - 2, Math.floor(v)), fv = v - row;
+                for (let i = 0; i < GRID; ++i, ++k) {
+                    const u = at(i, left), column = Math.min(PIXELS - 2, Math.floor(u)), fu = u - column, n = row * PIXELS + column;
+                    const north = heights[n] * (1 - fu) + heights[n + 1] * fu, south = heights[n + PIXELS] * (1 - fu) + heights[n + PIXELS + 1] * fu;
+                    grid[k] = Math.max(0, north * (1 - fv) + south * fv);
+                }
             }
-        }
-        if (tile.mesh) tile.mesh.visible = true;
+            return grid;
+        });
     }
 
     #tile(z, x, y) {
         const key = `${z}/${x}/${y}`;
         let tile = this.#tiles.get(key);
         if (!tile) {
-            if (this.#loading >= 24) return {};
-            this.#tiles.set(key, (tile = {}));
+            if (this.#loading >= AT_ONCE) return undefined;
             ++this.#loading;
-            this.#load(tile, z, x, y).catch(error => console.warn('ground', key, error)).finally(() => --this.#loading);
+            tile = this.#load(z, x, y).finally(() => --this.#loading);
         }
-        tile.used = this.#age;
+        this.#tiles.delete(key);
+        this.#tiles.set(key, tile);
+        if (this.#tiles.size > KEEP) this.#tiles.delete(this.#tiles.keys().next().value);
         return tile;
     }
 
-    async #load(tile, z, x, y) {
-        const n = 2 ** z, column = ((x % n) + n) % n;
+    async #load(z, x, y) {
         const canvas = document.createElement('canvas');
         canvas.width = canvas.height = PIXELS;
         const pen = canvas.getContext('2d', { willReadFrequently: true });
-        const picture = this.#offline ? null : await fetchPicture(`${ELEVATION}/${z}/${column}/${y}.png`);
-        const size = this.plane.scale / n;
-        if (picture) {
-            pen.drawImage(picture, 0, 0);
-            const image = pen.getImageData(0, 0, PIXELS, PIXELS);
-            tile.heights = paintRelief(image, size / PIXELS);
-            pen.putImageData(image, 0, 0);
-        } else {
+        const picture = this.#offline ? null : await fetchPicture(`${ELEVATION}/${z}/${x}/${y}.png`);
+        if (!picture) {
             // Nothing at all came through: do not wait for the rest either.
-            if (![...this.#tiles.values()].some(t => t.heights)) this.#offline = true;
-            await paintMap(pen, z, column, y);
+            if (!this.#any) this.#offline = true;
+            await paintMap(pen, z, x, y);
+            return { canvas };
         }
-        const texture = new CanvasTexture(canvas);
-        texture.anisotropy = 8;
-        texture.colorSpace = 'srgb';
-        const mesh = new Mesh(shape(tile.heights, size), new MeshBasicMaterial({ map: texture, side: DoubleSide }));
-        mesh.position.set((x / n - this.plane.u) * this.plane.scale, 0, (y / n - this.plane.v) * this.plane.scale);
-        mesh.visible = false;
-        mesh.matrixAutoUpdate = false;
-        mesh.updateMatrix();
-        this.group.add(mesh);
-        tile.mesh = mesh;
-    }
-
-    #forget() {
-        const old = [...this.#tiles].filter(([, t]) => t.mesh && t.used < this.#age - 5).sort((a, b) => a[1].used - b[1].used);
-        for (const [key, { mesh }] of old.slice(0, this.#tiles.size - KEEP)) {
-            this.#free(mesh);
-            this.#tiles.delete(key);
-        }
-    }
-
-    #free(mesh) {
-        this.group.remove(mesh);
-        mesh.geometry.dispose();
-        mesh.material.map.dispose();
-        mesh.material.dispose();
+        this.#any = true;
+        pen.drawImage(picture, 0, 0);
+        const image = pen.getImageData(0, 0, PIXELS, PIXELS);
+        // Metres of a pixel where it is.
+        const lat = Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / 2 ** z)));
+        const heights = paintRelief(image, (AROUND * Math.cos(lat)) / 2 ** z / PIXELS);
+        pen.putImageData(image, 0, 0);
+        return { canvas, heights };
     }
 }
 
@@ -180,28 +220,6 @@ function paintRelief({ data }, metres) {
         }
     }
     return h;
-}
-
-// A grid of heights, with a skirt all round that hides the seams between tiles of different detail.
-function shape(heights, size) {
-    const n = heights ? GRID : 1, row = n + 3;
-    const position = new Float32Array(row * row * 3), uv = new Float32Array(row * row * 2), index = [];
-    for (let j = 0, k = 0; j < row; ++j) {
-        for (let i = 0; i < row; ++i, ++k) {
-            const a = Math.min(n, Math.max(0, i - 1)), b = Math.min(n, Math.max(0, j - 1));
-            const skirt = a !== i - 1 || b !== j - 1;
-            const px = Math.min(PIXELS - 1, (a * PIXELS) / n), py = Math.min(PIXELS - 1, (b * PIXELS) / n);
-            const y = heights ? Math.max(0, heights[py * PIXELS + px]) : 0;
-            position.set([(a / n) * size, skirt ? y - size * 0.03 : y, (b / n) * size], 3 * k);
-            uv.set([a / n, 1 - b / n], 2 * k);
-            if (i < row - 1 && j < row - 1) index.push(k, k + row, k + 1, k + 1, k + row, k + row + 1);
-        }
-    }
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new BufferAttribute(position, 3));
-    geometry.setAttribute('uv', new BufferAttribute(uv, 2));
-    geometry.setIndex(index);
-    return geometry;
 }
 
 // ---- without internet: land, sea and borders from a file ----

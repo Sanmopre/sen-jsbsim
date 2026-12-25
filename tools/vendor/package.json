@@ -1,0 +1,12 @@
+{
+  "name": "vendor",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.js" },
+  "dependencies": {
+    "@cesium/engine": "26.7.0",
+    "esbuild": "0.28.2",
+    "milsymbol": "3.0.6",
+    "three": "0.188.0"
+  }
+}

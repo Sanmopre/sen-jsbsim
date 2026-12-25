@@ -11,7 +11,9 @@ sen-jsbsim itself is under the [Apache License 2.0](LICENSE), the license of sen
 | `models/jsbsim/f16/` | The F-16 of [JSBSim](https://github.com/JSBSim-Team/jsbsim) 1.3.1, with the change that `f16.xml` describes | GPL, as `f16.xml` says: [version 2](licenses/GPL-2.0.txt) or any other |
 | `models/jsbsim/C130/` | The C-130 of JSBSim 1.3.1, with the change that `C130.xml` describes | LGPL 2.1, the license of JSBSim: the file names none of its own |
 | `submodules/jsbsim/` (a link to its repository) | JSBSim 1.3.1, unmodified | LGPL 2.1 (`COPYING` there). Some of its aircraft, engines and systems are under the GPL, as their files say |
-| `web/vendor/three.js` | [three.js](https://threejs.org/) | MIT (`web/vendor/three.LICENSE.txt`) |
+| `web/vendor/cesium/` | Parts of [CesiumJS](https://github.com/CesiumGS/cesium), packed by `tools/vendor` | Apache 2.0. [Its license](web/vendor/cesium/LICENSE.md) also names the libraries inside it |
+| `web/vendor/milsymbol.js` | Parts of [milsymbol](https://github.com/spatialillusions/milsymbol) by Måns Beckman, packed by `tools/vendor` | MIT (`web/vendor/milsymbol.LICENSE.txt`) |
+| `web/vendor/three.js` | Parts of [three.js](https://threejs.org/), packed by `tools/vendor` | MIT (`web/vendor/three.LICENSE.txt`) |
 | `web/data/countries-50m.json` | [Natural Earth](https://www.naturalearthdata.com/), packed by Michael Bostock | ISC (`web/data/countries-50m.LICENSE.txt`); the data is in the public domain |
 | `web/models/tacview/` | 3D models from the [Tacview public repository](https://github.com/Vyrtuoz/Tacview) by Frantz "Vyrtuoz" Raia and contributors, unmodified, see [the list](web/models/tacview/README.md) | [GPL 3](web/models/tacview/LICENSE.txt) |
 
