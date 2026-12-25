@@ -1,0 +1,2 @@
+Cesium, parts of @cesium/engine 26.7.0, made by tools/vendor/build.js. Apache License 2.0, see LICENSE.md, which also
+names the libraries inside it.

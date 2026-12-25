@@ -4,6 +4,7 @@ import { Fleet } from './fleet.js';
 import { World } from './world.js';
 import { kindOf } from './catalog.js';
 import { Flying } from './flying.js';
+import { choice, setChoice } from './ground.js';
 import { gamepad, setTaste, taste } from './hand.js';
 import { Menu } from './menu.js';
 import { parts } from './orders.js';
@@ -63,7 +64,7 @@ const app = {
     async pictureInTheSky(places, headingDeg) {
         app.hint(`${places.length} aircraft take off for the picture`);
         try {
-            if (!world.plane) return app.hint('Add an aircraft first, so that there is a place to look at.');
+            if (!world.earth) return app.hint('Add an aircraft first, so that there is a place to look at.');
             const names = await flyPicture(fleet, places, world.centre, headingDeg);
             select(names);
             world.frame(names, 89.9);
@@ -112,7 +113,7 @@ function pickContact(name) {
     app.target = name;
     for (const [other, row] of contactRows) row.setAttribute('aria-pressed', other === name);
     if (touring) setView('around', name);
-    if (world.view !== 'map') world.follow(name);
+    if (!world.fromAbove) world.follow(name);
     app.flash(selected.size ? `Right-click ${name} to send the chosen aircraft after it.` : `${name} belongs to another program. Choose aircraft of yours to send after it.`);
 }
 
@@ -121,7 +122,7 @@ world.onPick = (name, add) => {
     if (name && !fleet.aircraft.has(name)) return pickContact(name);
     if (touring) setView('around', name);
     if (name) select([name], add);
-    if (name && !add && world.view !== 'map') world.follow(name);
+    if (name && !add && !world.fromAbove) world.follow(name);
 };
 
 // ---- the menu ----
@@ -205,7 +206,7 @@ function showContacts() {
         if (fleet.aircraft.has(name)) world.add(name); // it turned out to be one that we command
         if (app.target === name && !there.has(name)) app.target = '';
     }
-    if (!world.plane && there.size) begin(fleet.others[0]);
+    if (!world.earth && there.size) begin(fleet.others[0]);
     for (const [name, contact] of there) {
         if (contactRows.has(name)) continue;
         const item = document.createElement('li'), row = document.createElement('button');
@@ -312,6 +313,7 @@ for (const button of document.querySelectorAll('[data-open]')) {
         const dialog = $(button.dataset.open);
         if (dialog.id === 'weather') for (const [key, value] of Object.entries(fleet.weather)) dialog.querySelector(`[name=${key}]`).value = value;
         if (dialog.id === 'spawn') aboutModel();
+        if (dialog.id === 'ground') prepareGround();
         if (dialog.id === 'fly') prepareFlight();
         if (dialog.id === 'scenario') $('play_stop').disabled = !stopScenario;
         dialog.returnValue = '';
@@ -361,6 +363,41 @@ $('weather').onclose = async () => {
     const reply = await fleet.setWeather({ windFromDeg: Number(f.windFromDeg.value), windKt: Number(f.windKt.value), turbulence: Number(f.turbulence.value) });
     tell('Weather', reply.message);
 };
+
+// ---- the ground ----
+
+const groundForm = $('ground').querySelector('form').elements;
+const GROUNDS = {
+    relief: 'Heights from the internet. Without it, land and sea without relief.',
+    tiles: 'Any 3D Tiles, such as those that Iris shows. They need an address: a web server on this computer, which lets other pages read its files (CORS).',
+    online: 'Satellite pictures and heights of the whole earth. The token is free with an account at ion.cesium.com. Without internet, your own tiles are shown if you have given their address.',
+};
+
+function aboutGround() {
+    const source = groundForm.source.value;
+    groundForm.tiles.closest('label').hidden = source === 'relief';
+    groundForm.token.closest('label').hidden = source !== 'online';
+    groundForm.tiles.required = source === 'tiles';
+    groundForm.token.required = source === 'online';
+    $('ground_about').textContent = GROUNDS[source];
+}
+groundForm.source.onchange = aboutGround;
+
+function prepareGround() {
+    for (const key of ['source', 'tiles', 'token']) groundForm[key].value = choice[key];
+    aboutGround();
+}
+
+async function showGround() {
+    const problem = await world.ground.use(choice);
+    if (problem) tell('Ground', problem);
+}
+$('ground').onclose = () => {
+    if ($('ground').returnValue !== 'ok') return;
+    setChoice({ source: groundForm.source.value, tiles: groundForm.tiles.value.trim(), token: groundForm.token.value.trim() });
+    showGround();
+};
+$('credit').append(world.credits);
 
 $('blast').onclick = () => app.place('Click on the ground to set off an explosion there. It harms nobody.', async ([at]) => {
     app.stopPlacing();
@@ -619,7 +656,6 @@ $('speak').onsubmit = async e => {
 // Moves the scene to where somebody is.
 function begin({ instruments: { latitudeDeg, longitudeDeg } }) {
     world.begin(latitudeDeg, longitudeDeg);
-    $('credit').textContent = world.ground.credit;
     for (const contact of contactRows.keys()) { world.remove(contact); world.add(contact); }
 }
 
@@ -670,6 +706,7 @@ setInterval(() => {
 }, 100);
 
 world.places(new URL('../data/places.json', import.meta.url));
+if (choice.source !== 'relief') showGround();
 (function frame(now) {
     if (!app.paused) world.draw(now);
     requestAnimationFrame(frame);

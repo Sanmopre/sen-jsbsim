@@ -139,7 +139,7 @@ export class CameraPanel {
 
     #hereabouts() {
         const { world } = this.#app;
-        if (!world.plane) return { lat: 0, lon: 0, alt: 1000 };
+        if (!world.earth) return { lat: 0, lon: 0, alt: 1000 };
         const at = world.centre;
         return { ...at, alt: Math.round(world.heightAt(at) + 50) };
     }

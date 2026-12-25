@@ -27,6 +27,8 @@ h2 { font-size: 13px; font-weight: 600; }
 #labels .plane { padding: 1px 6px; border-left: 3px solid var(--team); background: rgb(10 16 21 / .6); font-variant-numeric: tabular-nums; }
 #labels .plane.contact { border-left-style: dashed; font-style: italic; }
 #labels .plane.on { background: var(--team); color: #0d1419; text-shadow: none; font-weight: 600; }
+#labels .plane.symbol { text-shadow: none; padding: 0; border: 0; background: none; line-height: 0; }
+#labels .plane.symbol.on { z-index: 1; }
 #labels .place { color: #fff; opacity: .85; font-size: 11px; translate: -50% 0; }
 #labels .point { translate: -50% -50%; width: 20px; height: 20px; line-height: 20px; text-align: center; border-radius: 50%; background: var(--amber); color: #111; text-shadow: none; font-weight: 600; }
 
@@ -97,7 +99,6 @@ button:disabled { opacity: .45; cursor: default; }
 #orders form { display: grid; gap: 7px; margin-bottom: 12px; }
 #orders .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
 #orders button:not([type], :hover) { border-color: var(--amber); } /* what sends the order */
-dialog .wide { grid-template-columns: 1fr; gap: 4px; }
 #recording { width: 460px; }
 #replay_problem { color: var(--red); overflow-wrap: anywhere; }
 #replay_problem:empty { display: none; }
@@ -189,7 +190,11 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 dialog form { display: grid; gap: 9px; }
 dialog h2 { font-size: 16px; }
 dialog :is(label, .line) { display: grid; grid-template-columns: 1fr 150px; align-items: center; }
+dialog label.wide { grid-template-columns: 1fr; gap: 4px; }
 dialog .row { justify-content: end; }
+#ground { width: 420px; }
+#credit a { color: inherit; }
+#credit img { height: 16px; vertical-align: middle; }
 #credit { position: fixed; right: var(--gap); bottom: 4px; font-size: 11px; color: #fff; opacity: .75; text-shadow: 0 0 3px #000; }
 
 [data-team=blue] { --team: var(--blue); }
