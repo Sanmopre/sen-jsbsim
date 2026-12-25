@@ -76,7 +76,7 @@ configuration.
 - **What you see is not what the pilots know.** They know the ground [from Iris](#mountains) only.
 - **The sea may look some 50 m too high or too low** with your own tiles or Cesium's. These count heights from the ellipsoid of WGS84, like
   the aircraft and Iris do, and over Spain the sea is about 50 m above it. The relief from open data counts from the sea.
-- **It needs a graphics card.** On a computer without one, the page draws simpler by itself, to stay usable.
+- **It needs a graphics card.** On a computer without one, the page draws simpler and less sharply by itself, to stay usable.
 
 ## Choosing aircraft
 

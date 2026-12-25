@@ -15,7 +15,7 @@ const RAD = Math.PI / 180;
 const TEAMS = { blue: new Color(0x4fa3ff), red: new Color(0xff5a47), neutral: new Color(0xf0dca0) };
 const LONGEST = 300; // points of a trail
 // How well the view is drawn, from the best to what a computer without a graphics card can do: smooth edges, how coarse the ground may be, sharpness.
-const EFFORTS = [{ msaa: 4, coarse: 3, sharp: 1 }, { msaa: 1, coarse: 3, sharp: 1 }, { msaa: 1, coarse: 6, sharp: 1 }, { msaa: 1, coarse: 6, sharp: 0.6 }];
+const EFFORTS = [{ msaa: 4, coarse: 3, sharp: 1 }, { msaa: 1, coarse: 3, sharp: 1 }, { msaa: 1, coarse: 6, sharp: 1 }, { msaa: 1, coarse: 6, sharp: 0.6 }, { msaa: 1, coarse: 8, sharp: 0.4 }];
 const SLOW = 100; // ms for a picture, on average, that make it take the next one
 const FIELD = 45 * RAD; // how high the view opens
 const SMOKES = { white: [0.96, 0.96, 0.96], red: [0.86, 0.1, 0.1], yellow: [0.98, 0.8, 0.12], green: [0.15, 0.62, 0.25], blue: [0.2, 0.4, 0.9] };
@@ -26,6 +26,12 @@ const BLAST_TIME = 2.5; // s
 
 // How much of its way something that moves softly makes in this time, if it makes this much in each of 60 pictures a second.
 const part = (each, seconds) => 1 - (1 - each) ** (60 * Math.max(0, seconds));
+
+// Whether the processor draws in place of a graphics card, as far as the browser tells.
+function withoutCard(canvas) {
+    const gl = canvas.getContext('webgl2'), names = gl?.getExtension('WEBGL_debug_renderer_info');
+    return /swiftshader|llvmpipe|basic render/i.test(gl?.getParameter(names?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) ?? '');
+}
 
 const FRUSTUM = new LineBasicMaterial({ color: 0xffe08a });
 
@@ -84,6 +90,7 @@ export class World {
             canvas, creditContainer: this.credits, orderIndependentTranslucency: false,
             contextOptions: { webgl: { alpha: false, powerPreference: 'high-performance' } },
         });
+        if (withoutCard(canvas)) this.#effort = EFFORTS.length - 1;
         this.cesium.globe = Object.assign(new Cesium.Globe(), { baseColor: Cesium.Color.fromCssColorString('#34586b') });
         this.cesium.skyAtmosphere = new Cesium.SkyAtmosphere();
         this.cesium.backgroundColor = Cesium.Color.fromCssColorString('#24323d');

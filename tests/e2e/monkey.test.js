@@ -38,7 +38,10 @@ after(async () => {
 
 // Presses, fills or chooses one of the things that a person could reach now. Answers with what it was.
 const act = ([choice, much, odd]) => {
-    const all = [...document.querySelectorAll('button, input, select, textarea, summary, canvas')].filter(e => !e.disabled && !e.closest('[inert]') && e.checkVisibility() && e.type !== 'file');
+    // Whoever has opened the menu of an aircraft mostly picks an order in it, and fills in what that needs.
+    const order = document.querySelector('#menu:not([hidden]) #orders:not(:empty)'), choices = document.querySelector('#menu:not([hidden]) #choices:not(:empty)');
+    const luck = (choice * 31) % 1, where = order && luck < 0.7 ? order : choices && luck < 0.8 ? choices : document;
+    const all = [...where.querySelectorAll('button, input, select, textarea, summary, canvas')].filter(e => !e.disabled && !e.closest('[inert]') && e.checkVisibility() && e.type !== 'file');
     // First a kind of thing, then one of them, so that long lists do not take all the turns.
     const kinds = Map.groupBy(all, e => e.closest('section, details, dialog, form, [id]')?.id || e.tagName);
     const list = [...kinds.values()][Math.floor(choice * kinds.size)], e = list[Math.floor(((choice * 997) % 1) * list.length)];
