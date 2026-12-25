@@ -1,0 +1,33 @@
+# What is by others
+
+sen-jsbsim itself is under the [Apache License 2.0](LICENSE), the license of sen. These parts are by others and keep their own license.
+
+## In this repository
+
+| Files | From | License |
+|---|---|---|
+| `fleet/sen_replayer/` | [sen](https://github.com/airbus/sen) 0.7.2, with one change, see its `source.txt` | Apache 2.0 |
+| `fom/rpr/` | RPR FOM 2.0 by [SISO](https://www.sisostandards.org/), unmodified | SISO's own, in each file. Reprinted with permission from SISO Inc. |
+| `models/jsbsim/f16/` | The F-16 of [JSBSim](https://github.com/JSBSim-Team/jsbsim) 1.3.1, with the change that `f16.xml` describes | GPL, as `f16.xml` says: [version 2](licenses/GPL-2.0.txt) or any other |
+| `models/jsbsim/C130/` | The C-130 of JSBSim 1.3.1, with the change that `C130.xml` describes | LGPL 2.1, the license of JSBSim: the file names none of its own |
+| `submodules/jsbsim/` (a link to its repository) | JSBSim 1.3.1, unmodified | LGPL 2.1 (`COPYING` there). Some of its aircraft, engines and systems are under the GPL, as their files say |
+| `web/vendor/three.js` | [three.js](https://threejs.org/) | MIT (`web/vendor/three.LICENSE.txt`) |
+| `web/data/countries-50m.json` | [Natural Earth](https://www.naturalearthdata.com/), packed by Michael Bostock | ISC (`web/data/countries-50m.LICENSE.txt`); the data is in the public domain |
+
+The aircraft of JSBSim are data that the program reads when it runs. They are not part of its code, so their GPL does not extend to it.
+
+## Also in the releases
+
+The folder `licenses` of a release has the texts.
+
+| What | License |
+|---|---|
+| sen and the libraries inside it | Apache 2.0, and those in `licenses/sen` |
+| JSBSim, built into the `fleet` library, with its aircraft, engines and systems | As above |
+| Node.js | MIT, and those in `licenses/Node.txt` |
+| The npm packages of the commander | In `commander/node_modules`, each with its own |
+| The runtime libraries of the compiler | GCC: GPL 3 with the GCC Runtime Library Exception. Windows: Microsoft's terms for redistributable files |
+
+JSBSim's LGPL lets you use the releases with a JSBSim that you changed. Each release is built from the tag of its version in
+[this repository](https://github.com/Sanmopre/sen-jsbsim), which also names the exact JSBSim: change the one in `submodules/jsbsim`
+and build it again, as the [README](https://github.com/Sanmopre/sen-jsbsim#readme) describes.

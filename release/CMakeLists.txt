@@ -53,6 +53,8 @@ install(CODE "if(NOT EXISTS \"${root}/commander/node_modules\")
 endif()")
 install(DIRECTORY ${root}/commander DESTINATION .)
 
+install(FILES ${root}/LICENSE ${root}/NOTICE ${root}/THIRD-PARTY.md DESTINATION .)
+install(FILES ${root}/licenses/GPL-2.0.txt DESTINATION licenses) # of some aircraft of JSBSim
 install(FILES ${sen_root}/LICENSE.txt DESTINATION licenses RENAME sen.txt)
 install(DIRECTORY ${sen_root}/foss_licenses/ DESTINATION licenses/sen)
 install(FILES ${root}/submodules/jsbsim/COPYING DESTINATION licenses RENAME JSBSim.txt)

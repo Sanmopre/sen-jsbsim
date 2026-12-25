@@ -24,6 +24,6 @@ Show the fleet in Iris or other sen programs
 
 Good to know
   The relief of the ground comes from the internet. Without it the page shows land, sea and borders only.
-  The licences of everything included are in the folder licenses.
+  Fleet is under the Apache License 2.0 (LICENSE). What is by others is in THIRD-PARTY.md, with the texts in the folder licenses.
 
 Documentation and source: https://github.com/Sanmopre/sen-jsbsim
