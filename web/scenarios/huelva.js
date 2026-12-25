@@ -100,9 +100,12 @@ export async function play(fleet, say, pause, { fightSeconds = 200, flyPastSecon
         last.set(key, t);
         return true;
     };
+    // A person at the stick decides alone when to fire and when to drop flares.
+    const byHand = name => fleet.aircraft.get(name)?.mission?.task === 'flown by hand';
     const missile = async (name, target, t) => {
+        if (byHand(name)) return;
         await order(name, 'fireMissile', target);
-        if (again(`flares ${target}`, t, FLARES_EVERY)) await order(target, 'dropFlares', 6);
+        if (!byHand(target) && again(`flares ${target}`, t, FLARES_EVERY)) await order(target, 'dropFlares', 6);
     };
     const shoot = async t => {
         const after = name => { const rival = fleet.aircraft.get(name)?.mission?.chasing; return fleet.aircraft.has(rival) ? rival : undefined; };
@@ -110,7 +113,7 @@ export async function play(fleet, say, pause, { fightSeconds = 200, flyPastSecon
             if (CLOSE.test(fleet.aircraft.get(name)?.mission?.phase) && again(`bullets ${name}`, t, BURST_EVERY)) await order(name, 'fireBullets', 15);
         });
         if (t % MISSILE_EVERY) return;
-        const i = fighters.findIndex(name => name !== seat?.name && after(name));
+        const i = fighters.findIndex(name => after(name));
         if (i < 0) return;
         const [name] = fighters.splice(i, 1);
         fighters.push(name); // to the end of the queue
