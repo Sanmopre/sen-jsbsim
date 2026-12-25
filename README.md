@@ -139,3 +139,8 @@ autopilot, and `build/tests/flight_tests` flies the model through everything tha
   [Flying with other programs](docs/bus.md#flying-with-other-programs).
 - The relief of the web page comes from the [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/). Without
   internet it shows land, sea and borders from [Natural Earth](https://www.naturalearthdata.com/).
+
+## License
+
+[Apache License 2.0](LICENSE), like sen: use, change and share it, also commercially, and keep the notices. JSBSim (LGPL 2.1), some of its
+aircraft (GPL), the 3D models of Tacview (GPL 3), the RPR FOM and a few other parts are by others and keep their own license: [what is by others](THIRD-PARTY.md).

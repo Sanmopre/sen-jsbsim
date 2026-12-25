@@ -27,7 +27,7 @@ endforeach()
 # The tests of the commander, the web page and the whole program are in JavaScript.
 find_program(NODE node)
 if(NODE)
-  add_test(NAME commander COMMAND ${NODE} --test commander/commander.test.js commander/phrases.test.js WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  add_test(NAME commander COMMAND ${NODE} --test commander/commander.test.js commander/phrases.test.js commander/models.test.js WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   if(BUILD_FLEET)
     add_subdirectory(guests)
   endif()

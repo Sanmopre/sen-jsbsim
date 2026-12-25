@@ -1,2 +1,4 @@
 # The tests edit these, and find their lines on Windows too.
 *.yaml text eol=lf
+# Packed 3D models.
+*.gz binary
