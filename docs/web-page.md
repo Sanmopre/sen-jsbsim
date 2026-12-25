@@ -30,7 +30,7 @@ The wheel zooms. Shift or the right mouse button with a drag moves the view; wit
 The 3D models are from [Tacview](https://github.com/Vyrtuoz/Tacview), by Frantz "Vyrtuoz" Raia and contributors, under the GPL 3:
 [credits and list](../web/models/tacview/README.md). The parts in the colour of the team are the fins and the flaps, which really move.
 Tacview has no Cessna 310 and no Schweizer 2-33, so a Diamond DA42 and an ASK 21 stand in for them. Of other programs, every vehicle,
-ship, submarine and helicopter looks like the one here. Some pictures further down still show the simple shapes from before.
+ship, submarine and helicopter looks like the one here.
 
 ![The 3D models](images/models.jpg)
 
@@ -76,7 +76,8 @@ configuration.
 - **What you see is not what the pilots know.** They know the ground [from Iris](#mountains) only.
 - **The sea may look some 50 m too high or too low** with your own tiles or Cesium's. These count heights from the ellipsoid of WGS84, like
   the aircraft and Iris do, and over Spain the sea is about 50 m above it. The relief from open data counts from the sea.
-- **It needs a graphics card.** On a computer without one, the page draws simpler and less sharply by itself, to stay usable.
+- **It needs a graphics card.** On a computer without one, the page draws simpler and less sharply by itself, to stay usable. The panels are
+  then dark and plain instead of glass. So they are when the system asks for less transparency.
 
 ## Choosing aircraft
 
@@ -303,7 +304,7 @@ With Iris running next to the fleet and `ether` switched on, the pilots know the
 **ground from Iris**. There is nothing to press. They climb in time for mountains in their way, stay about 1000 ft above them, and
 go back to the altitude that you gave them afterwards. The news say when that begins.
 
-![An F-16 that was told to fly at 6500 ft crosses the mountains north of Innsbruck at 9200 ft](images/mountains.jpg)
+![An F-16 that was told to fly at 6500 ft crosses the mountains north of Innsbruck at 9700 ft](images/mountains.jpg)
 
 Who cannot climb fast enough circles up in front of the mountains first. A light aircraft cannot get over the highest ones, and says so.
 
