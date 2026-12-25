@@ -13,8 +13,10 @@ sen-jsbsim itself is under the [Apache License 2.0](LICENSE), the license of sen
 | `submodules/jsbsim/` (a link to its repository) | JSBSim 1.3.1, unmodified | LGPL 2.1 (`COPYING` there). Some of its aircraft, engines and systems are under the GPL, as their files say |
 | `web/vendor/three.js` | [three.js](https://threejs.org/) | MIT (`web/vendor/three.LICENSE.txt`) |
 | `web/data/countries-50m.json` | [Natural Earth](https://www.naturalearthdata.com/), packed by Michael Bostock | ISC (`web/data/countries-50m.LICENSE.txt`); the data is in the public domain |
+| `web/models/tacview/` | 3D models from the [Tacview public repository](https://github.com/Vyrtuoz/Tacview) by Frantz "Vyrtuoz" Raia and contributors, unmodified, see [the list](web/models/tacview/README.md) | [GPL 3](web/models/tacview/LICENSE.txt) |
 
-The aircraft of JSBSim are data that the program reads when it runs. They are not part of its code, so their GPL does not extend to it.
+The aircraft of JSBSim and the 3D models of Tacview are data that the program reads when it runs. They are not part of its code, so their
+GPL does not extend to it.
 
 ## Also in the releases
 

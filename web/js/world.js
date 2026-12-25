@@ -27,6 +27,12 @@ function edgesOf({ fov }) {
     return { left, right, top, bottom, fov: Math.min(170, Math.max(0.1, top - bottom)) };
 }
 
+// A bullet: something that shines, along z.
+function streak(rod) {
+    const group = new Mesh(rod, new MeshBasicMaterial({ color: 0xffd860 }));
+    return { group, dispose: () => group.material.dispose() };
+}
+
 export class World {
     selected = new Set();
     onPick = () => {};    // (name or null, whether to add it to the selection)
@@ -410,13 +416,13 @@ export class World {
 
     // From the tail of whoever tows to the nose of the glider.
     #ropes() {
-        const end = ({ group, shape }, side) => group.localToWorld(new Vector3(0, 0, side * shape.length * 0.45)).toArray();
+        const end = ({ group, shape }, z) => group.localToWorld(new Vector3(0, 0, shape[z])).toArray();
         const flat = [...this.#planes].flatMap(([name, tug]) => {
             const glider = this.#planes.get(this.fleet.find(name)?.mission?.towing);
             if (!glider) return [];
             tug.group.updateMatrixWorld();
             glider.group.updateMatrixWorld();
-            return [...end(tug, 1), ...end(glider, -1)];
+            return [...end(tug, 'tail'), ...end(glider, 'nose')];
         });
         this.ropes.visible = flat.length > 0;
         if (!flat.length) return;
@@ -481,10 +487,10 @@ export class World {
 
     // Missiles with a trail of smoke, and bullets as short streaks of light.
     #shooting(eye) {
-        for (const [name, { body, trail }] of this.#shots) {
+        for (const [name, { body, trail, dispose }] of this.#shots) {
             if (this.fleet.shots.has(name)) continue;
             this.#scene.remove(body, trail);
-            body.material.dispose();
+            dispose();
             trail.geometry.dispose();
             trail.material.dispose();
             this.#shots.delete(name);
@@ -492,19 +498,23 @@ export class World {
         for (const [name, { lat, lon, alt, velocity: [north, east, down], time, missile }] of this.fleet.shots) {
             let shot = this.#shots.get(name);
             if (!shot) {
-                const body = new Mesh(this.#rod, new MeshBasicMaterial({ color: missile ? 0xffffff : 0xffd860 }));
+                const { group: body, dispose } = missile ? buildPlane('missile', 'neutral') : streak(this.#rod);
                 const trail = new Line(new BufferGeometry(), new LineBasicMaterial({ color: 0xf4f4f0, transparent: true, opacity: 0.7 }));
                 trail.frustumCulled = false;
                 this.#scene.add(body, trail);
-                shot = { body, trail, path: [] };
+                shot = { body, trail, dispose, path: [] };
                 this.#shots.set(name, shot);
             }
             const { body, trail, path } = shot, t = Math.max(0, Math.min(5, (Date.now() - time) / 1000));
             body.position.set(this.plane.x(lon) + east * t, alt - down * t, this.plane.z(lat) - north * t);
             body.lookAt(body.position.x + east, body.position.y - down, body.position.z - north);
-            const thick = Math.max(missile ? 0.15 : 0.08, eye.distanceTo(body.position) * 0.0012);
-            body.scale.set(thick, thick, Math.max(missile ? 3 : 12, thick * 12));
-            if (!missile) continue;
+            const thick = Math.max(0.08, eye.distanceTo(body.position) * 0.0012);
+            if (!missile) {
+                body.scale.set(thick, thick, Math.max(12, thick * 12));
+                continue;
+            }
+            body.rotateY(Math.PI); // its nose is at -z
+            body.scale.set(thick / 0.08, thick / 0.08, Math.max(1, thick * 4)); // the real one is 3 m long and 0.13 m thick
             path.push(body.position.clone());
             if (path.length > LONGEST) path.shift();
             trail.geometry.dispose();
