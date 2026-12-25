@@ -22,6 +22,14 @@ test('nineteen aircraft fight for position, two show aerobatics, and nobody gets
     await fleet.sen.watch('entities', 'SELECT rpr.Aircraft FROM ig.result', { properties: ['forceIdentifier'], events: false, added: n => twins.add(n), removed: n => twins.delete(n) });
     fleet.addEventListener('news', ({ detail: { name, text } }) => news.push(`${name}: ${text}`));
 
+    const shots = { missile: new Set(), bullet: new Set() }, flying = new Set(), reached = [];
+    await fleet.sen.watch('munitions', 'SELECT rpr.Munition FROM ig.result', {
+        properties: false, events: false,
+        added: name => { shots[name.split('_')[0]].add(name); flying.add(name); },
+        removed: name => flying.delete(name),
+    });
+    fleet.addEventListener('detonated', ({ detail }) => { if (/^a missile/.test(detail.at(-1))) reached.push(detail.at(-1)); });
+
     const seen = { nearest: Infinity, pair: '', lowest: Infinity, load: 0, inverted: new Set(), steepest: 0, burning: new Set(), behind: 0 };
     let latest = 0, longestGap = 0, watched = 0;
     const lag = [];
@@ -73,6 +81,10 @@ test('nineteen aircraft fight for position, two show aerobatics, and nobody gets
     const heard = pattern => news.filter(n => pattern.test(n)).length;
     assert.ok(heard(/is behind me, breaking/) >= 5 && heard(/shook off/) >= 5, news.join('\n'));
     assert.ok(heard(/(loop|roll|eight) finished/) >= 3);
+    t.diagnostic(`${shots.missile.size} missiles, ${reached.filter(text => !/nobody/.test(text)).length} of them reached somebody, ${shots.bullet.size} bullets`);
+    assert.ok(shots.missile.size >= 15 && shots.bullet.size >= 45, `${shots.missile.size} missiles and ${shots.bullet.size} bullets`);
+    assert.ok(reached.filter(text => !/nobody/.test(text)).length >= 10, reached.join('\n'));
+    assert.equal(flying.size, 0, 'they are all gone at the end');
     // The simulation keeps up with the clock on the wall.
     assert.ok(longestGap < 1500, `the simulation stood still for ${longestGap} ms`);
     assert.ok(lag.at(-1) - Math.min(...lag) < 1000, `it fell behind by ${lag.at(-1) - Math.min(...lag)} ms`);
