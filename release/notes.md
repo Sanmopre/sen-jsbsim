@@ -9,6 +9,7 @@ The page opens in the browser. **More > Scenario** starts the mock fight over Hu
 
 ## New in 0.0.4
 
+- **New look:** clear glass panels, a slight glow and a modern font. Without a graphics card the panels are plain and dark.
 - **[Right-click menu](https://github.com/Sanmopre/sen-jsbsim/blob/0.0.4/docs/web-page.md#orders):** everything an aircraft can do, from the view or the list, also for several at once.
 - **[Cesium globe](https://github.com/Sanmopre/sen-jsbsim/blob/0.0.4/docs/web-page.md#the-ground) and [2D map](https://github.com/Sanmopre/sen-jsbsim/blob/0.0.4/docs/web-page.md#the-2d-map):** the world on a globe, or flat with NATO symbols. The ground is open relief,
   your own 3D Tiles, or the maps of Cesium ion with a free token.
