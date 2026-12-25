@@ -709,6 +709,7 @@ world.places(new URL('../data/places.json', import.meta.url));
 if (choice.source !== 'relief') showGround();
 (function frame(now) {
     if (!app.paused) world.draw(now);
+    document.body.classList.toggle('plain', world.plain);
     // Without a graphics card a picture takes so long that the next one is due at once. The messages and the stick need their turn too.
     if (world.rest) setTimeout(() => requestAnimationFrame(frame), world.rest);
     else requestAnimationFrame(frame);

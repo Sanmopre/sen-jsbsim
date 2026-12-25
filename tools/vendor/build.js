@@ -1,4 +1,4 @@
-// Makes web/vendor: only what the page uses of Cesium, three.js and milsymbol, each in one file.
+// Makes web/vendor: only what the page uses of Cesium, three.js and milsymbol, each in one file, and the font.
 //   cd tools/vendor && npm ci && npm run build
 import { build } from 'esbuild';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -58,6 +58,12 @@ const milsymbol = await pack(`
     export const { Symbol } = ms;`, [fewVehicles]);
 writeFileSync(join(out, 'milsymbol.js'), `/* milsymbol ${version('milsymbol')}, parts of it. MIT, see milsymbol.LICENSE.txt */\n${milsymbol}`);
 copyFileSync(join(from, 'milsymbol', 'LICENSE'), join(out, 'milsymbol.LICENSE.txt'));
+
+// ---- Manrope, the font of the page: the Latin letters, in all weights. ----
+
+const manrope = join(from, '@fontsource-variable', 'manrope');
+copyFileSync(join(manrope, 'files', 'manrope-latin-wght-normal.woff2'), join(out, 'manrope.woff2'));
+copyFileSync(join(manrope, 'LICENSE'), join(out, 'manrope.LICENSE.txt'));
 
 // ---- Cesium. Packed, because sen's web server needs over 100 bytes of memory for each byte while it starts. ----
 

@@ -300,6 +300,9 @@ export class World {
     // ms to wait after each picture where the computer has trouble to draw. The longer pictures take, the longer.
     get rest() { return this.#pace.mean > SLOW ? Math.min(200, 0.4 * this.#pace.mean) : 0; }
 
+    // Whether the computer has to save effort, also around the view.
+    get plain() { return !this.best && this.#effort > 1; }
+
     // Makes it easier for a computer that is slow for a while.
     #efforts(ms) {
         const pace = this.#pace;

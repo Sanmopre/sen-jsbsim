@@ -46,9 +46,20 @@ export class Hud {
 
     #text(text, x, y, { size = 14, align = 'left', colour = GREEN, bold = false } = {}) {
         const { pen } = this;
-        pen.font = `${bold ? 700 : 500} ${size}px "Segoe UI", system-ui, sans-serif`;
+        pen.font = `${bold ? 700 : 600} ${size}px Manrope, system-ui, sans-serif`;
         pen.textAlign = align;
         pen.fillStyle = colour;
+        pen.strokeStyle = 'rgb(0 18 10 / .5)';
+        pen.lineWidth = 3;
+        pen.lineJoin = 'round';
+        // The large ones glow a little, around their dark rim.
+        if (bold) {
+            const { shadowColor, shadowBlur } = pen;
+            Object.assign(pen, { shadowColor: colour, shadowBlur: 2.5 * shadowBlur });
+            pen.fillText(text, x, y);
+            Object.assign(pen, { shadowColor, shadowBlur });
+        }
+        pen.strokeText(text, x, y);
         pen.fillText(text, x, y);
     }
 
@@ -129,7 +140,10 @@ export class Hud {
             if (d % 30 === 0 && Math.abs(d - i.headingDeg) > 5) this.#text(words[on] ?? three(on), x, y - 18, { size: 12, align: 'center' });
         }
         pen.strokeStyle = GREEN;
-        pen.strokeRect(w / 2 - 24, y + 5, 48, 23);
+        pen.lineWidth = 1.6;
+        pen.beginPath();
+        pen.roundRect(w / 2 - 26, y + 5, 52, 24, 12);
+        pen.stroke();
         this.#text(three(i.headingDeg), w / 2, y + 17, { size: 16, align: 'center', bold: true });
     }
 
