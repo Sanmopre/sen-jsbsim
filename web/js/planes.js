@@ -1,27 +1,28 @@
-// The aircraft as the page shows them: the 3D models of Tacview, with propellers, landing gear and flames added.
+// The aircraft as the page shows them: the 3D models of Tacview in one plain colour, that of their force, with propellers, landing gear and flames added.
 // Metres; x to the right wing, y up, z to the tail.
 import { BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Vector3 } from '../vendor/three.js';
 import { piecesOf } from './model.js';
 import { SHAPES } from './shapes.js';
 
+// By the force identifier: friendly, opposing, and all others.
 const TEAM = { blue: 0x3f8fe8, red: 0xe5533f, neutral: 0xe0b64a };
 
-// The model is there as soon as its file has been read; until then the group is empty.
+// Without a team it is white, such as a missile. The model is there as soon as its file has been read; until then the group is empty.
 export function buildPlane(id, team) {
     const s = SHAPES[id] ?? SHAPES.f16, k = s.scale;
     const plane = new Group(), moving = {}, own = [];
-    const lambert = color => new MeshLambertMaterial({ color, side: DoubleSide });
+    const color = TEAM[team] ?? 0xffffff;
     const looks = {
-        paint: lambert(s.paint), accent: lambert(TEAM[team]), dark: lambert(0x2a3238), glass: lambert(0x1c2a33),
-        disc: new MeshBasicMaterial({ color: 0x9fb0ba, transparent: true, opacity: 0.22, depthWrite: false, side: DoubleSide }),
+        body: new MeshLambertMaterial({ color, side: DoubleSide }),
+        disc: new MeshBasicMaterial({ color, transparent: true, opacity: 0.22, depthWrite: false, side: DoubleSide }),
         flame: new MeshBasicMaterial({ color: 0xffb25a, transparent: true, opacity: 0.75 }),
         fire: new MeshBasicMaterial({ color: 0xff7a1e, transparent: true, opacity: 0.8, depthWrite: false }),
     };
     let gone = false;
     piecesOf(SHAPES[id] ? id : 'f16').then(pieces => {
         if (gone) return;
-        for (const { geometry, look, move = [], pivot, axis, turn } of pieces) {
-            const mesh = new Mesh(geometry, looks[look]);
+        for (const { geometry, disc, move = [], pivot, axis, turn } of pieces) {
+            const mesh = new Mesh(geometry, disc ? looks.disc : looks.body);
             mesh.position.copy(pivot);
             plane.add(mesh);
             // One surface can do the work of two, as on the F-16.
@@ -44,8 +45,8 @@ export function buildPlane(id, team) {
     const both = list => (list ?? []).flatMap(([x, ...rest]) => (x ? [[-x, ...rest], [x, ...rest]] : [[x, ...rest]])).map(p => p.map(v => v * k));
 
     const leg = (name, [x, y, z, down, wheel]) => {
-        const strut = add(new CylinderGeometry(wheel * 0.2, wheel * 0.2, down, 6).translate(0, -down / 2, 0), looks.dark, x, y, z);
-        add(new CylinderGeometry(wheel, wheel, wheel * 0.6, 14).rotateZ(Math.PI / 2), looks.dark, 0, wheel - down, 0, strut);
+        const strut = add(new CylinderGeometry(wheel * 0.2, wheel * 0.2, down, 6).translate(0, -down / 2, 0), looks.body, x, y, z);
+        add(new CylinderGeometry(wheel, wheel, wheel * 0.6, 14).rotateZ(Math.PI / 2), looks.body, 0, wheel - down, 0, strut);
         strut.visible = false;
         moving[name] = [value => { strut.visible = value > 0.02; strut.scale.y = Math.max(0.05, value); }];
     };
@@ -67,7 +68,7 @@ export function buildPlane(id, team) {
         const prop = new Group();
         prop.position.set(x, y, z);
         for (let i = 0; i < s.blades; ++i) {
-            const blade = add(slab([[0, 0], [r * 0.12, r * 0.4], [r * 0.08, r], [-r * 0.08, r]].map(([a, b]) => new Vector3(a, b, 0)), 0.04), looks.dark, 0, 0, 0, prop);
+            const blade = add(slab([[0, 0], [r * 0.12, r * 0.4], [r * 0.08, r], [-r * 0.08, r]].map(([a, b]) => new Vector3(a, b, 0)), 0.04), looks.body, 0, 0, 0, prop);
             blade.rotation.z = (2 * Math.PI * i) / s.blades;
         }
         add(new CylinderGeometry(r, r, 0.02, 24).rotateX(Math.PI / 2), looks.disc, 0, 0, 0, prop);
@@ -90,7 +91,7 @@ export function buildPlane(id, team) {
     if (s.hook) {
         const hook = new Group();
         hook.position.set(0, s.hook[0], s.hook[1]);
-        add(lying(new CylinderGeometry(0.05, 0.05, 2, 6)), looks.dark, 0, 0, 1, hook);
+        add(lying(new CylinderGeometry(0.05, 0.05, 2, 6)), looks.body, 0, 0, 1, hook);
         plane.add(hook);
         moving.tailHook = [value => { hook.rotation.x = value * 0.6; }];
     }

@@ -1,4 +1,4 @@
-// Reads a 3D model of Tacview and cuts it into the parts that move and those that have a colour of their own, as shapes.js says.
+// Reads a 3D model of Tacview and cuts out the parts that move, as shapes.js says.
 import { BufferAttribute, BufferGeometry, Vector3 } from '../vendor/three.js';
 import { SHAPES } from './shapes.js';
 
@@ -6,7 +6,7 @@ const FOLDER = new URL('../models/tacview/', import.meta.url);
 const CREASE = Math.cos((40 * Math.PI) / 180); // faces that meet at less than this look like one round surface
 const models = new Map();
 
-// The pieces of a model: [{ geometry, look, move, pivot, axis, turn }]. Read once and shared by all who show it.
+// The pieces of a model: [{ geometry, disc (whether it is one of a rotor), move, pivot, axis, turn }]. Read once and shared by all who show it.
 export function piecesOf(id) {
     if (!models.has(id)) {
         const reading = read(SHAPES[id]);
@@ -85,16 +85,6 @@ function behind(axis, [u0, u1], [z0, z1], deep) {
     return [plane(1, z0), plane(-1, z0 + deep)];
 }
 
-// The inside of an outline that bulges everywhere, given as [z, y].
-function inside(outline) {
-    const middle = [0, 1].map(i => outline.reduce((sum, p) => sum + p[i], 0) / outline.length);
-    return outline.map(([z, y], i) => {
-        const [z1, y1] = outline[(i + 1) % outline.length], p = [0, z1 - z, y - y1, 0];
-        p[3] = p[1] * y + p[2] * z;
-        return p[1] * middle[1] + p[2] * middle[0] >= p[3] ? p : p.map(v => -v);
-    });
-}
-
 // Cuts every face at the planes: [what lies inside of all of them, the rest].
 function cut(faces, planes) {
     const rest = [];
@@ -132,14 +122,14 @@ function cutUp(faces, shape) {
         faces = [...others, ...rest];
         return part;
     };
-    const add = (part, look, motion = {}) => {
+    const add = (part, motion = {}) => {
         if (!part.length) return;
         const pivot = motion.pivot ?? [0, 0, 0];
         const corners = part.flatMap(({ points }) => points.slice(2).flatMap((p, i) => [points[0], points[i + 1], p]));
         const geometry = new BufferGeometry();
         geometry.setAttribute('position', new BufferAttribute(new Float32Array(corners.flatMap(p => [0, 1, 2].map(i => (p[i] - pivot[i]) * scale))), 3));
         geometry.setAttribute('normal', new BufferAttribute(new Float32Array(corners.flatMap(p => { const size = Math.hypot(p[3], p[4], p[5]) || 1; return [p[3] / size, p[4] / size, p[5] / size]; })), 3));
-        pieces.push({ geometry, look, ...motion, pivot: new Vector3(...pivot).multiplyScalar(scale) });
+        pieces.push({ geometry, ...motion, pivot: new Vector3(...pivot).multiplyScalar(scale) });
     };
     // The mean of a coordinate of a part near a place.
     const mean = (part, i, near) => {
@@ -147,12 +137,12 @@ function cutUp(faces, shape) {
         return list.reduce((sum, p) => sum + p[i], 0) / list.length;
     };
     // Turns a flap or the like about its hinge. A positive angle moves its back edge down.
-    const hinged = (part, { x: [x0, x1], z, about, turn }, move, look) => {
+    const hinged = (part, { x: [x0, x1], z, about, turn }, move) => {
         if (!part.length) return;
         const height = (x, line) => mean(part, 1, p => Math.abs(p[0] - x) < 0.25 * Math.abs(x1 - x0) && Math.abs(p[2] - line) < 0.15);
         const a = [x0, about ? mean(part, 1, p => Math.abs(p[0] - x0) < 0.2) : height(x0, z[0]), about ?? z[0]], b = [x1, about ? a[1] : height(x1, z[1]), about ?? z[1]];
         const [from, to] = x0 < x1 ? [a, b] : [b, a];
-        add(part, look, { move, turn: turn ?? 1, pivot: from, axis: new Vector3(...to).sub(new Vector3(...from)).normalize() });
+        add(part, { move, turn: turn ?? 1, pivot: from, axis: new Vector3(...to).sub(new Vector3(...from)).normalize() });
     };
 
     for (const p of shape.parts ?? []) {
@@ -161,12 +151,12 @@ function cutUp(faces, shape) {
             const part = p.group ? take([`${p.group}${letter}${p.number ?? '01'}`], []) : take(null, [...between(0, wide), ...between(1, p.y), ...behind(0, x, p.z, p.deep)]);
             const move = p.move.map(name => (name === 'Stabilator' ? `${word}StabilatorStabilatorNumber${side < 0 ? 1 : 2}` : name === 'speedBrake' ? name : word + name));
             // At the leading edge the part is in front of its hinge, so the same angle turns it the other way.
-            hinged(part, { ...p, x, turn: p.up ? -1 : p.turn }, move, p.move[0] === 'speedBrake' || (p.about && !shape.props) ? 'paint' : 'accent');
+            hinged(part, { ...p, x, turn: p.up ? -1 : p.turn }, move);
         }
     }
     if (shape.brake) {
         const { group, x, y, z, deep } = shape.brake;
-        hinged(group ? take([group], []) : take(null, [...between(0, x), ...between(1, y), ...behind(0, x, z, deep)]), shape.brake, ['speedBrake'], 'paint');
+        hinged(group ? take([group], []) : take(null, [...between(0, x), ...between(1, y), ...behind(0, x, z, deep)]), shape.brake, ['speedBrake']);
     }
     if (shape.brakes) {
         const { x, y, z, deep } = shape.brakes;
@@ -174,7 +164,7 @@ function cutUp(faces, shape) {
             const part = take(null, [...between(0, side < 0 ? [-x, -0.2] : [0.2, x]), ...between(1, y), ...between(2, [z, z + deep])]);
             if (!part.length) continue;
             const at = mean(part, 0, p => p[2] < z + 0.1);
-            add(part, 'paint', { move: ['speedBrake'], turn: 0.8, pivot: [at, y[0], z], axis: new Vector3(0, side, 0) });
+            add(part, { move: ['speedBrake'], turn: 0.8, pivot: [at, y[0], z], axis: new Vector3(0, side, 0) });
         }
     }
     if (shape.rudder) {
@@ -184,17 +174,10 @@ function cutUp(faces, shape) {
             const part = g ? take([g], []) : take(null, [...between(0, [-0.35, 0.35]), ...between(1, y), ...behind(1, y, z, deep)]);
             if (!part.length) continue;
             const middle = mean(part, 0, () => true);
-            add(part, 'paint', { move: ['rudder'], turn: 1, pivot: [middle, y[0], z[0]], axis: new Vector3(0, y[0] - y[1], z[0] - z[1]).normalize() });
+            add(part, { move: ['rudder'], turn: 1, pivot: [middle, y[0], z[0]], axis: new Vector3(0, y[0] - y[1], z[0] - z[1]).normalize() });
         }
     }
-    if (typeof shape.glass?.[0] === 'string') add(take(shape.glass, []), 'glass');
-    else if (shape.glass) add(take(null, [...between(0, [-(shape.glassWidth ?? 3), shape.glassWidth ?? 3]), ...inside(shape.glass)]), 'glass');
-    if (shape.dark) add(take(shape.dark, []), 'dark');
-    if (shape.fin) {
-        const { y, z, from } = shape.fin;
-        for (const side of from ? [over(0, from), under(0, -from)] : [null]) add(take(null, [over(1, y), over(2, z), ...(side ? [side] : [])]), 'accent');
-    }
-    if (!shape.props) add(discs, 'disc');
-    add(faces, 'paint');
+    if (!shape.props) add(discs, { disc: true });
+    add(faces);
     return pieces;
 }
