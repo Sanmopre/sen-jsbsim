@@ -40,7 +40,9 @@ const pad = change => page.evaluate(({ axes, buttons = {}, ...rest }) => {
     if (axes) globalThis.pad.axes = axes;
     for (const [i, value] of Object.entries(buttons)) globalThis.pad.buttons[i] = { pressed: value > 0.5, value };
 }, change);
-const press = async button => { await pad({ buttons: { [button]: 1 } }); await sleep(0.3); await pad({ buttons: { [button]: 0 } }); await sleep(0.2); };
+// Until the page has read the gamepad, which takes longer on a slow computer.
+const read = seconds => page.evaluate(ms => new Promise(done => { setTimeout(done, ms); }), seconds * 1000);
+const press = async button => { await pad({ buttons: { [button]: 1 } }); await read(0.3); await pad({ buttons: { [button]: 0 } }); await read(0.2); };
 const open = async name => {
     await more(page, 'Fly yourself');
     if (name) await page.locator('#fly').getByLabel('Aircraft').selectOption(name);

@@ -710,7 +710,7 @@ if (choice.source !== 'relief') showGround();
 (function frame(now) {
     if (!app.paused) world.draw(now);
     // Without a graphics card a picture takes so long that the next one is due at once. The messages and the stick need their turn too.
-    if (world.slow) setTimeout(() => requestAnimationFrame(frame), 40);
+    if (world.rest) setTimeout(() => requestAnimationFrame(frame), world.rest);
     else requestAnimationFrame(frame);
 })(0);
 

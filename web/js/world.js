@@ -297,8 +297,8 @@ export class World {
         this.onDrawn(w, h);
     }
 
-    // Whether the computer has trouble to draw.
-    get slow() { return this.#pace.mean > SLOW; }
+    // ms to wait after each picture where the computer has trouble to draw. The longer pictures take, the longer.
+    get rest() { return this.#pace.mean > SLOW ? Math.min(200, 0.4 * this.#pace.mean) : 0; }
 
     // Makes it easier for a computer that is slow for a while.
     #efforts(ms) {
