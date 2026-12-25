@@ -14,6 +14,8 @@ The page opens in the browser. **More > Scenario** starts the mock fight over Hu
   your own 3D Tiles, or the maps of Cesium ion with a free token.
 - **3D models:** aircraft, missiles and the platforms of other programs look like themselves, with models from Tacview.
 - **[Fly any aircraft](https://github.com/Sanmopre/sen-jsbsim/blob/0.0.4/docs/web-page.md#flying-yourself):** take over whichever is there, seen from behind, also in the middle of a mock fight.
+- **[Failures](https://github.com/Sanmopre/sen-jsbsim/blob/0.0.4/docs/web-page.md#failures):** ten things that can break, such as an engine, the flaps, the rudder or a wing, from the right-click menu. The
+  pilots cope with them, and glide to a soft landing without an engine. Programs on the bus have `fail`, `repair` and `troubles`.
 - **[Huelva](https://github.com/Sanmopre/sen-jsbsim/blob/0.0.4/docs/web-page.md#the-scenarios):** the mock fight now has missiles, bullets and flares. They are for the picture and harm nobody.
 - **License:** Apache 2.0. The files of others keep their own, listed in `THIRD-PARTY.md`.
 
