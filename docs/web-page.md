@@ -11,7 +11,7 @@ here are of the aircraft that the configuration starts with, over the Alps, and 
 - **Bottom left:** the news, such as figures finished and waypoints passed, or the radio, for orders in plain language. A dot
   shows that there is something new in the other one.
 - **Right-click an aircraft** for everything it can do: see [Orders](#orders).
-- **More**, at the top right: aircraft to add, scenarios, cameras, weather, recordings.
+- **More**, at the top right: aircraft to add, scenarios, cameras, weather, recordings, and what [ground](#the-ground) to show.
 
 ![What is under More](images/more.jpg)
 
@@ -20,6 +20,7 @@ here are of the aircraft that the configuration starts with, over the Alps, and 
 | Button | View |
 |---|---|
 | **Map** | From above, north is up. Drag to move |
+| **2D** | A flat map from straight above, with [NATO symbols](#the-2d-map) instead of aircraft |
 | **Around** | Drag to turn around the aircraft that the camera follows |
 | **Behind** | From behind the aircraft |
 | **Tour** | Goes from one aircraft to the next by itself, to where the most is going on |
@@ -32,6 +33,50 @@ Tacview has no Cessna 310 and no Schweizer 2-33, so a Diamond DA42 and an ASK 21
 ship, submarine and helicopter looks like the one here. Some pictures further down still show the simple shapes from before.
 
 ![The 3D models](images/models.jpg)
+
+### The 2D map
+
+![The fight over Huelva in 2D, with NATO symbols](images/nato.jpg)
+
+The symbols are those of NATO's APP-6, drawn by [milsymbol](https://github.com/spatialillusions/milsymbol):
+
+- **The frame is the side.** Blue is friendly, red is hostile, all others are neutral, in green.
+- **The icon is what it is:** F for fighter, A for attack, C for cargo, T for trainer, and the sign for civil aircraft for airliners, light
+  aircraft and gliders.
+  Vehicles, ships, submarines and helicopters of other programs get theirs by their DIS type, or the plain frame if it says too little.
+- **The arrow is where it goes.** Beside it are the name, type, altitude and speed. Zoomed far out, or with many aircraft, only the name is left.
+
+Everything works as in the other views: click to choose, right-click for orders, click on the map for a route.
+
+## The ground
+
+The page shows the world with [Cesium](https://cesium.com/platform/cesiumjs/). **More > Ground** chooses what is on it:
+
+![Choosing the ground](images/ground.jpg)
+
+| Ground | What it needs |
+|---|---|
+| **Relief from open data** | Nothing. Without internet it is land, sea and borders without relief |
+| **Your own 3D Tiles** | The address of a `tileset.json`, such as the one that Iris shows. No internet |
+| **Cesium, from the internet** | A token of Cesium ion, free with an account at [ion.cesium.com](https://ion.cesium.com/): satellite pictures and heights of the whole earth |
+
+The page cannot open files by itself, so your tiles need a web server on your computer. It has to let other pages read them (CORS). With Node,
+in the folder of the `tileset.json`:
+
+```
+npx http-server --cors -p 8003
+```
+
+The address is then `http://localhost:8003/tileset.json`. Where your tiles end, the plain map goes on, 500 m lower.
+
+With both an address and a token, choose **Cesium, from the internet**: without internet, the page then shows your own tiles instead, and says so
+in the news. The browser remembers the choice and the token, on your computer only. They are in no file, so do not write the token into the
+configuration.
+
+- **What you see is not what the pilots know.** They know the ground [from Iris](#mountains) only.
+- **The sea may look some 50 m too high or too low** with your own tiles or Cesium's. These count heights from the ellipsoid of WGS84, like
+  the aircraft and Iris do, and over Spain the sea is about 50 m above it. The relief from open data counts from the sea.
+- **It needs a graphics card.** On a computer without one, the page draws simpler by itself, to stay usable.
 
 ## Choosing aircraft
 
@@ -273,7 +318,8 @@ orders. When the recording is over, or with **Stop**, the fleet goes on from whe
 ## The scenarios
 
 **More > Scenario**, then choose one and press **Play**. The mock fight over Huelva removes the aircraft that are there, and then plays for about six minutes: fourteen blue aircraft
-meet five red ones over the coast of Huelva, with formations, aerobatics, a mock fight, and a fly-past with flares. Keep the
+meet five red ones over the coast of Huelva, with formations, aerobatics, a mock fight, and a fly-past with flares. In the fight
+they fire missiles and bullets, which are only effects as in a video game: whoever they reach flies on. Keep the
 page open while it plays, and try **Tour**.
 
 ![The mock fight over Huelva](images/huelva.jpg)

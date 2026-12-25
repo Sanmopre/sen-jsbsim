@@ -21,13 +21,14 @@ throttle and gear. You say what to do, from a web page or in plain language, and
 - **Missiles and bullets**, as in a video game and only for the picture: a missile goes straight at its target at one made-up
   speed, a bullet flies straight on, and whoever they reach flies on unharmed.
 - **Mountains:** with Iris running, the pilots know its terrain and [stay above it](docs/web-page.md#mountains).
-- **Web page:** the whole fleet in 3D over real relief, or as a map, with instruments, trails and orders for one or many.
+- **Web page:** the whole fleet in 3D on a Cesium globe, or on a [2D map with NATO symbols](docs/web-page.md#the-2d-map), with instruments, trails and orders
+  for one or many. The [ground](docs/web-page.md#the-ground) is open relief, your own 3D Tiles, or the maps of Cesium ion.
 - **Cameras for Iris:** free ones, attached ones and ones on a gimbal, with daylight and infrared sensors, made on the web page.
 - **Recordings:** record what happens with one button, and play any recording of sen, also those of other programs.
 - **Radio:** hold a key and say the order. The pilots answer aloud. Short orders are understood at once, without any language model.
 - **Commander:** a program that turns orders in plain language into commands, with the help of a language model: one that runs on
   your computer, such as in Ollama, or Claude.
-- **Two scenarios over Huelva, Spain:** fourteen aircraft against five in a mock fight, and a display team of seven with smoke.
+- **Two scenarios over Huelva, Spain:** fourteen aircraft against five in a mock fight with missiles and bullets that harm nobody, and a display team of seven with smoke.
 
 ![The web page: an F-16 over the Alps with its instruments and the menu with its orders](docs/images/menu.jpg)
 
@@ -138,7 +139,7 @@ autopilot, and `build/tests/flight_tests` flies the model through everything tha
 - The fleet meets other programs only when sen's `ether` transport is on, which it is not by default. See
   [Flying with other programs](docs/bus.md#flying-with-other-programs).
 - The relief of the web page comes from the [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/). Without
-  internet it shows land, sea and borders from [Natural Earth](https://www.naturalearthdata.com/).
+  internet it shows land, sea and borders from [Natural Earth](https://www.naturalearthdata.com/), or [your own 3D Tiles](docs/web-page.md#the-ground).
 
 ## License
 
