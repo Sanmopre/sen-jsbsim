@@ -1,4 +1,4 @@
-// A person flies one of the aircraft: takes the stick, sits in the cockpit, and counts who is behind whom in a mock fight.
+// A person flies one of the aircraft: takes the stick, sees it from behind, and counts who is behind whom if it is in a mock fight.
 import { Vector3 } from '../vendor/three.js';
 import { Hands } from './hand.js';
 import { Hud } from './hud.js';
@@ -18,19 +18,20 @@ export function onTail(a, b) {
     return nose(a).dot(way) > Math.cos(30 * RAD) && nose(b).dot(way) > Math.cos(60 * RAD);
 }
 
-export class Cockpit {
+const fights = aircraft => aircraft?.mission?.task === 'mock fight';
+
+export class Flying {
     name = null;     // the aircraft that somebody flies here, or null
     onLeave = () => {}; // (name, whether the aircraft is gone)
     #hud;
     #hands;
     #timer;
-    #inside = true;
     #target = null;
-    #rivals = [];    // names in a fight; then the pilot goes on with it afterwards
+    #rivals = new Map(); // in a mock fight: [name, whether it fights too]. The pilot goes on with it afterwards
+    #fought = false; // whether the aircraft was in a fight already
     #score = null;
     #having = true;  // whether the pilot has let go of the stick
     #lines = [];     // { text, until }
-    #dim = 0;
     #last = 0;
 
     // app: { fleet, world }
@@ -45,18 +46,19 @@ export class Cockpit {
         app.fleet.addEventListener('detonated', ({ detail: [, , , , text] }) => { if (this.name && text) this.say(text); });
     }
 
-    // rivals: names, if it is a fight
-    enter(name, rivals = []) {
+    enter(name) {
         const aircraft = this.app.fleet.aircraft.get(name);
         if (!aircraft) return;
         if (this.name) this.leave();
         this.name = name;
-        this.#rivals = rivals;
-        this.#score = rivals.length ? { mine: 0, theirs: 0, won: 0, lost: 0 } : null;
+        this.#rivals = new Map();
+        this.#score = null;
+        this.#fought = fights(aircraft);
+        if (this.#fought && aircraft.mission.chasing) this.#rivals.set(aircraft.mission.chasing, false);
+        this.#meet();
         this.#target = null;
         this.#lines = [];
         this.#having = true;
-        this.#dim = 0;
         this.#last = performance.now();
         // Whoever starts at idle would only fall.
         this.#hands = new Hands(Math.max(0.5, aircraft.instruments.throttle), what => this.#act(what));
@@ -64,7 +66,8 @@ export class Cockpit {
         document.activeElement?.blur();
         document.body.classList.add('flying');
         this.canvas.hidden = false;
-        this.#look(true);
+        this.app.world.chase = { yaw: 0, pitch: 0, watch: null };
+        this.app.world.look('behind', name);
         this.say('You have it. Escape gives it back');
         this.#timer = setInterval(() => this.#steer(), EVERY);
         this.#steer();
@@ -73,7 +76,8 @@ export class Cockpit {
     // Gives the aircraft back to its pilot, who goes on with the fight.
     leave() {
         if (!this.name) return;
-        const { fleet } = this.app, name = this.name, rivals = this.#rivals.filter(n => fleet.find(n));
+        const { fleet } = this.app, name = this.name, goesOn = ([n, fought]) => fleet.find(n) && (!fought || fights(fleet.aircraft.get(n)));
+        const rivals = [...this.#rivals].filter(goesOn).map(([n]) => n);
         this.#end(false);
         fleet.order(name, ...(rivals.length ? ['mockFight', rivals] : ['levelOff'])).catch(() => {});
     }
@@ -87,21 +91,26 @@ export class Cockpit {
         if (name !== this.name && this.app.fleet.find(name)) this.#target = name;
     }
 
+    // The fight that it was in goes on, and whoever comes after it begins one.
+    #meet() {
+        const { aircraft } = this.app.fleet, me = aircraft.get(this.name);
+        const fighting = [...aircraft.values()].filter(a => a !== me && fights(a)), against = a => me.team !== 'neutral' && a.team !== 'neutral' && a.team !== me.team;
+        if (!this.#fought) this.#fought = fighting.some(a => a.mission.chasing === this.name);
+        for (const a of fighting) if (a.mission.chasing === this.name || (this.#fought && against(a))) this.#rivals.set(a.name, true);
+        if (this.#rivals.size) this.#score ??= { mine: 0, theirs: 0, won: 0, lost: 0 };
+    }
+
     #end(gone) {
         const name = this.name;
         clearInterval(this.#timer);
         this.#hands.close();
         this.name = null;
         this.app.fleet.lag = 130;
+        this.app.world.chase = null;
         document.body.classList.remove('flying');
         this.canvas.hidden = true;
         this.#hud.clear();
         this.onLeave(name, gone);
-    }
-
-    #look(inside) {
-        this.#inside = inside;
-        this.app.world.look(inside ? 'cockpit' : 'behind', this.name);
     }
 
     #act(what) {
@@ -113,7 +122,7 @@ export class Cockpit {
             } catch { /* it has just gone */ }
         };
         if (what === 'leave') this.leave();
-        else if (what === 'view') this.#look(!this.#inside);
+        else if (what === 'view') this.app.world.look('behind', name); // after the mouse has turned it
         else if (what === 'flares') order('dropFlares', 6);
         else if (what === 'missile') this.#target ? order('fireMissile', this.#target) : this.say('There is nobody to fire at');
         else if (what === 'next') {
@@ -165,15 +174,15 @@ export class Cockpit {
         return list.sort((a, b) => a.away - b.away);
     }
 
-    // Whether the next-rival button stops at this one: rivals if there are any sides, or else everybody.
+    // Whether the next-rival button stops at this one: those in the fight if there is one, or else everybody of another team.
     #counts({ name, team }) {
-        if (this.#rivals.length) return this.#rivals.includes(name);
+        if (this.#rivals.size) return this.#rivals.has(name);
         const mine = this.app.fleet.aircraft.get(this.name)?.team;
         return mine === 'neutral' || (team !== 'neutral' && team !== mine);
     }
 
     #count(me, others, seconds) {
-        const score = this.#score, rivals = others.filter(o => this.#rivals.includes(o.name));
+        const score = this.#score, rivals = others.filter(o => this.#rivals.has(o.name));
         const mine = rivals.find(o => onTail(me, o)), theirs = rivals.find(o => onTail(o, me));
         if (mine) score.mine += seconds;
         if (theirs) score.theirs += seconds;
@@ -186,27 +195,17 @@ export class Cockpit {
         return theirs ? `${theirs.name} is behind you` : '';
     }
 
-    #turnHead(target) {
-        const { world } = this.app, { look } = this.#hands, me = world.where(this.name);
-        if (look) world.head = { yaw: look.x * 150, pitch: -look.y * 80 };
-        else if (this.#hands.holds('watch') && target && me) {
-            const way = target.at.clone().sub(world.cameraAt).normalize().applyQuaternion(me.turn.clone().invert());
-            world.head = { yaw: Math.max(-150, Math.min(150, Math.atan2(way.x, -way.z) / RAD)), pitch: Math.max(-40, Math.min(85, Math.asin(way.y) / RAD)) };
-        } else if (this.#turned) world.head = { yaw: 0, pitch: 0 };
-        // A head that the mouse has turned stays there.
-        this.#turned = Boolean(look) || this.#hands.holds('watch');
-    }
-    #turned = false;
-
     #draw(w, h) {
         const { fleet, world } = this.app, me = fleet.aircraft.get(this.name), now = performance.now();
         if (!me) return;
         const seconds = Math.min(0.2, (now - this.#last) / 1000), i = me.instruments;
         this.#last = now;
+        this.#meet();
         const others = this.#others();
         if (!others.some(o => o.name === this.#target)) this.#target = others.find(o => this.#counts(o))?.name ?? null;
         for (const o of others) o.target = o.name === this.#target;
-        this.#turnHead(others.find(o => o.target));
+        const { look } = this.#hands;
+        world.chase = { yaw: (look?.x ?? 0) * 150, pitch: -(look?.y ?? 0) * 80, watch: this.#hands.holds('watch') ? this.#target : null };
 
         const place = world.where(this.name);
         let alarm = this.#score && place ? this.#count(place, others, seconds) : '';
@@ -214,14 +213,12 @@ export class Cockpit {
         if (i.verticalFpm < 0 && height / (-i.verticalFpm / 60) < 8) alarm = 'Pull up';
         else if (i.speedKt < me.model.minSpeedKt) alarm = 'Too slow: nose down and more throttle';
 
-        const strain = Math.max(0, i.loadG - 5.5) / 3.5 + Math.max(0, -1.5 - i.loadG);
-        this.#dim = Math.max(0, Math.min(0.85, this.#dim + (strain > 0 ? strain * 0.16 : -0.45) * seconds));
         if (i.loadG > 6 && Math.random() < seconds * 4) this.#hands.shake(Math.min(0.6, (i.loadG - 5) / 8), 200);
 
         this.#lines = this.#lines.filter(l => l.until > now);
         const score = this.#score && { ...this.#score, mine: this.#score.mine / ROUND, theirs: this.#score.theirs / ROUND };
         this.#hud.draw(w, h, {
-            me, inside: this.#inside, hands: this.#hands, height, having: this.#having, others, score, alarm, lines: this.#lines.map(l => l.text), dim: this.#dim,
+            me, hands: this.#hands, height, having: this.#having, others, score, alarm, lines: this.#lines.map(l => l.text),
         });
     }
 }
