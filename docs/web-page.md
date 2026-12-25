@@ -273,7 +273,8 @@ orders. When the recording is over, or with **Stop**, the fleet goes on from whe
 ## The scenarios
 
 **More > Scenario**, then choose one and press **Play**. The mock fight over Huelva removes the aircraft that are there, and then plays for about six minutes: fourteen blue aircraft
-meet five red ones over the coast of Huelva, with formations, aerobatics, a mock fight, and a fly-past with flares. Keep the
+meet five red ones over the coast of Huelva, with formations, aerobatics, a mock fight, and a fly-past with flares. In the fight
+they fire missiles and bullets, which are only effects as in a video game: whoever they reach flies on. Keep the
 page open while it plays, and try **Tour**.
 
 ![The mock fight over Huelva](images/huelva.jpg)

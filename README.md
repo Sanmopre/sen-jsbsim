@@ -27,7 +27,7 @@ throttle and gear. You say what to do, from a web page or in plain language, and
 - **Radio:** hold a key and say the order. The pilots answer aloud. Short orders are understood at once, without any language model.
 - **Commander:** a program that turns orders in plain language into commands, with the help of a language model: one that runs on
   your computer, such as in Ollama, or Claude.
-- **Two scenarios over Huelva, Spain:** fourteen aircraft against five in a mock fight, and a display team of seven with smoke.
+- **Two scenarios over Huelva, Spain:** fourteen aircraft against five in a mock fight with missiles and bullets that harm nobody, and a display team of seven with smoke.
 
 ![The web page: an F-16 over the Alps with its instruments and the menu with its orders](docs/images/menu.jpg)
 

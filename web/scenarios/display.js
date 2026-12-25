@@ -1,5 +1,5 @@
 // A display team of seven over the coast of Huelva, in the manner of the Patrulla Águila: close formations that loop and roll
-// together with smoke in the colours of the flag, two soloists, a heart, and a bomb burst to finish. No weapons in it.
+// together with smoke in the colours of the flag, two soloists, a heart, and a bomb burst to finish.
 import { FORMATIONS, teamOrder } from '../js/catalog.js';
 import { bearingTo, distanceBetween, pointFrom } from '../js/fleet.js';
 
