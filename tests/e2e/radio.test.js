@@ -132,13 +132,17 @@ test('the settings: language, on this computer, and silence', async () => {
     assert.equal(await page.evaluate(() => globalThis.ears.lang), 'es-ES');
     // Nothing of the old conversation is said again.
     assert.ok(!(await page.evaluate(() => globalThis.spoken)).some(([s]) => /flares|unable/.test(s)));
+    await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('button', { name: 'Voices' }).click();
+    await page.locator('#radio_settings').getByRole('button', { name: 'Close' }).click();
     const before = (await page.evaluate(() => globalThis.spoken)).length;
     await hears(['viper1 say fuel']);
     await holdKey();
     await fleet.until(() => /fuel/.test(fleet.conversation.at(-1).text), 5);
     assert.equal((await page.evaluate(() => globalThis.spoken)).length, before);
+    await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('button', { name: 'Voices' }).click();
+    await page.locator('#radio_settings').getByRole('button', { name: 'Close' }).click();
 });
 
 test('what takes more thought goes to a model on this computer', async () => {

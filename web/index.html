@@ -23,19 +23,23 @@
     <button data-view="behind">Behind</button>
     <button data-view="tour">Tour</button>
   </div>
-  <div class="group">
-    <button data-open="scenario">Scenario</button>
-    <button data-open="fly">Fly yourself</button>
-    <button data-open="spawn">Add aircraft</button>
-    <button id="cameras_open" aria-pressed="false">Cameras</button>
-    <button data-open="weather">Weather</button>
-    <button id="blast">Explosion</button>
-  </div>
-  <div class="group" role="group" aria-label="Recording">
-    <button id="record">Record</button>
-    <button id="replay">Play recording</button>
-  </div>
+  <div class="group" id="busy" role="group" aria-label="Recording"></div>
+  <button id="more_open" popovertarget="more">More</button>
 </header>
+
+<div id="more" popover>
+  <button data-open="spawn">Add aircraft</button>
+  <button data-open="scenario">Scenario</button>
+  <button data-open="fly">Fly yourself</button>
+  <hr>
+  <button id="cameras_open" aria-pressed="false">Cameras</button>
+  <button data-open="weather">Weather</button>
+  <button id="blast">Explosion</button>
+  <button data-open="picture">Picture in the sky</button>
+  <hr>
+  <button id="record">Record</button>
+  <button id="replay">Play recording</button>
+</div>
 
 <aside id="roster" aria-label="Aircraft">
   <div class="head"><h2>Aircraft</h2><div class="group" id="picks"></div></div>
@@ -47,18 +51,28 @@
 </aside>
 
 <aside id="panel" aria-label="Selected aircraft">
-  <div id="nobody">Pick an aircraft from the list or the view. Hold Ctrl or Shift to pick several, and command them together.</div>
+  <div id="nobody">Right-click an aircraft, here or in the list, for everything it can do. Hold Ctrl or Shift and click to choose several, and command them together.</div>
   <div id="picked" hidden>
-    <div class="head"><h2 id="who"></h2><button id="remove" class="quiet">Remove</button></div>
+    <div class="head"><h2 id="who"></h2><button id="menu_open" title="Or right-click the aircraft">Orders</button></div>
     <p id="task"></p>
     <div id="cockpit">
       <canvas id="horizon" width="300" height="300" aria-label="Attitude"></canvas>
       <dl id="numbers"></dl>
     </div>
-    <nav id="tabs" role="tablist"></nav>
-    <div id="orders"></div>
+    <details id="moving"><summary>Moving parts</summary><div id="parts"></div></details>
   </div>
 </aside>
+
+<div id="menu" role="dialog" aria-labelledby="menu_who" tabindex="-1" hidden>
+  <div class="head"><h2 id="menu_who"></h2><button id="menu_close" class="quiet" aria-label="Close the menu">✕</button></div>
+  <div class="quick">
+    <button id="menu_fly">Fly it yourself</button><button id="menu_look">Look at it</button><button id="remove" class="quiet">Remove</button>
+  </div>
+  <p id="menu_note" class="note" hidden></p>
+  <div id="choices"></div>
+  <div id="orders"></div>
+  <p id="menu_says" role="alert"></p>
+</div>
 
 <aside id="cameras" aria-label="Cameras for Iris" hidden>
   <div class="head"><h2>Cameras for Iris</h2><button id="cameras_close" class="quiet">Close</button></div>
@@ -66,20 +80,23 @@
 </aside>
 
 <section id="radio" aria-label="Radio and commander">
-  <div class="head"><h2>Radio</h2><span id="commander"></span><button id="voices" class="quiet" aria-pressed="true" title="Whether the pilots answer aloud">Voices</button><button data-open="radio_settings" class="quiet">Settings</button></div>
-  <ol id="talk" aria-live="polite"></ol>
+  <div class="head">
+    <div class="group" id="feeds"><button data-feed="news" aria-pressed="true">News</button><button data-feed="talk" aria-pressed="false">Radio</button></div>
+    <span id="commander"></span><button data-open="radio_settings" class="quiet">Settings</button>
+  </div>
+  <ol id="news"></ol>
+  <ol id="talk" aria-live="polite" hidden></ol>
   <form id="speak">
     <input name="text" autocomplete="off" aria-label="Order in plain language" placeholder="Such as: viper1, climb to 25,000 ft">
     <button>Send</button>
     <button type="button" id="talk_key" aria-pressed="false" title="Hold it, or the key T, while you speak">Hold to talk</button>
   </form>
-  <div class="head"><h2>News</h2></div>
-  <ol id="news"></ol>
 </section>
 
 <dialog id="radio_settings">
   <form method="dialog">
     <h2>Radio</h2>
+    <div class="line"><span>The pilots answer aloud</span> <button type="button" id="voices" aria-pressed="true">Voices</button></div>
     <label>You speak <select name="language"></select></label>
     <label><span>Understand speech on this computer</span> <input name="local" type="checkbox"></label>
     <p class="note" id="local_note"></p>
@@ -167,6 +184,8 @@
     <div class="row"><button value="cancel" formnovalidate class="quiet">Cancel</button><button value="ok">Set</button></div>
   </form>
 </dialog>
+
+<dialog id="picture"></dialog>
 
 <dialog id="camera_export">
   <form method="dialog">

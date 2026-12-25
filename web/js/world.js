@@ -30,6 +30,7 @@ function edgesOf({ fov }) {
 export class World {
     selected = new Set();
     onPick = () => {};    // (name or null, whether to add it to the selection)
+    onMenu = () => {};    // after a click with the right button: (name or null, x, y)
     onPlace = null;       // set while the user marks points on the ground: ({ lat, lon })
     cameras = false;      // whether to show the cameras for Iris
     through = null;       // name of the camera for Iris that the view looks through, or null
@@ -585,6 +586,17 @@ export class World {
         return { lat: this.plane.lat(at.z), lon: this.plane.lon(at.x) };
     }
 
+    // Who is at this point of the window: the nearest one, or else the one whose label is there.
+    #at(x, y) {
+        let best = null, least = 26;
+        for (const [name, { screen }] of this.#planes) {
+            const d = screen ? Math.hypot(screen.x - x, screen.y - y) : Infinity;
+            if (d < least) [best, least] = [name, d];
+        }
+        const on = ({ left, right, top, bottom }) => x >= left && x <= right && y >= top && y <= bottom;
+        return best ?? [...this.#planes].find(([, { screen, label }]) => screen && on(label.getBoundingClientRect()))?.[0] ?? null;
+    }
+
     #listen() {
         const canvas = this.canvas, look = this.#look, touching = new Map();
         let moved = 0;
@@ -621,17 +633,16 @@ export class World {
         });
         const up = e => {
             if (!touching.delete(e.pointerId) || e.type !== 'pointerup' || moved >= 5) return;
+            if (e.button === 2) {
+                if (!this.onPlace) this.onMenu(this.#at(e.clientX, e.clientY), e.clientX, e.clientY);
+                return;
+            }
             if (this.onPlace) {
                 const at = this.groundAt(e.clientX, e.clientY);
                 if (at) this.onPlace(at);
                 return;
             }
-            let best = null, least = 26;
-            for (const [name, { screen }] of this.#planes) {
-                const d = screen ? Math.hypot(screen.x - e.clientX, screen.y - e.clientY) : Infinity;
-                if (d < least) [best, least] = [name, d];
-            }
-            this.onPick(best, e.ctrlKey || e.metaKey || e.shiftKey);
+            this.onPick(this.#at(e.clientX, e.clientY), e.ctrlKey || e.metaKey || e.shiftKey);
         };
         canvas.addEventListener('pointerup', up);
         canvas.addEventListener('pointercancel', up);

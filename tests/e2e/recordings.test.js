@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { distanceBetween } from '../../web/js/fleet.js';
 import { repository, root, sleep, startSen, withoutGuests } from './harness.js';
+import { more } from './page.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const folder = mkdtempSync(join(tmpdir(), 'recordings-'));
@@ -70,14 +71,14 @@ function onTheWay(values, flown, times) {
 }
 
 async function playFromPage(path) {
-    await page.locator('#replay').click();
+    await more(page, 'Play recording');
     await page.getByLabel('Folder of the recording').fill(path);
     await page.locator('#recording').getByRole('button', { name: 'Play', exact: true }).click();
 }
 
 test('what was recorded happens again, and then the fleet goes on from where it was', async () => {
     const live = follow('viper1');
-    await page.locator('#record').click();
+    await more(page, 'Record');
     await fleet.until(() => fleet.recorder.state === 'recording', 5);
     const began = Date.now();
     await sleep(1);
@@ -111,7 +112,7 @@ test('what was recorded happens again, and then the fleet goes on from where it 
     assert.ok(Math.abs(length - took) < 1, `${length} s instead of ${took} s`);
     await fleet.until(() => fleet.flares.size === 4 && fleet.shots.size > 0, 5);
     await fleet.until(() => !fleet.others.length, 5); // the twins on the entity bus are not strangers
-    assert.ok(await page.getByRole('button', { name: 'Weather' }).isDisabled());
+    assert.ok(await page.locator('[data-open=weather]').isDisabled());
     assert.equal((await fleet.spawn({ name: 'late', model: 'f16', latitudeDeg: 47, longitudeDeg: 11 })).accepted, false);
     await assert.rejects(fleet.order('viper1', 'levelOff'), 'nobody is there to take orders');
     await shot('playing');

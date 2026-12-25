@@ -171,7 +171,7 @@ request GitHub runs the first part of them on a build (`test.yml`), and every en
     Claude API is played by a local server.
   - `radio`: a spoken order goes from the page to the aircraft and comes back as a voice, also through a stand-in for a model on this computer.
     Microphone and loudspeaker are stand-ins too.
-  - `web`: a real browser drives the page: orders to one and to several, a route on the map, adding, removing, weather.
+  - `web`: a real browser drives the page: the menu, orders to one and to several, a route on the map, adding, removing, weather.
   - `recordings`: records and plays from the page, and compares what is shown with what was flown. Also plays a recording that
     another program made, and damaged ones.
   - `play`: starts a release the way a person does, also when the port is taken. Only runs on releases (`APP=<folder>`).

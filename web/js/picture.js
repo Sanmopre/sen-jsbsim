@@ -41,15 +41,17 @@ async function inkOf(draw) {
     return dark.filter(v => v > 0.5).length > dark.length / 2 ? dark.map(v => 1 - v) : dark;
 }
 
-export function picture(app, box) {
-    const f = form(box, `<h3>Shape from a picture</h3>
+export function picture(app, dialog) {
+    const f = form(dialog, `<h2>Picture in the sky</h2>
         <p class="note">Adds light aircraft in the middle of the view that make the shape of a picture or of a few letters, seen from the map.</p>
-        <div class="row"><label>Picture <input name="file" type="file" accept="image/*"></label><label>or text <input name="text" maxlength="4" value="SEN"></label></div>
-        <div class="row"><label>How many <input name="count" type="number" min="5" max="60" value="40"></label>
-            <label>Closest, m <input name="space" type="number" min="30" max="500" value="50"></label>
-            <label>Direction, ° <input name="heading" type="number" min="0" max="360" value="0"></label></div>
-        <button>Put it in the sky</button>`,
+        <label>Picture <input name="file" type="file" accept="image/*"></label>
+        <label>or text <input name="text" maxlength="4" value="SEN"></label>
+        <label>How many <input name="count" type="number" min="5" max="60" value="40"></label>
+        <label>Closest, m <input name="space" type="number" min="30" max="500" value="50"></label>
+        <label>Direction, ° <input name="heading" type="number" min="0" max="360" value="0"></label>
+        <div class="row"><button type="button" class="cancel quiet">Cancel</button><button>Put it in the sky</button></div>`,
     async e => {
+        dialog.close();
         const image = e.file.files[0] && await createImageBitmap(e.file.files[0]);
         const pixels = await inkOf(c => {
             if (image) {
@@ -67,6 +69,7 @@ export function picture(app, box) {
         if (list.length < 2) return app.hint('There is nothing to see in that picture.');
         await app.pictureInTheSky(list, number(e.heading));
     });
+    f.querySelector('.cancel').onclick = () => dialog.close();
 }
 
 // Puts one aircraft at each place and lets them follow the first one.

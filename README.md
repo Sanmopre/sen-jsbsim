@@ -29,7 +29,7 @@ throttle and gear. You say what to do, from a web page or in plain language, and
   your computer, such as in Ollama, or Claude.
 - **Two scenarios over Huelva, Spain:** fourteen aircraft against five in a mock fight, and a display team of seven with smoke.
 
-![The web page: an F-16 over the Alps with its instruments and orders](docs/images/overview.jpg)
+![The web page: an F-16 over the Alps with its instruments and the menu with its orders](docs/images/menu.jpg)
 
 ![Flying yourself in the mock fight over Huelva](docs/images/flying.jpg)
 
@@ -50,8 +50,8 @@ sen, JSBSim, Node and all libraries.
 - **Linux** (glibc 2.35 or later, such as Ubuntu 22.04): extract `fleet-<version>-linux-x64.tar.gz` and run `./play`, or
   right-click it and choose *Run as a Program*.
 
-The page opens in the browser, with five aircraft over the Alps. **Scenario > Play** starts the mock fight over Huelva, and
-**Fly yourself** puts you in any aircraft that is there. Closing the window stops it all. The [commander](#commander) starts too when it has a model:
+The page opens in the browser, with five aircraft over the Alps. **Right-click an aircraft** for everything it can do, or to
+fly it yourself. **More > Scenario** starts the mock fight over Huelva. Closing the window stops it all. The [commander](#commander) starts too when it has a model:
 with `ANTHROPIC_API_KEY` set, or with a local one chosen in `config/commander.json`.
 
 ## Build and run (Linux)
