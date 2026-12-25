@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { sleep, startSen } from './harness.js';
+import { more } from './page.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 let sen, fleet, browser, page;
@@ -41,7 +42,7 @@ const pad = change => page.evaluate(({ axes, buttons = {}, ...rest }) => {
 }, change);
 const press = async button => { await pad({ buttons: { [button]: 1 } }); await sleep(0.3); await pad({ buttons: { [button]: 0 } }); await sleep(0.2); };
 const open = async name => {
-    await page.getByRole('button', { name: 'Fly yourself' }).click();
+    await more(page, 'Fly yourself');
     if (name) await page.locator('#fly').getByLabel('Aircraft').selectOption(name);
 };
 const names = () => [...fleet.aircraft.keys()].sort();

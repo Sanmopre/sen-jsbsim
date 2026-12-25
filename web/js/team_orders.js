@@ -1,12 +1,11 @@
-// The panels for what several aircraft do together: tactics and displays.
-import { DISPLAYS, SMOKES, TEAM_TACTICS, teamOrder } from './catalog.js';
-import { RIVALS, fill, form, number, options, otherSide, others, pointPicker, side } from './forms.js';
-import { picture } from './picture.js';
+// The orders for what several aircraft do together: tactics and displays.
+import { DISPLAYS, TEAM_TACTICS, teamOrder } from './catalog.js';
+import { RIVALS, fill, form, number, otherSide, others, pointPicker, side } from './forms.js';
 
 const FIELDS = `
-    <div class="row" data-for="rivals"><label>Rivals <select name="rivals">${RIVALS}</select></label></div>
-    <div class="row" data-for="charge"><label>Whom <select name="charge"></select></label></div>
-    <div class="row" data-for="text"><label>Text <input name="text" maxlength="16" pattern="[A-Za-z0-9 !\\-]+" value="HOLA"></label></div>
+    <label data-for="rivals">Rivals <select name="rivals">${RIVALS}</select></label>
+    <label data-for="charge">Whom <select name="charge"></select></label>
+    <label data-for="text">Text <input name="text" maxlength="16" pattern="[A-Za-z0-9 !\\-]+" value="HOLA"></label>
     <div class="row"><button type="button" class="mark" data-for="point">Mark the place</button>
         <label data-for="heading">Direction, ° <input name="heading" type="number" min="0" max="360" value="0"></label>
         <label data-for="size">Size, km <input name="size" type="number" min="0.5" max="200" step="0.5" value="20"></label></div>`;
@@ -25,41 +24,32 @@ const ABOUT = {
     pitchOut: 'One after the other breaks away every two seconds, and then they join up again.',
 };
 
-function together(app, box, tactics) {
-    const names = app.names();
-    const f = form(box, `<label>What <select name="tactic">${options(tactics)}</select></label>${FIELDS}
-        <p class="note about"></p><button class="go">Go</button><p class="note few"></p>`,
-    async e => {
-        const tactic = e.tactic.value, needs = tactics[tactic].needs;
-        await app.order('flyTogether', [teamOrder(tactic, app.names(), {
-            rivals: needs.includes('rivals') ? side(app, e.rivals.value) : [], charge: needs.includes('charge') ? e.charge.value : '',
-            point: needs.includes('point') ? point.at : null, headingDeg: number(e.heading), sizeKm: number(e.size, 20), text: needs.includes('text') ? e.text.value : '',
-        })]);
-        point.clear();
-    });
-    const show = () => {
-        const id = f.elements.tactic.value, { needs, from } = tactics[id];
-        for (const field of f.querySelectorAll('[data-for]')) field.hidden = !needs.includes(field.dataset.for);
-        f.querySelector('.about').textContent = ABOUT[id] ?? '';
-        f.querySelector('.few').textContent = names.length < from ? `Pick ${from} aircraft or more for this.` : `The first of them, ${names[0]}, leads.`;
-        f.querySelector('.go').disabled = names.length < from || (needs.includes('point') && !point.at);
-    };
-    const point = pointPicker(app, f.querySelector('.mark'), 'Click on the place.', () => show());
-    f.elements.tactic.onchange = show;
-    f.elements.rivals.value = otherSide(app);
-    f.elements.heading.value = Math.round(app.fleet.aircraft.get(names[0]).instruments.headingDeg);
-    const renew = () => fill(f.elements.charge, others(app), app);
+function together(app, box, tactic, { needs }) {
+    const [leader] = app.names();
+    const f = form(box, `${FIELDS}<p class="note about"></p><button class="go">Go</button>`,
+        e => {
+            return app.order('flyTogether', [teamOrder(tactic, app.names(), {
+                rivals: needs.includes('rivals') ? side(app, e.rivals.value) : [], charge: needs.includes('charge') ? e.charge.value : '',
+                point: needs.includes('point') ? point.at : null, headingDeg: number(e.heading), sizeKm: number(e.size, 20), text: needs.includes('text') ? e.text.value : '',
+            })]);
+        });
+    for (const field of f.querySelectorAll('[data-for]')) if (!needs.includes(field.dataset.for)) field.remove();
+    for (const row of f.querySelectorAll('.row')) if (!row.children.length) row.remove();
+    f.querySelector('.about').textContent = [ABOUT[tactic], app.names().length > 1 && `${leader} leads.`].filter(Boolean).join(' ');
+    const show = () => { f.querySelector('.go').disabled = needs.includes('point') && !point.at; };
+    const point = pointPicker(app, f.querySelector('.mark') ?? {}, 'Click on the place.', show);
+    if (f.elements.rivals) f.elements.rivals.value = otherSide(app);
+    if (f.elements.heading) f.elements.heading.value = Math.round(app.fleet.aircraft.get(leader).instruments.headingDeg);
+    const renew = () => { if (f.elements.charge) fill(f.elements.charge, others(app), app); };
     renew();
     show();
     return { renew };
 }
 
-export const team = (app, box) => together(app, box, TEAM_TACTICS);
+const all = (app, tactics) => Object.fromEntries(Object.entries(tactics).map(([id, tactic]) => [id, {
+    title: tactic.name, whom: tactic.needs.includes('charge'), off: app.names().length < tactic.from ? `takes ${tactic.from}` : '',
+    show: (app, box) => together(app, box, id, tactic),
+}]));
 
-export function display(app, box) {
-    const panel = together(app, box, DISPLAYS);
-    form(box, `<h3>Smoke</h3><div class="smokes">${Object.entries(SMOKES).map(([id, text]) => `<button value="${id}" data-smoke="${id}">${text}</button>`).join('')}</div>`,
-        (_, button) => app.order('setSmoke', [button.value]));
-    picture(app, box);
-    return panel;
-}
+export const team = app => all(app, TEAM_TACTICS);
+export const display = app => all(app, DISPLAYS);
