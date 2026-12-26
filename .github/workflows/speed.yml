@@ -2,6 +2,7 @@ name: speed of the voice (temporary)
 on: { push: { branches: [claude/project-thread-tdmt53] } }
 jobs:
   speed:
+    strategy: { fail-fast: false, matrix: { priority: [ABOVE_NORMAL, NORMAL, HIGH] } }
     runs-on: windows-2022
     timeout-minutes: 15
     defaults: { run: { shell: bash } }
@@ -17,4 +18,7 @@ jobs:
           app=$(ls -d "$RUNNER_TEMP"/app/fleet-*)
           echo "APP=$(cd "$app" && pwd -W)" >> "$GITHUB_ENV"
           npm ci --prefix tests
+          cp app/main.js app/preload.cjs "$(dirname "$(find "$app" -name mouth.js)")/"
+          sed -i 's/PRIORITY_ABOVE_NORMAL/PRIORITY_${{ matrix.priority }}/' "$(find "$app" -name main.js -path '*app*' -not -path '*node_modules*')"
+          cp -r web/. "$app/web/"
       - run: node --test tests/e2e/window.trace.js; node --test tests/e2e/window.trace.js
