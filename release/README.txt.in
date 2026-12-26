@@ -1,4 +1,4 @@
-Fleet @PROJECT_VERSION@
+TALOS @PROJECT_VERSION@
 ===========
 
 A fleet of remote-controlled aircraft, flown by JSBSim and published on sen.
@@ -28,6 +28,6 @@ Good to know
   folder heights. Spain and Portugal, with the rest of the world coarsely, about 1 GB:
   https://github.com/Sanmopre/sen-jsbsim/releases/tag/heights-1
   Without either the page shows land, sea and borders only, or your own 3D Tiles: More > Ground.
-  Fleet is under the Apache License 2.0 (LICENSE). What is by others is in THIRD-PARTY.md, with the texts in the folder licenses.
+  TALOS is under the Apache License 2.0 (LICENSE). What is by others is in THIRD-PARTY.md, with the texts in the folder licenses.
 
 Documentation and source: https://github.com/Sanmopre/sen-jsbsim

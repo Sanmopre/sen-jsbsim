@@ -1,3 +1,5 @@
+<a href="README.md"><img src="app/icon.svg" alt="TALOS" width="56" align="right"></a>
+
 # Smart aircraft fleet: plan
 
 Remote-controlled aircraft that fly like aircraft. Each one has a full JSBSim flight model and its own
@@ -56,7 +58,7 @@ keep flying their last task. The web page and the LLM use the same commands.
 | `config/` | The sen configuration |
 | `tools/` | `vendor` packs the libraries of the page (`npm ci && npm run build`), `tune` finds the gains of a model, `get-sen.sh` downloads sen, `play.js` plays the scenario without a browser |
 | `release/` | The release for Windows and Linux: what goes in |
-| `app/` | The window of the release, made with Electron: starts sen and the commander, shows the page, understands speech. `launcher.cpp` is the program in the top folder |
+| `app/` | The window of the release, made with Electron: starts sen and the commander, shows the page, understands speech. `launcher.cpp` is the program in the top folder, `icons.js` draws its icons from the logo |
 | `tests/` | Flight tests (C++), commander and end-to-end tests (JavaScript) |
 
 ## Decisions

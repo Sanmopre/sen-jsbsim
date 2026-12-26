@@ -1,4 +1,4 @@
-Heights of the ground for the map of [Fleet](https://github.com/Sanmopre/sen-jsbsim/releases/latest), so that it has its relief without internet. This is not the program.
+Heights of the ground for the map of [TALOS](https://github.com/Sanmopre/sen-jsbsim/releases/latest), so that it has its relief without internet. This is not the program.
 
 1. Download `spain-portugal.pmtiles`.
 2. Put it into the folder `heights` of the fleet, in a version after 0.0.5. It is found within seconds, also while the fleet runs.

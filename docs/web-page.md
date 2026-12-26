@@ -1,3 +1,5 @@
+<a href="../README.md"><img src="../app/icon.svg" alt="TALOS" width="56" align="right"></a>
+
 # The web page
 
 Start the fleet (see the [README](../README.md#build-and-run-linux)) and open <http://localhost:8080/fleet/>. The pictures

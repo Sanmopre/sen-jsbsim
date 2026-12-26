@@ -1,3 +1,5 @@
+<a href="README.md"><img src="app/icon.svg" alt="TALOS" width="56" align="right"></a>
+
 # Ideas
 
 What could be added to the fleet. Nothing here is decided. Part of it has been built since, such as most manoeuvres and tactics, the

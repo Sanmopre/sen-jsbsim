@@ -9,9 +9,9 @@ const here = dirname(fileURLToPath(import.meta.url)), build = join(here, '..', '
 const ours = /^\/(package\.json|(main|simulation|start|ears)\.js|preload\.cjs|starting\.html|icon\.png|node_modules(\/sherpa-onnx-.*)?)$/;
 const [made] = await packager({
     dir: here, out: join(build, 'packed'), overwrite: true, platform: process.platform, arch: 'x64', asar: false, prune: false,
-    name: 'Fleet', executableName: windows ? 'Fleet' : 'fleet', icon: join(here, 'icon'), appVersion: process.argv[2],
+    name: 'TALOS', executableName: windows ? 'TALOS' : 'talos', icon: join(here, 'icon'), appVersion: process.argv[2],
     ignore: path => path !== '' && !ours.test(path),
-    win32metadata: { FileDescription: 'Fleet', ProductName: 'Fleet', CompanyName: 'sen-jsbsim' },
+    win32metadata: { FileDescription: 'TALOS', ProductName: 'TALOS', CompanyName: 'TALOS' },
 });
 const app = join(build, 'app');
 rmSync(app, { recursive: true, force: true });

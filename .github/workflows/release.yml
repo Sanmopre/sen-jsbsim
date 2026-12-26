@@ -62,15 +62,15 @@ jobs:
       - name: Unpack
         run: |
           mkdir dist
-          mv build/fleet-*-${{ matrix.platform }}.* dist/
+          mv build/talos-*-${{ matrix.platform }}.* dist/
           mkdir "$RUNNER_TEMP/app"
           if [ "$RUNNER_OS" = Windows ]; then "$SYSTEMROOT/System32/tar.exe" -xf dist/*.zip -C "$RUNNER_TEMP/app"; else tar xzf dist/*.tar.gz -C "$RUNNER_TEMP/app"; fi
-          app=$(ls -d "$RUNNER_TEMP"/app/fleet-*)
+          app=$(ls -d "$RUNNER_TEMP"/app/talos-*)
           echo "APP=$(cd "$app" && (pwd -W 2>/dev/null || pwd))" >> "$GITHUB_ENV"
       - name: Nothing is missing
         run: node release/check.js "$APP"
       - uses: actions/upload-artifact@v4
-        with: { name: "fleet-${{ matrix.platform }}", path: dist/*, compression-level: 0 }
+        with: { name: "talos-${{ matrix.platform }}", path: dist/*, compression-level: 0 }
       # The other programs that the tests need. They are not in the release.
       - run: mkdir guests && cp $(find build -name 'libguests.so' -o -name 'guests.dll') guests/
       - uses: actions/upload-artifact@v4
@@ -95,14 +95,14 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/download-artifact@v4
-        with: { name: "fleet-${{ matrix.platform }}", path: dist }
+        with: { name: "talos-${{ matrix.platform }}", path: dist }
       - uses: actions/download-artifact@v4
         with: { name: "guests-${{ matrix.platform }}", path: guests }
       - name: Unpack
         run: |
           mkdir "$RUNNER_TEMP/app"
           if [ "$RUNNER_OS" = Windows ]; then "$SYSTEMROOT/System32/tar.exe" -xf dist/*.zip -C "$RUNNER_TEMP/app"; else tar xzf dist/*.tar.gz -C "$RUNNER_TEMP/app"; fi
-          app=$(ls -d "$RUNNER_TEMP"/app/fleet-*)
+          app=$(ls -d "$RUNNER_TEMP"/app/talos-*)
           native() { (cd "$1" && (pwd -W 2>/dev/null || pwd)); }
           echo "APP=$(native "$app")" >> "$GITHUB_ENV"
           echo "GUESTS=$(native guests)" >> "$GITHUB_ENV"
@@ -136,8 +136,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { pattern: fleet-*, path: dist, merge-multiple: true }
+        with: { pattern: talos-*, path: dist, merge-multiple: true }
       - run: |
-          (cd dist && sha256sum fleet-* > SHA256SUMS)
-          gh release create "$VERSION" dist/* --target "$GITHUB_SHA" --title "Fleet $VERSION" --notes-file release/notes.md
+          (cd dist && sha256sum talos-* > SHA256SUMS)
+          gh release create "$VERSION" dist/* --target "$GITHUB_SHA" --title "TALOS $VERSION" --notes-file release/notes.md
         env: { GH_TOKEN: "${{ github.token }}", VERSION: "${{ needs.version.outputs.version }}" }

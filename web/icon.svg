@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>TALOS</title>
+  <defs><linearGradient id="g" x1="0" y1="0" x2=".35" y2="1"><stop stop-color="#2b4058"/><stop offset="1" stop-color="#0f1820"/></linearGradient></defs>
+  <rect x="1" y="1" width="254" height="254" rx="56" fill="url(#g)" stroke="#fff" stroke-opacity=".14" stroke-width="2"/>
+  <g transform="translate(9 7) scale(.93)">
+    <path fill="#ffc55c" d="M212.9 119.3L248.8 112.9L226.1 68L197.4 92.9A84 84 0 0 1 212.9 119.3ZM185.7 81.8L216.7 52.9L171.4 25.6L158.6 67.7A84 84 0 0 1 185.7 81.8ZM142.8 64.5L153.7 23.6L100.9 24.4L112.3 66.9A84 84 0 0 1 142.8 64.5ZM97.2 72.5L84.8 32L40.4 60.7L72.6 90.7A84 84 0 0 1 97.2 72.5ZM62.8 103.5L36.5 79.7L15.2 124.9L51.5 132A84 84 0 0 1 62.8 103.5ZM50 148L22.2 142.1L27.6 188.9L55.6 178.1A84 84 0 0 1 50 148Z"/>
+    <path fill="#f3f6fa" d="M50 234C64 216 69 196 66 172C58 118 90 80 134 80C172 80 196 104 200 138L211 188L198 191L189 165C176 154 162 149 145 149C149 164 160 175 180 183L190 242C166 234 148 221 137 203C130 196 121 198 117 207L111 234Z"/>
+  </g>
+</svg>
