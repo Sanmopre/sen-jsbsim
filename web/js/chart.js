@@ -24,6 +24,7 @@ const REACH = { 1: 90, 2: 400, 3: 2200 };
 // The first of these steps that is at least this large, or the last.
 const stepOf = (steps, least) => steps.find(s => s >= least) ?? steps.at(-1);
 const DEGREES = [1 / 60, 1 / 30, 1 / 12, 1 / 6, 0.25, 0.5, 1, 2, 5, 10, 20];
+const MESH = [0.0025, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10]; // degrees
 const FEET = [100, 200, 500, 1000, 2000, 5000];
 const MILES = [1, 2, 5, 10, 20, 50, 100, 200, 500];
 
@@ -35,10 +36,23 @@ uniform float heights;
 uniform float grid;
 uniform vec4 turn;  // cosine and sine of the longitude in the middle of the view, and of the latitude
 uniform vec2 begin; // how far the middle is from a line of the grid, degrees
+uniform vec3 middle; // of the view, turned the same way, m
+uniform float reveal; // how far from the middle the chart has been drawn, m
+uniform float glow; // 0 to 1: how much the land is a hologram
+uniform float rise; // up to which height it has risen, m
+uniform float mesh; // between two lines of the hologram, degrees
+uniform vec2 meshBegin;
+uniform vec4 sweep; // the beam of the radar: its middle from the middle of the view, m east and north, where it points, radians, and how far it reaches, m
+uniform float beam; // how strong it is
 float line(float value, float every, float wide) {
     float each = max(fwidth(value), 1e-9), away = abs(fract(value / every + 0.5) - 0.5) * every / each;
     // Lines that would run into each other fade.
     return (1.0 - smoothstep(wide - 0.5, wide + 0.5, away)) * (1.0 - smoothstep(0.12, 0.3, each / every));
+}
+// Lays a colour over what is there already. Both know how much they cover.
+vec4 over(vec4 under, vec3 colour, float cover) {
+    float all = cover + under.a * (1.0 - cover);
+    return vec4(mix(under.rgb * under.a, colour, cover) / max(all, 1e-5), all);
 }
 czm_material czm_getMaterial(czm_materialInput at) {
     czm_material m = czm_getDefaultMaterial(at);
@@ -47,14 +61,38 @@ czm_material czm_getMaterial(czm_materialInput at) {
     vec3 p = (czm_inverseView * vec4(-at.positionToEyeEC, 1.0)).xyz;
     // Graphics cards are poor at large angles, so these are counted from the middle of the view.
     vec2 side = vec2(dot(p.xy, turn.xy), dot(p.xy, vec2(-turn.y, turn.x))), up = vec2(length(p.xy), p.z / 0.99330562);
-    vec2 place = degrees(vec2(atan(side.y, side.x), atan(up.y * turn.z - up.x * turn.w, dot(up, turn.zw)))) + begin;
+    vec2 off = degrees(vec2(atan(side.y, side.x), atan(up.y * turn.z - up.x * turn.w, dot(up, turn.zw)))), place = off + begin;
     // Cesium hides the gaps between its tiles behind walls that go down from their edges. They have no lines.
     vec3 n = normalize(vec3(p.xy, up.y));
     float wall = step(max(6.0, feet * 0.02), abs(dot(p, n) - 6378137.0 * sqrt(1.0 - 0.00669438 * n.z * n.z) - at.height));
     float contour = heights * step(3.0, at.height) * (1.0 - wall) * max(thin, thick);
     float lines = grid * 0.4 * max(line(place.x, spacing, 0.55), line(place.y, spacing, 0.55));
-    m.diffuse = lines > contour ? vec3(0.40, 0.56, 0.63) : vec3(0.42, 0.66, 0.70);
-    m.alpha = max(lines, contour);
+    vec4 ink = vec4(0.0);
+    float land = step(3.0, at.height) * (1.0 - wall);
+    if (glow > 0.0) {
+        // The hologram: dark land under a net of light, brighter the higher it is. It rises from the sea.
+        float tall = clamp(at.height / 3000.0, 0.0, 1.0), there = land * step(at.height, rise);
+        vec2 knot = off * vec2(0.8, 1.0) + meshBegin;
+        float net = max(line(knot.x, mesh, 0.6), line(knot.y, mesh, 0.6)), edge = land * exp(-abs(at.height - rise) / 60.0) * step(rise, 6000.0);
+        ink = over(ink, vec3(0.012, 0.035, 0.05), 0.62 * glow);
+        ink = over(ink, mix(vec3(0.05, 0.42, 0.55), vec3(0.62, 0.96, 1.0), sqrt(tall)), glow * net * mix(0.07, 0.30 + 0.45 * tall, there));
+        contour *= mix(1.0, 1.7 * there, glow);
+        ink = over(ink, vec3(0.75, 1.0, 1.0), glow * 0.8 * edge);
+    }
+    ink = over(ink, mix(vec3(0.42, 0.66, 0.70), vec3(0.45, 0.92, 1.0), glow), min(1.0, contour));
+    ink = over(ink, vec3(0.40, 0.56, 0.63), lines);
+    if (beam > 0.0) {
+        vec2 to = off * vec2(111320.0 * turn.z, 111320.0) - sweep.xy;
+        float far = length(to), behind = mod(sweep.z - atan(to.x, to.y), 6.2831853), inside = 1.0 - smoothstep(0.985, 1.0, far / sweep.w);
+        ink = over(ink, vec3(0.45, 0.95, 0.90), beam * inside * (0.26 * pow(max(0.0, 1.0 - behind / 1.1), 2.0) + 0.35 * (1.0 - smoothstep(0.0, 0.012, behind))));
+    }
+    if (reveal < 3e7) {
+        float far = length(vec3(side, p.z) - middle), front = (far - reveal) / reveal;
+        ink = over(ink, vec3(0.012, 0.024, 0.032), 0.9 * smoothstep(0.0, 0.25, front));
+        ink = over(ink, vec3(0.55, 0.95, 1.0), 0.75 * exp(-pow(front / 0.018, 2.0)));
+    }
+    m.diffuse = ink.rgb;
+    m.alpha = ink.a;
     return m;
 }`;
 
@@ -76,7 +114,11 @@ export class Chart {
     #taken = [];  // where in the window something is written already: [left, top, right, bottom]
     #marks = [];  // what can be clicked: { x, y, what }
     #chosen = null;
+    #middle = null; // of the view, while the chart is still being drawn from there
     #card = document.createElement('div');
+    // What effects.js wants to see: how far from the middle the chart is drawn, m; how much the land is a hologram, 0 to 1, and up to
+    // which height, m; and the beam of a radar { lat, lon, turn (radians), reach (m), strong }, or null.
+    show = { reveal: Infinity, glow: 0, rise: 0, sweep: null };
 
     constructor(canvas, world) {
         this.canvas = canvas;
@@ -85,7 +127,7 @@ export class Chart {
         this.#card.className = 'fix';
         this.#card.hidden = true;
         world.labels.append(this.#card);
-        this.lines = new Cesium.Material({ translucent: false, fabric: { type: 'ChartLines', uniforms: { feet: 1000, spacing: 1, heights: 1, grid: 1, turn: { x: 1, y: 0, z: 1, w: 0 }, begin: { x: 0, y: 0 } }, source: LINES } });
+        this.lines = new Cesium.Material({ translucent: false, fabric: { type: 'ChartLines', uniforms: { feet: 1000, spacing: 1, heights: 1, grid: 1, turn: { x: 1, y: 0, z: 1, w: 0 }, begin: { x: 0, y: 0 }, middle: { x: 0, y: 0, z: 0 }, reveal: 1e8, glow: 0, rise: 0, mesh: 1, meshBegin: { x: 0, y: 0 }, sweep: { x: 0, y: 0, z: 0, w: 1 }, beam: 0 }, source: LINES } });
         world.cesium.globe.material = this.lines;
     }
 
@@ -106,16 +148,25 @@ export class Chart {
     // ft between two height lines, or 0 while there are none.
     get feet() { return layers.heights ? this.lines.uniforms.feet : 0; }
 
-    // Before Cesium draws the ground.
-    prepare() {
-        const { uniforms } = this.lines, from = this.#from;
-        uniforms.feet = stepOf(FEET, from / (this.#world.fromAbove ? 90 : 45));
+    // Before Cesium draws the ground: as the view shows it, or for a small picture of a place, from so many m.
+    prepare(small = null) {
+        const { uniforms } = this.lines, from = small?.from ?? this.#from, { reveal, glow, rise, sweep } = this.show;
+        uniforms.feet = stepOf(FEET, from / (this.#world.fromAbove && !small ? 90 : 45));
         uniforms.spacing = this.#step;
-        const { lat, lon } = this.#world.centre;
+        const { lat, lon } = small?.centre ?? this.#world.centre;
+        const flat = 0.00669438, n = 6378137 / Math.sqrt(1 - flat * Math.sin(lat * RAD) ** 2);
+        Object.assign(uniforms.middle, { x: n * Math.cos(lat * RAD), y: 0, z: n * (1 - flat) * Math.sin(lat * RAD) });
+        uniforms.reveal = small ? 1e8 : Math.min(1e8, reveal);
+        uniforms.glow = small ? 0 : glow;
+        uniforms.rise = rise;
+        uniforms.mesh = stepOf(MESH, from / 111320 / 45);
+        Object.assign(uniforms.meshBegin, { x: (lon * 0.8) % uniforms.mesh, y: lat % uniforms.mesh });
+        uniforms.beam = sweep && !small ? sweep.strong : 0;
+        if (sweep) Object.assign(uniforms.sweep, { x: (((sweep.lon - lon + 540) % 360) - 180) * 111320 * Math.cos(lat * RAD), y: (sweep.lat - lat) * 111320, z: sweep.turn, w: sweep.reach });
         Object.assign(uniforms.turn, { x: Math.cos(lon * RAD), y: Math.sin(lon * RAD), z: Math.cos(lat * RAD), w: Math.sin(lat * RAD) });
         Object.assign(uniforms.begin, { x: lon % uniforms.spacing, y: lat % uniforms.spacing });
         uniforms.heights = layers.heights ? 1 : 0;
-        uniforms.grid = layers.grid && from > 3000 ? 1 : 0; // closer up, the numbers of a graphics card are too coarse for it
+        uniforms.grid = layers.grid && !small && from > 3000 ? 1 : 0; // closer up, the numbers of a graphics card are too coarse for it
     }
 
     // m from which the ground is seen. Close behind an aircraft its height counts.
@@ -133,6 +184,7 @@ export class Chart {
         if (world.through) return;
         Object.assign(this, { w, h });
         this.#taken = world.written;
+        this.#middle = this.show.reveal < 1e8 ? world.earth.at(world.centre.lat, world.centre.lon, 0) : null;
         const now = performance.now();
         if (now - this.#near.asked > 400) this.#gather(now);
         pen.lineJoin = 'round';
@@ -179,6 +231,7 @@ export class Chart {
     #at(lat, lon, alt) {
         const world = this.#world, at = world.earth.at(lat, lon, alt, (this._v ??= new Vector3())), p = world.project(at);
         if (!p.front || p.x < -60 || p.y < -60 || p.x > this.w + 60 || p.y > this.h + 60) return null;
+        if (this.#middle && at.distanceTo(this.#middle) > this.show.reveal) return null; // not drawn yet
         if (!world.fromAbove) {
             const far = at.distanceTo(world.cameraAt), most = Math.max(30000, world.away * 3);
             if (far > most) return null;

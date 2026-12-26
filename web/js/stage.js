@@ -34,6 +34,7 @@ void main() {
 // The sun stands in the north-west at any time of day. All light in linear colours, as three.js has them.
 const FRAGMENT = `
 uniform vec4 u_colour;
+uniform float u_heat;
 #ifdef LIT
 in vec3 v_normal;
 uniform vec3 u_up;
@@ -53,7 +54,13 @@ void main() {
 #ifdef LIT
     vec3 n = normalize(gl_FrontFacing ? v_normal : -v_normal);
     vec3 sky = mix(vec3(0.11, 0.13, 0.093), vec3(0.79, 0.87, 0.94), 0.5 + 0.5 * dot(n, u_up));
+    float shape = 0.62 + 0.38 * abs(dot(n, u_sun));
     colour.rgb *= 0.7 * (sky + max(0.0, dot(n, u_sun)) * vec3(1.0, 0.89, 0.72));
+#endif
+#ifdef LIT
+    colour.rgb = mix(colour.rgb, vec3(shape), u_heat); // in infrared all that is warm shines, whatever its colour
+#else
+    colour.rgb = mix(colour.rgb, vec3(1.0), 0.8 * u_heat);
 #endif
     out_FragColor = vec4(pow(colour.rgb, vec3(1.0 / 2.2)), colour.a);
 }`;
@@ -61,6 +68,7 @@ void main() {
 export class Stage {
     up = { x: 0, y: 0, z: 1 };  // where the light comes from: towards the sky, and towards the sun
     sun = { x: 0, y: 0, z: 1 };
+    heat = 0;                   // 1 draws an infrared picture
     #root;
     #frame = null;
     #commands = new WeakMap(); // of an object of three.js
@@ -105,7 +113,7 @@ export class Stage {
         const defines = `${lit ? '#define LIT\n' : ''}${vertexColors ? '#define COLOURS\n' : ''}${dots ? '#define DOTS\n' : ''}`;
         const colour = new Color();
         const u_colour = () => { const { color: { r, g, b }, opacity } = material; return Object.assign(colour, { red: r, green: g, blue: b, alpha: opacity }); };
-        const uniformMap = { u_colour, u_up: () => this.up, u_sun: () => this.sun };
+        const uniformMap = { u_colour, u_up: () => this.up, u_sun: () => this.sun, u_heat: () => this.heat };
         return new DrawCommand({
             owner: this, cull: false, modelMatrix: new Matrix4(), boundingVolume: new BoundingSphere(), uniformMap,
             primitiveType: object.isPoints ? PrimitiveType.POINTS : object.isLineSegments ? PrimitiveType.LINES : object.isLine ? PrimitiveType.LINE_STRIP : PrimitiveType.TRIANGLES,

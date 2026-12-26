@@ -11,7 +11,7 @@ import { StoredHeights } from './heights.js';
 import { symbolFor } from './nato.js';
 import { Stage } from './stage.js';
 import { buildContact, buildPlane } from './planes.js';
-import { poseOf } from './fleet.js';
+import { distanceBetween, poseOf } from './fleet.js';
 
 const RAD = Math.PI / 180;
 const TEAMS = { blue: new Color(0x4fa3ff), red: new Color(0xff5a47), neutral: new Color(0xf0dca0) };
@@ -62,7 +62,12 @@ export class World {
     cameras = false;      // whether to show the cameras for Iris
     through = null;       // name of the camera for Iris that the view looks through, or null
     onDrawn = () => {};   // after each picture: (width, height)
+    onScene = () => {};   // before each picture, with everybody in place: (what everything is seen from, whether the view is flat)
+    onSnap = () => {};    // before each picture, for other pictures of single aircraft: (a function that takes one, see #snap)
+    soft = false;         // whether the camera flies from one view to the next, where glide() asks for it
+    marked = null;        // name of the aircraft that has a card of its own, and so needs no label
     chase = null;         // while a person flies: { yaw, pitch, watch }, degrees to look to the right and up, or the name of somebody to look at
+    #turned = null;       // which way the camera looks, with the turns of whoever it follows
     #aside = { turn: 0, tilt: 0 }; // how far the camera has turned for that, which it does softly
     #frusta = new Map();  // name of a camera to { lines, label, shape }
     #planes = new Map();
@@ -79,6 +84,8 @@ export class World {
     #flatLens = new OrthographicCamera();
     #camera = this.#lens;
     #look = { at: { lat: 0, lon: 0, alt: 0 }, turn: 30 * RAD, tilt: 25 * RAD, away: 30000 };
+    #seen = this.#look;   // where the camera really is: the same as #look, or on the way there
+    #glide = null;        // while the camera flies: { begin, ms, from, dive }
     #scene = new Scene();
     #last = 0;
     best = false;         // whether to draw as well as it can, however long it takes: for pictures
@@ -181,21 +188,45 @@ export class World {
         Object.assign(this.#look, { at: this.earth.place(centre), tilt: tilt * RAD, turn: this.fromAbove ? 0 : 30 * RAD, away: Math.max(400, reach * 3.2) });
     }
 
+    // Lets the camera fly to whatever view is asked for next, instead of being there at once. `from`: where it begins, if not here.
+    glide(seconds, from = null) {
+        if (!this.soft || !this.earth) return;
+        const { at, turn, tilt, away } = this.#seen;
+        this.#glide = { begin: performance.now(), ms: seconds * 1000, from: { at: { ...at }, turn: this.#turned ?? turn, tilt, away, ...from }, dive: Boolean(from) };
+    }
+
+    // From the whole earth down to what the view shows.
+    dive(seconds) {
+        this.glide(seconds, { at: { ...this.#look.at, alt: 0 }, turn: 0, tilt: 89.9 * RAD, away: 1.9e7 });
+    }
+
+    // How far a dive has come, from 0 to 1, or null.
+    get diving() { return this.#glide?.dive ? Math.min(1, (performance.now() - this.#glide.begin) / this.#glide.ms) : null; }
+
+    // Whoever takes the mouse does not want to wait for the end of a flight.
+    hurry() {
+        if (this.#glide && this.#glide.begin + this.#glide.ms - performance.now() > 350) this.glide(0.35);
+    }
+
     // For the tests and for a view that a link asks for.
     set camera({ turn, tilt, away }) {
+        this.#glide = null;
         Object.assign(this.#look, { turn: turn * RAD, tilt: tilt * RAD, away });
     }
 
     get centre() {
-        const { lat, lon } = this.#look.at;
+        const { lat, lon } = this.#seen.at;
         return { lat, lon };
     }
 
-    get away() { return this.#look.away; }
+    get away() { return this.#seen.away; }
+
+    // How far the camera is tilted down, degrees: 90 from straight above.
+    get tilt() { return this.#seen.tilt / RAD; }
 
     // Where the view is seen from: metres and degrees.
     get eye() {
-        if (this.#flat) return { ...this.centre, alt: this.#look.away, yaw: 0, pitch: -90 };
+        if (this.#flat) return { ...this.centre, alt: this.#seen.away, yaw: 0, pitch: -90 };
         const at = this.earth.place(this.#camera.position), to = this.#camera.getWorldDirection(new Vector3()).applyQuaternion(this.earth.upright(at).invert());
         return { ...at, yaw: Math.atan2(to.x, -to.z) / RAD, pitch: Math.asin(to.y) / RAD };
     }
@@ -270,10 +301,9 @@ export class World {
         for (const [name, plane] of this.#planes) this.#pose(name, plane, now);
         this.#aim((now - before) / 1000);
         this.#lookThrough();
-        this.#show();
         const flat = this.#flat;
         // On the flat map everything is as far away as the map is.
-        const eye = flat ? { distanceTo: () => this.#look.away } : this.#camera.position;
+        const eye = flat ? { distanceTo: () => this.#seen.away } : this.#camera.position;
         for (const [name, plane] of this.#planes) {
             const aircraft = this.fleet.find(name);
             const away = eye.distanceTo(plane.group.position);
@@ -291,13 +321,67 @@ export class World {
         this.#shooting(eye);
         this.#showCameras(eye);
         this.#route();
+        this.onScene(eye, flat);
+        if (!this.through && !this.plain) this.onSnap((...how) => this.#snap(...how));
+        this.#show(this.#camera, this.#seen.at, flat);
         this.chart.prepare();
-        this.cesium.initializeFrame();
-        this.cesium.render(Cesium.JulianDate.now(this._time ??= new Cesium.JulianDate()));
+        this.#render();
         this.#write(w, h);
         this.chart.draw(w, h);
         this.onDrawn(w, h);
     }
+
+    #render() {
+        this.cesium.initializeFrame();
+        this.cesium.render(Cesium.JulianDate.now(this._time ??= new Cesium.JulianDate()));
+    }
+
+    // Draws an aircraft as a camera with a long lens sees it from `turn` and `tilt`, degrees, and copies that to `pen`, w x h large.
+    // heat: as in an infrared picture. It uses the canvas of the view, before the picture for that is drawn. Answers whether there is one.
+    #snap(name, { turn, tilt, heat = false }, pen, w, h) {
+        const plane = this.#planes.get(name), { width, height } = this.canvas;
+        if (!plane?.at) return false;
+        const { shape: { length }, group } = plane, near = this.#camera.position.distanceTo(group.position) < 4000 && !this.#flat;
+        // Only what is as large as in reality: lines, labels and what is drawn larger from far away do not belong there.
+        const bodies = new Map([...this.#planes.values()].map(p => [p.group, p])), was = this.#scene.children.map(o => [o, o.visible]);
+        for (const [o, visible] of was) {
+            o.visible = bodies.has(o) || o === this.smoke ? bodies.has(o) || visible : near && visible && [...this.#shots.values()].some(s => s.body === o);
+            if (bodies.has(o)) o.scale.setScalar(1);
+        }
+        const lens = (this._long ??= new PerspectiveCamera(10, 1, 1, 6e6)), away = length * 14, part = Math.min(width / w, height / h);
+        const upright = this.earth.upright(plane.at), [t, up] = [turn * RAD, tilt * RAD];
+        lens.fov = (2 * Math.atan(((length * 2.3 * h) / w) * (height / (h * part)) / 2 / away)) / RAD;
+        lens.aspect = width / height;
+        lens.updateProjectionMatrix();
+        lens.position.set(-Math.sin(t) * Math.cos(up), Math.sin(up), Math.cos(t) * Math.cos(up)).multiplyScalar(away).applyQuaternion(upright).add(group.position);
+        lens.up.set(0, 1, 0).applyQuaternion(upright);
+        lens.lookAt(group.position);
+        lens.updateMatrixWorld();
+        this.#show(lens, plane.at, false);
+        this.chart.prepare({ from: 6000, centre: plane.at });
+        const coarse = this.cesium.globe.maximumScreenSpaceError;
+        this.cesium.globe.maximumScreenSpaceError = 4 * coarse;
+        this.stage.heat = heat ? 1 : 0;
+        this.#render();
+        this.stage.heat = 0;
+        this.cesium.globe.maximumScreenSpaceError = coarse;
+        pen.drawImage(this.canvas, (width - w * part) / 2, (height - h * part) / 2, w * part, h * part, 0, 0, w, h);
+        for (const [o, visible] of was) {
+            o.visible = visible;
+            if (bodies.has(o)) o.scale.setScalar(bodies.get(o).zoom);
+        }
+        return true;
+    }
+
+    // Puts something of three.js into the view, or takes it away.
+    show(object) { this.#scene.add(object); }
+    hide(object) { this.#scene.remove(object); }
+
+    // Where an aircraft or contact is in the window and how large, or nothing while it is out of sight: { x, y, size }.
+    screenOf(name) { return this.#planes.get(name)?.screen || null; }
+
+    // The missiles in the air: [name, where it is drawn].
+    get missiles() { return [...this.#shots].filter(([name]) => this.fleet.shots.get(name)?.missile).map(([name, { body }]) => [name, body.position]); }
 
     // ms to wait after each picture where the computer has trouble to draw. The longer pictures take, the longer.
     get rest() { return this.#pace.mean > SLOW ? Math.min(200, 0.4 * this.#pace.mean) : 0; }
@@ -321,8 +405,8 @@ export class World {
     }
 
     // Gives Cesium the same camera, and a light that comes over the left shoulder of the map.
-    #show() {
-        const { camera, light, fog } = this.cesium, lens = this.#camera, flat = this.#flat, { matrix } = this.earth;
+    #show(lens, middle, flat) {
+        const { camera, light, fog } = this.cesium, { matrix } = this.earth;
         const along = (x, y, z) => new Vector3(x, y, z).applyQuaternion(lens.quaternion).transformDirection(matrix);
         for (const [key, v] of [['direction', along(0, 0, -1)], ['up', along(0, 1, 0)], ['right', along(1, 0, 0)]]) Object.assign(camera[key], { x: v.x, y: v.y, z: v.z });
         const { x, y, z } = lens.position.clone().applyMatrix4(matrix);
@@ -338,7 +422,7 @@ export class World {
             Object.assign(camera.frustum, { fov: aspectRatio > 1 ? 2 * Math.atan(Math.tan(fov / 2) * aspectRatio) : fov, aspectRatio, near: lens.near, far: 5e8 });
         }
         fog.enabled = !flat;
-        const upright = this.earth.upright(this.#look.at), from = (...v) => new Vector3(...v).normalize().applyQuaternion(upright).transformDirection(matrix);
+        const upright = this.earth.upright(middle), from = (...v) => new Vector3(...v).normalize().applyQuaternion(upright).transformDirection(matrix);
         this.stage.up = Cesium.Cartesian3.clone(from(0, 1, 0));
         this.stage.sun = Cesium.Cartesian3.clone(from(-1, 1.4, -1));
         Cesium.Cartesian3.negate(this.stage.sun, light.direction);
@@ -365,11 +449,21 @@ export class World {
         const look = this.#look, followed = this.#planes.get(this.#follow);
         if (followed?.at) look.at = followed.at;
         else if (this.fromAbove) look.at.alt = 0;
-        const centre = this.earth.at(look.at.lat, look.at.lon, look.at.alt), upright = this.earth.upright(look.at);
+        let { turn, tilt } = look;
+        if (this.#view === 'behind' && followed) {
+            // The camera swings round softly, and not at all while the nose points straight up or down.
+            const to = followed.heading;
+            this._swing = (this._swing ?? to) + Math.atan2(Math.sin(to - (this._swing ?? to)), Math.cos(to - (this._swing ?? to))) * part(0.06, seconds);
+            turn += this._swing;
+        }
+        const seen = this.#seen = this.#gliding({ ...look, turn, tilt });
+        ({ turn, tilt } = seen);
+        this.#turned = turn;
+        const centre = this.earth.at(seen.at.lat, seen.at.lon, seen.at.alt), upright = this.earth.upright(seen.at);
         const { clientWidth: w, clientHeight: h } = this.canvas;
         this.#camera = this.#flat ? this.#flatLens : this.#lens;
         if (this.#flat) {
-            const high = look.away * Math.tan(FIELD / 2), wide = (high * w) / h;
+            const high = seen.away * Math.tan(FIELD / 2), wide = (high * w) / h;
             Object.assign(this.#camera, { left: -wide, right: wide, top: high, bottom: -high, near: 1, far: 5e7 });
             this.#camera.updateProjectionMatrix();
             // From so far that the whole side of the earth is in sight.
@@ -378,26 +472,39 @@ export class World {
             this.#camera.updateMatrixWorld();
             return;
         }
-        let { turn, tilt } = look;
-        if (this.#view === 'behind' && followed) {
-            // The camera swings round softly, and not at all while the nose points straight up or down.
-            const to = followed.heading;
-            this._swing = (this._swing ?? to) + Math.atan2(Math.sin(to - (this._swing ?? to)), Math.cos(to - (this._swing ?? to))) * part(0.06, seconds);
-            turn += this._swing;
-        }
         const aside = this.#lookAside(turn, tilt, followed, upright, part(0.2, seconds));
         turn += aside.turn;
         tilt = Math.min(89 * RAD, Math.max(-80 * RAD, tilt + aside.tilt));
-        const flat = Math.cos(tilt) * look.away;
-        this.#camera.position.set(-Math.sin(turn) * flat, Math.sin(tilt) * look.away, Math.cos(turn) * flat).applyQuaternion(upright).add(centre);
+        const flat = Math.cos(tilt) * seen.away;
+        this.#camera.position.set(-Math.sin(turn) * flat, Math.sin(tilt) * seen.away, Math.cos(turn) * flat).applyQuaternion(upright).add(centre);
         const under = this.earth.place(this.#camera.position), floor = this.ground.height(under.lat, under.lon) + 15;
         if (under.alt < floor) this.earth.at(under.lat, under.lon, floor, this.#camera.position);
-        this.#camera.near = Math.max(1, look.away * 0.002);
+        this.#camera.near = Math.max(1, seen.away * 0.002);
         this.#camera.updateProjectionMatrix();
         // Whoever flies sees the aircraft a little below the middle, with the way ahead above it.
         this.#camera.up.set(0, 1, 0).applyQuaternion(upright);
-        this.#camera.lookAt(this.chase ? centre.addScaledVector(this.#camera.up, 0.1 * look.away) : centre);
+        this.#camera.lookAt(this.chase ? centre.addScaledVector(this.#camera.up, 0.1 * seen.away) : centre);
         this.#camera.updateMatrixWorld();
+    }
+
+    // Where the camera is on its way to `to`.
+    #gliding(to) {
+        const glide = this.#glide, k = glide && (performance.now() - glide.begin) / glide.ms;
+        if (!glide || k >= 1) {
+            this.#glide = null;
+            return to;
+        }
+        const { from, dive } = glide, f = k * k * k * (k * (6 * k - 15) + 10), far = distanceBetween(from.at, to.at); // slow at both ends
+        // Up on the way if it is far, so that one sees where it goes.
+        const away = Math.exp(Math.log(from.away) + (Math.log(to.away) - Math.log(from.away)) * f) + 0.6 * Math.max(0, far - Math.max(from.away, to.away)) * Math.sin(Math.PI * k) ** 2;
+        // While it gets closer the place comes to the middle as fast as it grows.
+        const g = from.away > 1.5 * to.away && far < from.away ? Math.min(1, (from.away - away) / (from.away - to.away)) : f;
+        const mix = (a, b, part = f) => a + (b - a) * part, short = (a, b, turn) => ((((b - a) % turn) + 1.5 * turn) % turn) - turn / 2;
+        const late = dive ? Math.max(0, (k - 0.55) / 0.45) ** 2 * (3 - 2 * Math.max(0, (k - 0.55) / 0.45)) : f; // it dives straight down, and lifts its eyes at the end
+        return {
+            at: { lat: mix(from.at.lat, to.at.lat, g), lon: ((from.at.lon + short(from.at.lon, to.at.lon, 360) * g + 540) % 360) - 180, alt: mix(from.at.alt, to.at.alt, g) },
+            turn: from.turn + short(from.turn, to.turn, 2 * Math.PI) * late, tilt: mix(from.tilt, to.tilt, late), away,
+        };
     }
 
     // Turns the camera round the aircraft that a person flies, towards where that person wants to look.
@@ -638,7 +745,7 @@ export class World {
         const a = mast.geometry.attributes.position;
         a.array.set([...group.position.toArray(), ...this.earth.at(at.lat, at.lon, ground).toArray()]);
         a.needsUpdate = true;
-        mast.visible = this.#look.away > 600 && !this.#flat;
+        mast.visible = this.#seen.away > 600 && !this.#flat;
     }
 
     // The route that the first of the selected aircraft flies, or the one being marked.
@@ -676,7 +783,7 @@ export class World {
             if (seen) element.style.transform = `translate(${((p.x + 1) / 2) * w + dx}px, ${((1 - p.y) / 2) * h + dy}px)`;
             return seen && { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h };
         };
-        const flat = this.#flat, close = this.#planes.size > 12 && this.#look.away > 4000;
+        const flat = this.#flat, close = this.#planes.size > 12 && this.#seen.away > 4000;
         for (const [name, plane] of this.#planes) {
             const who = this.fleet.find(name), i = who.instruments, on = this.selected.has(name), { label } = plane;
             let dx = 14, dy = -24;
@@ -694,6 +801,7 @@ export class World {
             }
             label.classList.toggle('symbol', flat);
             label.classList.toggle('on', on);
+            label.classList.toggle('marked', !flat && this.marked === name);
             // Half of the aircraft in points of the window. Close up, the label goes above it instead of over its nose.
             const size = flat ? 0 : (plane.shape.length * plane.zoom * h) / 4 / Math.tan((this.#camera.fov / 2) * RAD) / this.#camera.position.distanceTo(plane.group.position);
             plane.screen = place(label, plane.group.position, dx, dy - 0.6 * Math.max(0, size - 14), true);
@@ -748,10 +856,11 @@ export class World {
         const canvas = this.canvas, look = this.#look, touching = new Map();
         let moved = 0;
         const zoom = factor => { look.away = Math.min(1e7, Math.max(18, look.away * factor)); };
-        canvas.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(e.deltaY * (e.deltaMode ? 0.04 : 0.0012))); }, { passive: false });
+        canvas.addEventListener('wheel', e => { e.preventDefault(); this.hurry(); zoom(Math.exp(e.deltaY * (e.deltaMode ? 0.04 : 0.0012))); }, { passive: false });
         canvas.addEventListener('contextmenu', e => e.preventDefault());
         canvas.addEventListener('pointerdown', e => {
             canvas.setPointerCapture(e.pointerId);
+            this.hurry();
             touching.set(e.pointerId, { x: e.clientX, y: e.clientY });
             if (touching.size === 1) moved = 0;
         });
