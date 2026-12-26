@@ -1,0 +1,13 @@
+Heights: Mapzen Terrain Tiles on AWS (https://registry.opendata.aws/terrain-tiles/), rounded and packed again by sen-jsbsim. They are made from:
+ArcticDEM: DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736;
+Australia: © Commonwealth of Australia (Geoscience Australia) 2017;
+Austria: © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich;
+Canada: contains information licensed under the Open Government Licence – Canada;
+Europe: produced using Copernicus data and information funded by the European Union - EU-DEM layers;
+the sea: ETOPO1, U.S. National Oceanic and Atmospheric Administration;
+Mexico: source: INEGI, Continental relief, 2016;
+New Zealand: Copyright 2011 Crown copyright (c) Land Information New Zealand and the New Zealand Government (All rights reserved);
+Norway: © Kartverket;
+United Kingdom: © Environment Agency copyright and/or database right 2015. All rights reserved;
+United States 3DEP (formerly NED) and global GMTED2010 and SRTM: courtesy of the U.S. Geological Survey.
+Not for navigation.

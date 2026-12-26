@@ -1,0 +1,12 @@
+{
+    "name": "heights",
+    "private": true,
+    "type": "module",
+    "description": "Packs the heights of an area into one file for the fleet",
+    "scripts": {
+        "pack": "node pack.js"
+    },
+    "dependencies": {
+        "sharp": "^0.35.6"
+    }
+}

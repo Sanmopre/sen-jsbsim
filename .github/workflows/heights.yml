@@ -1,0 +1,53 @@
+# Packs the heights of the ground that the page shows without internet, and publishes them as a release of their own, because they are large and rarely change.
+# tools/heights/areas.json says what is in it and what the release is called. A change there needs a new name: a release that exists is left alone.
+name: Heights
+on:
+  push:
+    branches: [main]
+    paths: [tools/heights/**, .github/workflows/heights.yml]
+  pull_request:
+    paths: [tools/heights/**, .github/workflows/heights.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: heights-${{ github.ref }}
+jobs:
+  try:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --prefix tools/heights
+      - run: node tools/heights/pack.js huelva --area=-7.3,37,-6.6,37.5 --world 3
+      - run: test "$(stat -c %s heights/huelva.pmtiles)" -gt 1000000
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: release
+        run: |
+          name=$(jq -r .release tools/heights/areas.json)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          if [ -z "$(git ls-remote --tags origin "refs/tags/$name")" ]; then echo "new=true" >> "$GITHUB_OUTPUT"; else echo "$name is published already"; fi
+      - uses: actions/setup-node@v4
+        if: steps.release.outputs.new
+        with: { node-version: 22 }
+      - if: steps.release.outputs.new
+        run: |
+          npm ci --prefix tools/heights
+          for file in $(jq -r '.files | keys[]' tools/heights/areas.json); do node tools/heights/pack.js "$file" --to dist; done
+          find dist -size +2047M | (! grep .) # GitHub takes files below 2 GiB
+          (cd dist && sha256sum *.pmtiles > SHA256SUMS)
+          { cat tools/heights/notes.md; echo; cat tools/heights/credits.txt; } > notes.md
+      # Never the latest release, which is the program.
+      - if: steps.release.outputs.new
+        run: gh release create "${{ steps.release.outputs.name }}" dist/* --target "$GITHUB_SHA" --latest=false --title "Heights of the ground, to use without internet" --notes-file notes.md

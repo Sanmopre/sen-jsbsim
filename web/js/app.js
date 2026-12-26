@@ -379,7 +379,7 @@ $('weather').onclose = async () => {
 
 const groundForm = $('ground').querySelector('form').elements;
 const GROUNDS = {
-    relief: 'Heights from the internet. Without it, land and sea without relief.',
+    relief: 'Heights from files on this computer, and from the internet for what they lack. Without either, land and sea without relief.',
     tiles: 'Any 3D Tiles, such as those that Iris shows. They need an address: a web server on this computer, which lets other pages read its files (CORS).',
     online: 'Satellite pictures and heights of the whole earth. The token is free with an account at ion.cesium.com. Without internet, your own tiles are shown if you have given their address.',
 };
@@ -391,6 +391,16 @@ function aboutGround() {
     groundForm.tiles.required = source === 'tiles';
     groundForm.token.required = source === 'online';
     $('ground_about').textContent = GROUNDS[source];
+    aboutFiles();
+}
+// Which heights are on this computer, or where to get some.
+const HEIGHTS = 'https://github.com/Sanmopre/sen-jsbsim/releases/tag/heights-1';
+function aboutFiles() {
+    const { files, folder } = world.stored, about = $('ground_files');
+    about.hidden = groundForm.source.value !== 'relief';
+    const link = Object.assign(document.createElement('a'), { href: HEIGHTS, target: '_blank', rel: 'noopener', textContent: 'Spain and Portugal in full detail, with the rest of the world coarsely' });
+    if (files.length) about.replaceChildren(`On this computer: ${files.map(name => name.replace(/\.pmtiles$/, '')).join(', ')}.`);
+    else about.replaceChildren('On this computer: none. Download ', link, `, and put the file into the folder “${folder || 'heights'}” of the fleet.`);
 }
 groundForm.source.onchange = aboutGround;
 
@@ -411,6 +421,11 @@ async function showGround() {
     const problem = await world.ground.use(choice);
     if (problem) tell('Ground', problem);
 }
+world.stored.onChange = () => {
+    world.ground.renew();
+    if (world.ground.source !== 'online') showGround();
+    aboutFiles();
+};
 $('ground').onclose = () => {
     if ($('ground').returnValue !== 'ok') return;
     setChoice({ source: groundForm.source.value, tiles: groundForm.tiles.value.trim(), token: groundForm.token.value.trim() });

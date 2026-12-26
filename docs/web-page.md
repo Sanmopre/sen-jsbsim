@@ -60,7 +60,7 @@ Whatever it is, the page shows it as a dark chart: see [The chart](#the-chart).
 
 | Ground | What it needs |
 |---|---|
-| **Relief from open data** | Nothing. Without internet it is land, sea and borders without relief |
+| **Relief from open data** | Internet, or [a file with heights](#heights-without-internet) on your computer. With neither it is land, sea and borders without relief |
 | **Your own 3D Tiles** | The address of a `tileset.json`, such as the one that Iris shows. No internet |
 | **Cesium, from the internet** | A token of Cesium ion, free with an account at [ion.cesium.com](https://ion.cesium.com/): satellite pictures, shown dark and without colours, and heights of the whole earth |
 
@@ -76,6 +76,27 @@ The address is then `http://localhost:8003/tileset.json`. Where your tiles end, 
 With both an address and a token, choose **Cesium, from the internet**: without internet, the page then shows your own tiles instead, and says so
 in the news. The browser remembers the choice and the token, on your computer only. They are in no file, so do not write the token into the
 configuration.
+
+### Heights without internet
+
+Download `spain-portugal.pmtiles` (about 1 GB) from [the release with the heights](https://github.com/Sanmopre/sen-jsbsim/releases/tag/heights-1) and put it into
+the folder `heights` of the fleet. That is all: the page shows it within seconds, also while it runs, and **More > Ground** says which files it uses.
+
+- **Full detail:** Spain and Portugal, with the Balearics, the Canaries, Ceuta, Melilla, Madeira and the Azores, about 30 m from one height to the next.
+- **The rest of the world** is coarse, about 2.5 km from one height to the next. With internet the page gets the details from there.
+- **A new version of the fleet** needs the file too: move it to the new folder, or let `folder` of `heightManager` in
+  [config/fleet.yaml](../config/fleet.yaml) point to one place for all versions.
+- **Other areas** you can pack yourself, with Node and internet, in a copy of the repository. The file appears in `heights`:
+
+```sh
+npm ci --prefix tools/heights
+node tools/heights/pack.js alps --area=5.5,43.5,16.5,48.5     # west, south, east, north
+```
+
+Several files work together. Each is an archive of the open [PMTiles](https://github.com/protomaps/PMTiles) format, with directories that are not compressed. Land is rounded to
+1/8 m and the sea to 10 m.
+
+### Good to know about the ground
 
 - **What you see is not what the pilots know.** They know the ground [from Iris](#mountains) only.
 - **The sea may look some 50 m too high or too low** with your own tiles or Cesium's. These count heights from the ellipsoid of WGS84, like

@@ -1,0 +1,16 @@
+{
+    "release": "heights-1",
+    "files": {
+        "spain-portugal": {
+            "title": "Spain and Portugal in full detail, and the rest of the world coarsely",
+            "worldTo": 6,
+            "detailTo": 12,
+            "areas": [
+                { "name": "Iberia, the Balearics, Ceuta and Melilla", "west": -9.6, "south": 35.1, "east": 4.4, "north": 43.9 },
+                { "name": "Canary Islands", "west": -18.3, "south": 27.5, "east": -13.3, "north": 29.5 },
+                { "name": "Madeira", "west": -17.4, "south": 32.3, "east": -16.2, "north": 33.2 },
+                { "name": "Azores", "west": -31.4, "south": 36.8, "east": -24.9, "north": 39.8 }
+            ]
+        }
+    }
+}
