@@ -9,7 +9,7 @@ The page opens in the browser. **More > Scenario** starts the mock fight over Hu
 
 ## New in 0.0.5
 
-- **[Tactical map](https://github.com/Sanmopre/sen-jsbsim/blob/0.0.5/docs/web-page.md#the-ground):** the world as a dark chart, like a screen in a command centre. No atmosphere and no colours of nature, but
+- **[Tactical map](https://github.com/Sanmopre/sen-jsbsim/blob/0.0.5/docs/web-page.md#the-chart):** the world as a dark chart, like a screen in a command centre. No atmosphere and no colours of nature, but
   height lines, the highest points in feet, a grid, borders and range rings round the chosen aircraft.
 - **Navigation data:** 10,890 airports with runways and frequencies, and 11,008 radio beacons, also without internet. Click one for its details.
   From the open data of OurAirports. Airspaces, airways and waypoints are not in it.
