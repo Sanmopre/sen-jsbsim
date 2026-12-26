@@ -80,7 +80,7 @@ process.on('exit', () => running.forEach(end));
 const wait = (child, on) => { for (const it of [child, child.stdout, child.stderr]) it[on ? 'ref' : 'unref']?.(); };
 
 // Needs APP, or SEN, the path of the sen program, with the packages of this repository on the library path.
-// `online` lets it see other programs, and them see it.
+// `online` lets it see other programs, and them see it. `edit` changes the text of the configuration.
 // On Windows sen has once stood still while it started, before any of our packages said a word. Then this starts it once more, and says so.
 export async function startSen(config = 'config/fleet.yaml', options = {}) {
     try {
@@ -92,12 +92,13 @@ export async function startSen(config = 'config/fleet.yaml', options = {}) {
     }
 }
 
-async function startOnce(config, { online = false }) {
+async function startOnce(config, { online = false, edit = text => text }) {
     const folder = mkdtempSync(join(tmpdir(), 'fleet-')), port = await freePort();
     const file = join(folder, basename(config)); // sen names the program after it
     let text = readFileSync(existsSync(resolve(root, config)) ? resolve(root, config) : resolve(repository, config), 'utf8').replace(/port: \d+/, `port: ${port}`);
     if (online && !/# - name: ether/.test(text)) throw new Error(`${config} has no ether to switch on`);
     if (online) text = text.replace(/# (- name: ether)\r?\n  # (  group: 5)/, '$1\n  $2');
+    text = edit(text);
     writeFileSync(file, text);
     const sen = spawn(program, ['run', file], { cwd: root, env: surroundings(text), stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '', ended = false;

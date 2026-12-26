@@ -7,6 +7,7 @@ import { Cesium } from './cesium.js';
 import { Chart } from './chart.js';
 import { Frame } from './earth.js';
 import { Ground } from './ground.js';
+import { StoredHeights } from './heights.js';
 import { symbolFor } from './nato.js';
 import { Stage } from './stage.js';
 import { buildContact, buildPlane } from './planes.js';
@@ -101,7 +102,8 @@ export class World {
         this.cesium.light = new Cesium.DirectionalLight({ direction: new Cesium.Cartesian3(0, 0, -1), intensity: 2.5 });
         document.addEventListener('visibilitychange', () => { this.#unseen = true; });
         this.cesium.renderError.addEventListener((_, error) => console.error('The view cannot be drawn.', error));
-        this.ground = new Ground(this.cesium);
+        this.stored = new StoredHeights(fleet.sen.url, fleet.page);
+        this.ground = new Ground(this.cesium, this.stored);
         this.chart = new Chart(over, this);
         this.stage = this.cesium.primitives.add(new Stage(this.#scene));
         this.route = new Line(new BufferGeometry(), new LineBasicMaterial({ color: 0xf2b84b }));

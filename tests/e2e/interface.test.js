@@ -144,6 +144,8 @@ test('the other managers survive too', { timeout: 120000 }, async () => {
     await tryAll('recordings', 'recordingManager', 'fleet.RecordingManager', { afterwards: () => fleet.stopRecorder() });
     await tryAll('command', 'commandManager', 'fleet.CommandPost');
     assert.equal(fleet.recorder.state, 'idle');
+    await fleet.sen.watch('heights', 'SELECT fleet.HeightManager FROM fleet.control', {});
+    await tryAll('heights', 'heightManager', 'fleet.HeightManager');
 });
 
 test('objects and methods that are not there', async () => {

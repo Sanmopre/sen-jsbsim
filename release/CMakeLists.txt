@@ -45,6 +45,7 @@ find_file(NODE_LICENSE LICENSE PATHS ${node_folder} ${node_folder}/.. NO_DEFAULT
 
 # The same folders as in the repository, so that the same configuration works.
 install(DIRECTORY ${root}/config ${root}/models ${root}/web DESTINATION .)
+install(FILES ${root}/heights/README.txt DESTINATION heights) # the heights themselves are a release of their own
 install(FILES ${root}/tools/package.json ${root}/tools/play.js start.js DESTINATION tools)
 install(DIRECTORY ${root}/submodules/jsbsim/aircraft ${root}/submodules/jsbsim/engine ${root}/submodules/jsbsim/systems
   DESTINATION submodules/jsbsim)
