@@ -28,6 +28,7 @@ const BROKEN = { black: [40, 0.9, 9, 2.5], grey: [12, 0.25, 5, 1.5], fuel: [14, 
 const PUFFS = 40000; // at most
 const BLASTS = { small: 15, medium: 40, large: 90 }; // m, how far the fire of an explosion reaches
 const BLAST_TIME = 2.5; // s
+const BALLS = 22; // of fire in an explosion
 
 // How much of its way something that moves softly makes in this time, if it makes this much in each of 60 pictures a second.
 const part = (each, seconds) => 1 - (1 - each) ** (60 * Math.max(0, seconds));
@@ -75,7 +76,7 @@ export class World {
     #flares = new Map();  // name to its light
     #shots = new Map();   // name to { body, trail, path } of a missile or bullet
     #rod = new CylinderGeometry(1, 1, 1, 8).rotateX(Math.PI / 2); // along z
-    #blasts = [];         // { mesh, size, begin }
+    #blasts = [];         // { at, balls, size, begin }
     #ball = new SphereGeometry(1, 16, 12);
     #view = 'around';
     #follow = null;       // name of the aircraft that the camera follows
@@ -293,11 +294,12 @@ export class World {
 
     explode({ lat, lon, alt, size }) {
         if (!this.earth) return;
-        const mesh = new Mesh(this.#ball, new MeshBasicMaterial({ color: 0xffc36b, transparent: true, depthWrite: false }));
-        this.earth.at(lat, lon, alt, mesh.position);
-        mesh.visible = false; // until the next picture gives it a size
-        this.#scene.add(mesh);
-        this.#blasts.push({ mesh, size: BLASTS[size], begin: performance.now() });
+        // Every ball of fire flies its own way, and some burn longer than others.
+        const balls = Array.from({ length: BALLS }, (_, i) => {
+            const up = 1 - (2 * i + 1) / BALLS, round = Math.sqrt(1 - up * up), turn = i * 2.4 + Math.random();
+            return { way: new Vector3(round * Math.cos(turn), up, round * Math.sin(turn)).multiplyScalar(0.35 + 0.4 * Math.random()), wide: 0.55 + 0.5 * Math.random(), quick: 0.8 + 0.6 * Math.random() };
+        });
+        this.#blasts.push({ at: this.earth.at(lat, lon, alt), balls, size: BLASTS[size], begin: performance.now() });
     }
 
     draw(now) {
@@ -329,7 +331,7 @@ export class World {
             this.#mast(plane);
         }
         this.#ropes();
-        this.#smoke();
+        this.#smoke(eye);
         this.#fires(eye);
         this.#shooting(eye);
         this.#showCameras(eye);
@@ -657,8 +659,8 @@ export class World {
         this.ropes.geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(flat), 3));
     }
 
-    // The smoke of a display drifts away with the wind and gets thinner.
-    #smoke() {
+    // Smoke and explosions. The smoke of a display drifts away with the wind and gets thinner.
+    #smoke(eye) {
         const { position, color, size: { array: size } } = this.smoke.geometry.attributes, p = position.array, c = color.array;
         const now = Date.now() - this.fleet.clock - this.fleet.lag, { windKt, windFromDeg } = this.fleet.weather;
         const drift = -windKt * 0.514, east = Math.sin(windFromDeg * RAD) * drift, south = -Math.cos(windFromDeg * RAD) * drift;
@@ -675,12 +677,28 @@ export class World {
                 ++n;
             }
         }
+        // Explosions: a flash, then balls of fire that fly apart and turn into smoke.
+        this.#blasts = this.#blasts.filter(b => performance.now() - b.begin < BLAST_TIME * 1000);
+        for (const { at, balls, size: reach, begin } of this.#blasts) {
+            const age = (performance.now() - begin) / 1000 / BLAST_TIME, far = Math.max(reach, eye.distanceTo(at) * 0.012), open = 1 - (1 - age) ** 5;
+            for (const { way, wide, quick } of n + BALLS < PUFFS ? balls : []) {
+                const cold = Math.min(1, age * 1.9 * quick);
+                p.set([at.x + way.x * far * open, at.y + way.y * far * open, at.z + way.z * far * open], 3 * n);
+                c.set([1 - 0.78 * cold, 0.72 * (1 - cold) ** 1.6 + 0.2 * cold, 0.3 * (1 - cold) ** 3 + 0.2 * cold, 0.85 * (1 - age) ** 1.3], 4 * n);
+                size[n++] = far * wide * (0.35 + 0.75 * open);
+            }
+            if (age < 0.12 && n < PUFFS) {
+                p.set([at.x, at.y, at.z], 3 * n);
+                c.set([1, 0.95, 0.8, 1 - age / 0.12], 4 * n);
+                size[n++] = far * 1.7;
+            }
+        }
         this.smoke.visible = n > 0;
         this.smoke.geometry.setDrawRange(0, n);
         for (const attribute of Object.values(this.smoke.geometry.attributes)) attribute.needsUpdate = true;
     }
 
-    // Flares and explosions. Like the aircraft they are drawn larger than life when they are far away.
+    // Flares. Like the aircraft they are drawn larger than life when they are far away.
     #fires(eye) {
         for (const [name, light] of this.#flares) {
             if (this.fleet.flares.has(name)) continue;
@@ -699,20 +717,6 @@ export class World {
             this.earth.at(lat, lon, alt, light.position).add(new Vector3(east, -down, -north).multiplyScalar(t));
             light.scale.setScalar(Math.max(0.6, eye.distanceTo(light.position) * 0.0025) * (0.85 + 0.3 * Math.random()));
         }
-        this.#blasts = this.#blasts.filter(({ mesh, size, begin }) => {
-            const age = (performance.now() - begin) / 1000 / BLAST_TIME;
-            if (age >= 1) {
-                this.#scene.remove(mesh);
-                mesh.material.dispose();
-                return false;
-            }
-            mesh.visible = true;
-            mesh.scale.setScalar(Math.max(size, eye.distanceTo(mesh.position) * 0.012) * (1 - (1 - age) ** 4));
-            // From fire to smoke.
-            mesh.material.color.setRGB(1 - 0.75 * age, 0.65 - 0.4 * age, 0.25);
-            mesh.material.opacity = 0.9 * (1 - age);
-            return true;
-        });
     }
 
     // Missiles with a trail of smoke, and bullets as short streaks of light.

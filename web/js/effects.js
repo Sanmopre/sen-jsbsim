@@ -48,6 +48,7 @@ export class Effects {
     #beam = { turn: 0, strong: 0 };
     #land = { glow: 0, rise: 0 };
     #targets = new Map(); // name of a missile to whom it goes for
+    #first = new Map(); // name of a missile to when it was first seen
     #fired = [];        // missiles that were announced and not yet seen: { other, time }
     #last = 0;
 
@@ -123,6 +124,7 @@ export class Effects {
     // From the whole earth down to the aircraft.
     dive() {
         if (!this.#moves || !this.#taste.dive || this.#app.flying.name) return false;
+        this.#app.world.soft = true; // also before the first picture
         this.#app.world.dive(DIVE);
         this.sound('dive');
         return true;
@@ -448,9 +450,11 @@ export class Effects {
     // A line from each missile to whom it was fired at, and how long it still takes at this speed.
     #countdowns(now) {
         const { world, fleet } = this.#app, pen = this.#pen, there = world.missiles, here = world.earth;
-        for (const name of this.#targets.keys()) if (!there.some(([n]) => n === name)) this.#targets.delete(name);
+        for (const known of [this.#targets, this.#first]) for (const name of known.keys()) if (!there.some(([n]) => n === name)) known.delete(name);
         for (const [name, at] of there) {
-            if (!this.#targets.has(name) && this.#fired.length) this.#targets.set(name, this.#fired.shift().other);
+            if (!this.#first.has(name)) this.#first.set(name, now);
+            // One that has been flying for a while is not the one that was just announced.
+            if (!this.#targets.has(name) && this.#fired.length && now - this.#first.get(name) < 3000) this.#targets.set(name, this.#fired.shift().other);
             const target = this.#targets.get(name), to = target && world.where(target), i = target && fleet.find(target)?.instruments;
             if (!to || !i) continue;
             const [north, east, down] = fleet.shots.get(name).velocity, way = to.at.clone().sub(at), far = way.length();

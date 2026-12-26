@@ -28,10 +28,13 @@ export function takeApart(pieces, shape) {
     const half = flap ? Math.min(flap.x[0] * k, wide * 0.09) : wide * 0.09; // of the body, between the wings
     const behind = stab ? (stab.about ? stab.about * k - 0.1 * long : Math.min(...stab.z) * k - 0.09 * long) : back - 0.25 * long;
     const top = shape.rudder ? shape.rudder.y[0] * k : Infinity;
+    let first = Infinity, last = -Infinity; // how far it reaches once it is apart
     const parts = [], away = (x, y, z) => new Vector3(x, y, z).multiplyScalar(long);
     const add = (key, faces, off, extra = {}) => {
         if (!faces.length) return;
         parts.push({ key, ...drawn(faces, long), away: off, pivot: new Vector3(), move: [], anchor: middle(faces), ...extra });
+        const at = off.z + (extra.pivot?.z ?? 0);
+        for (const { points } of faces) for (const [, , z] of points) [first, last] = [Math.min(first, z + at), Math.max(last, z + at)];
     };
 
     const still = pieces.filter(p => !p.move && !p.disc).flatMap(facesOf);
@@ -75,7 +78,7 @@ export function takeApart(pieces, shape) {
             ...shifted(tube(wheel * 0.16, down, 6, 'y'), x, y - down / 2, z), ...shifted(tube(wheel, wheel * 0.5, 14, 'x'), x, y - down + wheel, z),
         ]), away(0, -0.17, 0), { anchor: new Vector3(legs[0][0], legs[0][1], legs[0][2]) });
     }
-    return { parts, length: long, span: wide, middle: (front + back) / 2 };
+    return { parts, length: long, span: wide, middle: (front + back) / 2, apart: { length: last - first, middle: (first + last) / 2 } };
 }
 
 // The triangles of a piece of model.js, as polygons that cut() takes.

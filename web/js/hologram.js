@@ -203,9 +203,9 @@ export class Hologram {
         this.#apart += ((this.#goal ? 1 : 0) - this.#apart) * (1 - Math.exp(-3.2 * seconds));
         this.#look.turn += TURN * seconds;
         this.#spin += (4 + 26 * aircraft.instruments.throttle) * seconds;
-        const { length, span } = model, size = Math.max(length, span), age = (now - this.#begin) / 1000, ease = this.#apart;
+        const { length, span, apart } = model, size = Math.max(length, span), age = (now - this.#begin) / 1000, ease = this.#apart;
         // Close enough for what there is to see, which gets larger when it comes apart.
-        const { turn, tilt } = this.#look, far = size * (1.55 + 0.7 * ease) * Math.max(1, 1.25 / (w / h));
+        const { turn, tilt } = this.#look, far = (size * (1.55 + 0.5 * ease) + 0.55 * ease * (apart.length - length)) * Math.max(1, 1.25 / (w / h));
         const eye = new Vector3(Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), Math.cos(turn) * Math.cos(tilt)).multiplyScalar(far);
         const back = eye.clone().normalize(), right = new Vector3(0, 1, 0).cross(back).normalize(), up = back.clone().cross(right);
         const view = new Matrix4().makeBasis(right, up, back).setPosition(eye).invert(), f = 1 / Math.tan(0.31), near = size * 0.05, end = far + size * 3;
@@ -221,7 +221,7 @@ export class Hologram {
         const anchors = new Map(), one = new Vector3(1, 1, 1);
         for (const p of model.parts) {
             const at = p.pivot.clone().addScaledVector(p.away, ease), way = new Quaternion(), scale = one.clone();
-            at.z -= model.middle;
+            at.z -= model.middle + (apart.middle - model.middle) * ease;
             if (p.axis) way.setFromAxisAngle(p.axis, p.turn * p.move.reduce((sum, name) => sum + (values.get(name) ?? 0), 0));
             if (p.spin) way.setFromAxisAngle(new Vector3(0, 0, 1), broken.has(p.key) ? 0 : this.#spin);
             if (p.key === 'fill') {
