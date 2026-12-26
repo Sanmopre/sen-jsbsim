@@ -16,6 +16,7 @@ sen-jsbsim itself is under the [Apache License 2.0](LICENSE), the license of sen
 | `web/vendor/milsymbol.js` | Parts of [milsymbol](https://github.com/spatialillusions/milsymbol) by Måns Beckman, packed by `tools/vendor` | MIT (`web/vendor/milsymbol.LICENSE.txt`) |
 | `web/vendor/three.js` | Parts of [three.js](https://threejs.org/), packed by `tools/vendor` | MIT (`web/vendor/three.LICENSE.txt`) |
 | `web/data/countries-50m.json` | [Natural Earth](https://www.naturalearthdata.com/), packed by Michael Bostock | ISC (`web/data/countries-50m.LICENSE.txt`); the data is in the public domain |
+| `web/data/navigation.json.gz` | Airports, runways, frequencies and radio beacons of [OurAirports](https://ourairports.com/data/), packed by `tools/navdata.js` | In the public domain |
 | `web/models/tacview/` | 3D models from the [Tacview public repository](https://github.com/Vyrtuoz/Tacview) by Frantz "Vyrtuoz" Raia and contributors, unmodified, see [the list](web/models/tacview/README.md) | [GPL 3](web/models/tacview/LICENSE.txt) |
 
 The aircraft of JSBSim and the 3D models of Tacview are data that the program reads when it runs. They are not part of its code, so their

@@ -10,6 +10,7 @@
 </head>
 <body>
 <canvas id="view" aria-label="View of the aircraft"></canvas>
+<canvas id="chart" aria-hidden="true"></canvas>
 <div id="labels" aria-hidden="true"></div>
 <canvas id="hud" aria-label="Head-up display" hidden></canvas>
 <button id="give_back">Give it back to the pilot</button>
@@ -186,6 +187,7 @@
     <label class="wide">Address of your tileset.json <input name="tiles" type="url" spellcheck="false" autocomplete="off" placeholder="http://localhost:8003/tileset.json"></label>
     <label class="wide">Token of Cesium ion <input name="token" type="password" autocomplete="off"></label>
     <p class="note" id="ground_about"></p>
+    <div id="layers" role="group" aria-label="On the chart"></div>
     <p class="note">This browser remembers it.</p>
     <div class="row"><button value="cancel" formnovalidate class="quiet">Cancel</button><button value="ok">Show</button></div>
   </form>
@@ -213,6 +215,7 @@
     <div class="row"><button>Close</button></div>
   </form>
 </dialog>
+<div id="reads" aria-label="Under the mouse"><span id="read_from"></span><span id="read_place"></span><span id="read_height"></span><span id="read_lines"></span><time id="read_clock"></time></div>
 <footer id="credit"></footer>
 </body>
 </html>
