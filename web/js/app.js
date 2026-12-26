@@ -84,6 +84,15 @@ const app = {
     },
 };
 
+// What the assistant can do too.
+Object.assign(app, {
+    select: names => select(names),
+    setView: (view, name) => setView(view, name),
+    playScenario: id => playScenario(SCENARIOS[id]),
+    stopScenario: () => { const plays = Boolean(stopScenario); stopScenario?.(); return plays; },
+    addAircraft: (model, count, team) => addAircraft({ model, count, team }),
+});
+
 app.flying = new Flying(app, $('hud'));
 const menu = new Menu(app, $);
 
@@ -349,25 +358,33 @@ function aboutModel() {
 }
 spawnForm.model.onchange = aboutModel;
 
-$('spawn').onclose = async () => {
+$('spawn').onclose = () => {
     if ($('spawn').returnValue !== 'ok') return;
-    const count = Number(spawnForm.count.value), heading = Number(spawnForm.heading.value), at = world.centre, names = [];
-    for (let i = 0; i < count; ++i) {
+    addAircraft({ model: spawnForm.model.value, name: spawnForm.name.value, count: Number(spawnForm.count.value), team: spawnForm.team.value, heading: Number(spawnForm.heading.value), altitude: Number(spawnForm.altitude.value) });
+};
+
+// Puts aircraft in the middle of the view and picks them. Without a name they get the next free ones of their model. Resolves to their names.
+async function addAircraft({ model, name, count = 1, team = 'neutral', heading = 90, altitude = fleet.models.find(m => m.id === model).cruiseAltitudeFt }) {
+    const at = world.centre, names = [], numbered = !name || count > 1, stem = (name ?? model).replace(/_\d+$/, '');
+    let number = Number(name?.match(/_(\d+)$/)?.[1] ?? 1);
+    for (let i = 0; i < count; ++i, ++number) {
+        while (!name && fleet.aircraft.has(`${stem}_${number}`)) ++number;
+        const its = numbered ? `${stem}_${number}` : name;
         // Several of them start side by side.
-        let name = spawnForm.name.value;
-        if (count > 1) name = `${name.replace(/_\d+$/, '')}_${Number(name.match(/_(\d+)$/)?.[1] ?? 1) + i}`;
         const metres = i * 250, angle = ((heading + 90) * Math.PI) / 180;
         const reply = await fleet.spawn({
-            name, model: spawnForm.model.value, team: spawnForm.team.value, headingDeg: heading, altitudeFt: Number(spawnForm.altitude.value),
+            name: its, model, team, headingDeg: heading, altitudeFt: altitude,
             latitudeDeg: at.lat + (Math.cos(angle) * metres) / 111320,
             longitudeDeg: at.lon + (Math.sin(angle) * metres) / (111320 * Math.cos((at.lat * Math.PI) / 180)),
         });
-        if (reply.accepted) names.push(name);
+        if (reply.accepted) names.push(its);
         else tell('Fleet', reply.message);
     }
     await fleet.until(() => names.every(n => fleet.aircraft.has(n)), 5).catch(() => {});
-    select(names.filter(n => fleet.aircraft.has(n)));
-};
+    const there = names.filter(n => fleet.aircraft.has(n));
+    select(there);
+    return there;
+}
 
 $('weather').onclose = async () => {
     if ($('weather').returnValue !== 'ok') return;
@@ -648,6 +665,8 @@ function append(list, item, most) {
     if (end) list.scrollTop = list.scrollHeight;
 }
 
+const NOTES = / \((?:picked on the page|your name): [^()]*\)$/; // that the commander gets with an order
+
 function showTalk() {
     write($('commander'), fleet.online ? fleet.commander : 'short orders only');
     const lines = fleet.conversation, key = JSON.stringify(lines);
@@ -667,7 +686,7 @@ function showTalk() {
             who.textContent = `${line.from} `;
             item.append(who);
         }
-        item.append(line.text);
+        item.append(line.from === 'you' ? line.text.replace(NOTES, '') : line.text);
         if (open.has(line.order) && !lines.slice(i + 1).some(l => l.order === line.order)) item.classList.add('busy');
         return item;
     }));

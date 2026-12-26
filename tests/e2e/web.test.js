@@ -351,7 +351,7 @@ test('weather and the conversation with the commander', async () => {
     await page.getByLabel('Order in plain language').fill('<b>climb</b>');
     await page.getByRole('button', { name: 'Send' }).click();
     await page.locator('#talk').waitFor(); // the radio comes to the front
-    await page.waitForFunction(() => /Start the commander/.test(document.querySelector('#talk').textContent));
+    await page.waitForFunction(() => /start the commander/.test(document.querySelector('#talk').textContent));
     // What people write is shown as text, never as part of the page.
     assert.match(await page.locator('#talk .you').first().textContent(), /<b>climb/);
 });

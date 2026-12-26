@@ -103,6 +103,12 @@ export class Chart {
         this.#near.asked = -Infinity;
     }
 
+    // The town or large airport that is nearest to a point: { name, lat, lon, metres }, or nothing before they are loaded.
+    nearest(at) {
+        const near = [...this.#towns, ...this.#airports.filter(a => a.size >= 2)].map(p => ({ name: p.name, lat: p.lat, lon: p.lon, metres: distanceBetween(p, at) }));
+        return near.length ? near.reduce((a, b) => (b.metres < a.metres ? b : a)) : null;
+    }
+
     // ft between two height lines, or 0 while there are none.
     get feet() { return layers.heights ? this.lines.uniforms.feet : 0; }
 

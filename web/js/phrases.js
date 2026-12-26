@@ -47,7 +47,7 @@ export function withDigits(words) {
 
 export const wordsOf = text => withDigits(rawWords(text));
 
-function rawWords(text) {
+export function rawWords(text) {
     return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f']/g, '')
         .replace(/(\d)[,.](?=\d{3}\b)/g, '$1').replace(/°/g, ' degrees ').replace(/([a-z])(?=\d)|(\d)(?=[a-z])/g, '$1$2 ')
         .replace(/\b(north|south)[ -](east|west)\b/g, '$1$2').split(/[^a-z0-9]+/).filter(Boolean);
@@ -71,7 +71,7 @@ function apart(a, b) {
 }
 
 // Finds a name at the start of the words: { names, length } or nothing. `all` also takes teams, groups and everybody.
-function called(words, everybody, all) {
+export function called(words, everybody, all) {
     const list = everybody.map(a => ({ name: a.name, team: a.team, said: wordsOf(a.name.replaceAll('_', ' ')) })).sort((a, b) => b.said.length - a.said.length);
     // "viper won" and "viper to" are what speech recognition makes of one and two.
     for (let n = Math.min(words.length, 6); n > 0; --n) {
@@ -194,6 +194,9 @@ export function understand(text, fleet, picked = []) {
     let words = rawWords(text); // numbers are only put together after the name, for "viper one, four point roll"
     const ours = [...fleet.aircraft.values()], everybody = [...ours, ...(fleet.others ?? [])];
     while (/^(hey|ok|okay|hello|and)$/.test(words[0])) words = words.slice(1);
+    // "tell viper one to turn left"
+    const passedOn = /^(tell|ask|order|have|let|get|send|make|command|instruct)$/.test(words[0]) && called(words.slice(1), ours, true);
+    if (passedOn) words = words.slice(1);
     let who = called(words, ours, true), names = who?.names ?? [];
     words = words.slice(who?.length ?? 0);
     // "viper one and viper two, ..."
@@ -201,6 +204,7 @@ export function understand(text, fleet, picked = []) {
         names = [...new Set([...names, ...who.names])];
         words = words.slice(1 + who.length);
     }
+    if (passedOn) while (/^(to|on|into)$/.test(words[0])) words = words.slice(1);
     words = withDigits(words);
     if (!names.length) names = picked.filter(n => fleet.aircraft.has(n));
     if (!names.length || !words.length) return null;

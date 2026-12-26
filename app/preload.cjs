@@ -6,4 +6,6 @@ contextBridge.exposeInMainWorld('fleetApp', {
     wakeEars: () => ipcRenderer.invoke('wake'),
     // samples: Float32Array, 16000 a second. Answers { text } or { error }.
     understand: (samples, language) => ipcRenderer.invoke('understand', samples, language),
+    // Speaks English. speaker: the number of a voice. Answers { samples, rate } or { error }.
+    speak: (text, speaker, speed) => ipcRenderer.invoke('speak', text, speaker, speed),
 });

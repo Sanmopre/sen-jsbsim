@@ -6,6 +6,8 @@ import { EXERCISES, FIGURES, SMOKES, TACTICS } from './catalog.js';
 const WORDS = `turn left right heading course degrees north south east west northeast northwest southeast southwest around break hard by to and on the a at with of
     climb descend dive go up down maintain altitude feet flight level angels speed knots slow accelerate orbit circle hold off out straight
     join form up follow chase evade shake attack engage fight dogfight mock fire missile fox shoot drop release six ten flares guns bullets open smoke do fly
+    show me look at the who where what is has lowest highest fastest slowest most how many tell just happened start stop scenario record recording map tour hologram
+    whole picture everyone damage repair select talos jarvis
     radio check say report what's your status position fuel state where are you doing team blue red neutral everybody all aircraft
     zero one two three four five six seven eight nine niner eleven twelve fifteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand`.split(/\s+/);
 const PAIRS = ['level off', 'join on', 'smoke on', 'split s', 'yo-yo', 'say fuel', ...['turn', 'orbit', 'break'].flatMap(w => [`${w} left`, `${w} right`])];

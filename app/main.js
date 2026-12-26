@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { released, root, startFleet } from './simulation.js';
 
 const here = dirname(fileURLToPath(import.meta.url)), speech = join(root, released ? 'speech' : '.speech');
-let window, starting, fleet, ears, over = false;
+let window, starting, fleet, over = false;
 
 // What the programs say goes to the terminal, if there is one, and to a file. The last of it is shown when the fleet stops by itself.
 mkdirSync(app.getPath('userData'), { recursive: true });
@@ -72,32 +72,42 @@ function openWindow() {
 
 // ---- speech ----
 
-// A process of its own understands speech, so that the window never waits for it. It starts when somebody talks for the first time.
-const asked = new Map();
-let number = 0;
-
-function wakeEars() {
-    if (ears) return;
-    ears = utilityProcess.fork(join(here, 'ears.js'), [speech], { stdio: 'pipe', serviceName: 'Fleet speech' });
-    for (const stream of [ears.stdout, ears.stderr]) stream.setEncoding('utf8').on('data', say);
-    ears.on('message', ({ id, text, error }) => {
-        asked.get(id)?.({ text, error });
-        asked.delete(id);
-    });
-    ears.on('exit', () => {
-        ears = null;
-        for (const answer of asked.values()) answer({ error: 'it stopped' });
-        asked.clear();
-    });
+// Understanding and speaking have a process each, so that neither the window nor the other one waits. They start when they are needed first.
+function helper(file, folder, serviceName) {
+    const asked = new Map();
+    let child, number = 0;
+    const wake = () => {
+        if (child) return;
+        child = utilityProcess.fork(join(here, file), [folder], { stdio: 'pipe', serviceName });
+        for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', say);
+        child.on('message', ({ id, ...answer }) => {
+            asked.get(id)?.(answer);
+            asked.delete(id);
+        });
+        child.on('exit', () => {
+            child = null;
+            for (const answer of asked.values()) answer({ error: 'it stopped' });
+            asked.clear();
+        });
+    };
+    return {
+        there: existsSync(folder), wake,
+        ask: question => new Promise(resolve => {
+            wake();
+            asked.set(++number, resolve);
+            child.postMessage({ id: number, ...question });
+        }),
+        end: () => child?.kill(),
+    };
 }
+const ears = helper('ears.js', speech, 'Fleet speech'), mouth = helper('mouth.js', join(speech, 'voice'), 'Fleet voice');
 
-ipcMain.handle('wake', () => { if (existsSync(speech)) wakeEars(); });
-ipcMain.handle('understand', (_, samples, language) => new Promise(resolve => {
-    if (!(samples instanceof Float32Array) || !existsSync(speech)) return resolve({ error: 'the model for speech is missing' });
-    wakeEars();
-    asked.set(++number, resolve);
-    ears.postMessage({ id: number, samples, language });
-}));
+// Whoever speaks will be answered, so the voices get ready too.
+ipcMain.handle('wake', () => { for (const it of [ears, mouth]) if (it.there) it.wake(); });
+ipcMain.handle('understand', (_, samples, language) =>
+    (samples instanceof Float32Array && ears.there ? ears.ask({ samples, language }) : { error: 'the model for speech is missing' }));
+ipcMain.handle('speak', (_, text, speaker, speed) =>
+    (typeof text === 'string' && text.length < 2000 && mouth.there ? mouth.ask({ text, speaker: Number(speaker), speed: Number(speed) }) : { error: 'the voices are missing' }));
 
 // ---- from start to end ----
 
@@ -105,7 +115,8 @@ function quit() {
     if (over) return;
     over = true;
     if (window && !window.isDestroyed()) window.destroy();
-    ears?.kill();
+    ears.end();
+    mouth.end();
     Promise.resolve(starting).then(it => it?.stop()).catch(() => {}).finally(() => app.exit(0)); // it may still be starting
 }
 

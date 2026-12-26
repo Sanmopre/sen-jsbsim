@@ -70,6 +70,10 @@ protected:
         setNextCommander(commander);
     }
 
+    void askPageImpl(u32 order, const std::string& request) override { pageAsked(order, request.substr(0, kLongestOrder)); }
+
+    void answerPageImpl(u32 order, const std::string& text) override { pageAnswered(order, text.substr(0, kLongestOrder)); }
+
 private:
     void add(Message message)
     {

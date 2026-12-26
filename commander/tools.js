@@ -20,6 +20,12 @@ const point = {
 const altitude = num('Feet above the sea. Keeps the altitude when left out.', 500, 60000);
 const speed = num('Knots of calibrated airspeed. Keeps the speed when left out.', 40, 900);
 
+// What the page can do, see web/js/requests.js. The assistant there answers the same words when they are said to it.
+const PAGE = [
+    'show viper1', 'follow viper1', 'show the blue team', 'show everybody', 'go to the map', '2D map', 'take the tour', 'stop the tour', 'show the whole earth', 'select viper1 and viper2',
+    'hologram of viper1', 'take it apart', 'close the hologram', 'camera on viper1', 'effects on', 'effects off', 'start the Huelva scenario', 'start the air show', 'stop the scenario', 'start recording', 'stop the recording',
+];
+
 export const TOOLS = [
     tool('look', 'Reads where every aircraft is now and what it is doing. The order already comes with this picture, so use it only after time has passed.', object({})),
     tool('fly', 'Changes heading, altitude or speed, any or all of them. A heading ends the current task; altitude and speed alone do not.',
@@ -68,6 +74,8 @@ export const TOOLS = [
     tool('remove_aircraft', 'Takes aircraft out of the simulation. Only when the order asks for it.', object({ aircraft }, ['aircraft'])),
     tool('set_weather', 'Sets wind and turbulence for everyone.',
         object({ wind_from_deg: num('Where the wind comes from.', 0, 360), wind_kt: num('', 0, 150), turbulence: num('0 calm, 1 light, 3 moderate, 5 severe, 7 extreme.', 0, 7) }, ['wind_from_deg', 'wind_kt', 'turbulence'])),
+    tool('use_page', `Asks the page of the person to do one thing, in English words. It takes: ${PAGE.map(p => `"${p}"`).join(', ')}. Answers what the page says about it.`,
+        object({ request: text('One of those, with the names that are meant.') }, ['request'])),
     tool('wait', 'Lets time pass before the next step of an order, then gives the new picture. Ends early when a new order comes in.', object({ seconds: num('', 1, 120) }, ['seconds'])),
 ];
 
@@ -174,7 +182,8 @@ export class Mistake extends Error {}
 
 // Carries out one tool call. Returns text for the model; throws a Mistake when the call makes no sense.
 // wait(seconds) resolves when the time is over, or earlier. What the pilots answer is added to `heard`: { name, accepted, message }.
-export async function carryOut(fleet, name, given, wait, heard = []) {
+// order: its number, by which the page knows that it is meant.
+export async function carryOut(fleet, name, given, wait, heard = [], order = 0) {
     const schema = TOOLS.find(t => t.name === name)?.input_schema;
     if (!schema) throw new Mistake(`there is no tool ${name}`);
     const input = tidy(schema, given);
@@ -222,6 +231,11 @@ export async function carryOut(fleet, name, given, wait, heard = []) {
     };
 
     switch (name) {
+    case 'use_page': {
+        const said = await fleet.askPage(order, input.request);
+        if (said === 'not understood') throw new Mistake('the page did not understand that; use its own words');
+        return said;
+    }
     case 'look':
         return picture(fleet);
     case 'fly':
