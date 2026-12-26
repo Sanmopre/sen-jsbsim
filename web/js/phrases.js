@@ -18,8 +18,9 @@ export function withDigits(words) {
             if (w in DIGITS) {
                 if (last === 'tens') group += DIGITS[w];
                 else if (last === 'scale') { if (/^[0o]/.test(w)) break; group += DIGITS[w]; }
+                else if (last === 'unit') { if (group > 99) break; group = group * 10 + Number(DIGITS[w]); } // "twenty seven zero" is 270
                 else { digits += DIGITS[w]; group = Number(digits); }
-                last = last === 'tens' || last === 'scale' ? 'unit' : 'digit';
+                last = last === 'tens' || last === 'scale' || last === 'unit' ? 'unit' : 'digit';
             } else if (w in TEENS || w in TENS) {
                 if (last && last !== 'scale') break;
                 group += TEENS[w] ?? TENS[w];

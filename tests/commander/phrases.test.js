@@ -27,7 +27,7 @@ function meaning(text, picked) {
 test('numbers, as people say them', () => {
     for (const [said, meant] of [
         ['two seven zero', '270'], ['zero niner zero', '90'], ['2 7 0', '270'], ['twenty five thousand', '25000'], ['25 thousand', '25000'], ['25,000', '25000'],
-        ['one two thousand five hundred', '12500'], ['three hundred and fifty', '350'], ['one hundred twenty', '120'], ['viper one', 'viper 1'],
+        ['twenty seven zero', '270'], ['thirty five zero', '350'], ['five thousand five zero zero', '5500'], ['one two thousand five hundred', '12500'], ['three hundred and fifty', '350'], ['one hundred twenty', '120'], ['viper one', 'viper 1'],
         ['heading two seven zero and climb', 'heading 270 and climb'],
     ]) assert.equal(wordsOf(said).join(' '), meant);
 });
