@@ -43,7 +43,7 @@ export class Menu {
         const ours = names.length === 1 ? names[0] : `${names.length} aircraft`;
         $('menu_who').textContent = !contact ? ours : names.length ? `${ours}, about ${contact}` : contact;
         $('menu_who').title = names.join(', ');
-        $('menu_fly').hidden = Boolean(contact) || names.length !== 1;
+        $('menu_fly').hidden = $('menu_hologram').hidden = Boolean(contact) || names.length !== 1;
         $('remove').hidden = Boolean(contact);
         $('menu_note').textContent = contact && !names.length ? 'It belongs to another program and takes no orders. Choose aircraft of yours, and right-click it again to send them after it.' : '';
         $('menu_note').hidden = !$('menu_note').textContent;

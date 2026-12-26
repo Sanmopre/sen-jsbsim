@@ -45,9 +45,12 @@ test('what is no short order does not become one', () => {
         'Blue team, climb and then circle over Innsbruck.', 'Thank you very much.', '']) assert.equal(meaning([text, ...mend(text, names)]), null, text);
 });
 
-test('of a recording, only the voice is left', () => {
-    const sound = Float32Array.from({ length: 16000 * 4 }, (_, i) => (i >= 16000 && i < 32000 ? 0.1 : 0.0005) * Math.sin(i / 5)), voice = voiceOf(sound);
-    assert.ok(Math.abs(voice.length / 16000 - 1.4) < 0.05, `${voice.length / 16000} s`);
+test('the silence around a voice is cut off, but not the pauses in it', () => {
+    const sound = new Float32Array(16000 * 6), voice = [[2, 2.5], [3.5, 4]]; // s
+    for (const [from, to] of voice) for (let i = from * 16000; i < to * 16000; ++i) sound[i] = 0.3 * Math.sin(i / 5);
+    for (let i = 0; i < sound.length; ++i) sound[i] += 0.002 * Math.sin(i * i);
+    const cut = voiceOf(sound);
+    assert.ok(Math.abs(cut.length / 16000 - 2.4) < 0.05, `${cut.length / 16000} s`); // 0.2 s stay on each side
 });
 
 test('a heading that nobody would say like that is listened to twice', async () => {

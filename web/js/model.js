@@ -75,8 +75,8 @@ function smooth(triangles) {
 }
 
 // A plane keeps what is at x a + y b + z c >= d.
-const over = (axis, value) => [axis === 0 ? 1 : 0, axis === 1 ? 1 : 0, axis === 2 ? 1 : 0, value];
-const under = (axis, value) => over(axis, value).map(v => -v);
+export const over = (axis, value) => [axis === 0 ? 1 : 0, axis === 1 ? 1 : 0, axis === 2 ? 1 : 0, value];
+export const under = (axis, value) => over(axis, value).map(v => -v);
 const between = (axis, [low, high]) => [over(axis, low), under(axis, high)];
 
 // What lies behind the line from [u0, z0] to [u1, z1], where u is x or y, and not more than `deep` behind it.
@@ -86,7 +86,7 @@ function behind(axis, [u0, u1], [z0, z1], deep) {
 }
 
 // Cuts every face at the planes: [what lies inside of all of them, the rest].
-function cut(faces, planes) {
+export function cut(faces, planes) {
     const rest = [];
     for (const [a, b, c, d] of planes) {
         const kept = [];
