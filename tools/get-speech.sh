@@ -4,10 +4,6 @@
 #   .speech/voice/  to speak, the voices of Kokoro 82M
 set -eu
 cd "$(dirname "$0")/.."
-case $(uname -s) in
-  MINGW* | MSYS*) tar="$SYSTEMROOT/System32/tar.exe" ;; # Git Bash has no bzip2
-  *) tar=tar ;;
-esac
 
 # get <folder> <release> <name> <sha256> <files, the last one tells that all is there>
 get() {
@@ -19,7 +15,12 @@ get() {
   mkdir -p "$new"
   curl -fL --retry 3 -o "$new/it.tar.bz2" "https://github.com/k2-fsa/sherpa-onnx/releases/download/$release/$name.tar.bz2"
   echo "$sum  $new/it.tar.bz2" | sha256sum -c -
-  "$tar" -xf "$new/it.tar.bz2" -C "$new"
+  # The tar of Windows waits forever for a bzip2 of its own, so in Git Bash this must be the tar of Git Bash, or Python.
+  if command -v bzip2 > /dev/null; then
+    bzip2 -dc "$new/it.tar.bz2" < /dev/null | tar -xf - -C "$new"
+  else
+    "$(command -v python3 || command -v python)" -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])' "$new/it.tar.bz2" "$new"
+  fi
   for file in "$@"; do mv "$new/$name/$file" "$folder/"; done
   rm -r "$new"
 }
