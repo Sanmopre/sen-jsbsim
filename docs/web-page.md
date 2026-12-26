@@ -1,7 +1,8 @@
 # The web page
 
 Start the fleet (see the [README](../README.md#build-and-run-linux)) and open <http://localhost:8080/fleet/>. The pictures
-here are of the aircraft that the configuration starts with, over the Alps, and of the Huelva scenario.
+here are of the aircraft that the configuration starts with, over the Alps, and of the Huelva scenario. Some still show the land in colours and a blue sky, as it was before it became
+[a chart](#the-chart).
 
 ![The page with one F-16 selected](images/overview.jpg)
 
@@ -55,11 +56,13 @@ The page shows the world with [Cesium](https://cesium.com/platform/cesiumjs/). *
 
 ![Choosing the ground](images/ground.jpg)
 
+Whatever it is, the page shows it as a dark chart: see [The chart](#the-chart).
+
 | Ground | What it needs |
 |---|---|
 | **Relief from open data** | Nothing. Without internet it is land, sea and borders without relief |
 | **Your own 3D Tiles** | The address of a `tileset.json`, such as the one that Iris shows. No internet |
-| **Cesium, from the internet** | A token of Cesium ion, free with an account at [ion.cesium.com](https://ion.cesium.com/): satellite pictures and heights of the whole earth |
+| **Cesium, from the internet** | A token of Cesium ion, free with an account at [ion.cesium.com](https://ion.cesium.com/): satellite pictures, shown dark and without colours, and heights of the whole earth |
 
 The page cannot open files by itself, so your tiles need a web server on your computer. It has to let other pages read them (CORS). With Node,
 in the folder of the `tileset.json`:
@@ -79,6 +82,33 @@ configuration.
   the aircraft and Iris do, and over Spain the sea is about 50 m above it. The relief from open data counts from the sea.
 - **It needs a graphics card.** On a computer without one, the page draws simpler and less sharply by itself, to stay usable. The panels are
   then dark and plain instead of glass. So they are when the system asks for less transparency.
+
+## The chart
+
+The earth looks like a screen in a command centre: no atmosphere, a black sky, and dark land that only gets a little lighter with its height. On it are:
+
+![The chart from above, with airports, beacons and range rings](images/chart.jpg)
+
+- **Height lines**, each fifth one stronger. The strip at the bottom right says how many feet lie between them. They get closer as you zoom in, and
+  fade where the land is so steep that they would run into each other.
+- **Highest points**, small triangles with their height in feet. They come with the relief from open data only.
+- **Grid** of degrees and minutes.
+- **Airports** with their ICAO code; closer up also name, height and longest runway, and the runways as they lie there. Smaller ones come as you zoom in.
+- **Radio beacons:** VOR and DME, TACAN and NDB, with their code and frequency. Close up, a VOR has a ring of 5 nautical miles with the degrees from
+  true north.
+- **Towns** and the borders between countries.
+- **Range rings** round the chosen aircraft, in nautical miles.
+
+**Click on an airport or beacon** for all there is to know: place, height, runways, frequencies. Click elsewhere to close it.
+
+![Seville airport and the beacons around it](images/airport.jpg)
+
+The strip at the bottom right tells the place and height of the ground under the mouse, its direction and distance from the chosen aircraft, and the time in UTC.
+
+**More > Ground** switches each of these off and on. The browser remembers it.
+
+Airports and beacons are open data of [OurAirports](https://ourairports.com/data/), made by volunteers: good for a simulation, **not for real
+navigation**. They work without internet. `node tools/navdata.js` in the repository gets the newest. Airspaces, airways and waypoints are not in it.
 
 ## Choosing aircraft
 
