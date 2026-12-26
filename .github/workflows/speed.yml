@@ -9,9 +9,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npm ci --prefix app --ignore-scripts
-      - run: tools/get-speech.sh
+      - uses: actions/download-artifact@v4
+        with: { name: fleet-windows-x64, path: dist, run-id: 51951376021, github-token: "${{ github.token }}" }
       - run: |
-          node tools/tmp/speed.mjs app
-          node tools/tmp/speed.mjs app
-          for n in 1 4; do sed -i "s/numThreads: [0-9]*/numThreads: $n/" app/mouth.js; echo "threads $n"; node tools/tmp/speed.mjs app; done
+          mkdir "$RUNNER_TEMP/app"
+          "$SYSTEMROOT/System32/tar.exe" -xf dist/*.zip -C "$RUNNER_TEMP/app"
+          app=$(ls -d "$RUNNER_TEMP"/app/fleet-*)
+          echo "APP=$(cd "$app" && pwd -W)" >> "$GITHUB_ENV"
+          npm ci --prefix tests
+      - run: node --test tests/e2e/window.trace.js; node --test tests/e2e/window.trace.js
