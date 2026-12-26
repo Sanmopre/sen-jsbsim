@@ -131,11 +131,13 @@ export class Mouth {
     // Whether the program around the page has voices.
     static get own() { return Boolean(globalThis.fleetApp?.speak); }
 
-    // from: who speaks. Each has always the same voice. important: may push others out of the queue, but is never pushed out itself.
+    // from: who speaks. Each has always the same voice. important: goes before the others and may push them out of the queue, but is never pushed out itself.
+    // alarm: is said even if the person talks in between.
     // assistant: the voice of the room, without the sounds of a radio. shown: the text as it is written.
-    say(from, text, { language = 'en', important = false, assistant = false, shown = text } = {}) {
+    say(from, text, { language = 'en', important = false, alarm = false, assistant = false, shown = text } = {}) {
         if ((!globalThis.speechSynthesis && !Mouth.own) || !text) return;
-        this.#waiting.push({ from, text, language, important, assistant, shown });
+        const it = { from, text, language, important, alarm, assistant, shown }, first = important ? this.#waiting.findIndex(w => !w.important) : -1;
+        this.#waiting.splice(first < 0 ? this.#waiting.length : first, 0, it);
         while (this.#waiting.length > MOST_WAITING) {
             const least = this.#waiting.findIndex(w => !w.important);
             this.#waiting.splice(Math.max(0, least), 1);
@@ -143,8 +145,10 @@ export class Mouth {
         this.#next();
     }
 
-    // Silent while the person talks, so that the microphone does not hear the pilots.
+    // Silent while the person talks, so that the microphone does not hear the pilots. What the assistant was still going to say is old by then,
+    // unless it is an alarm.
     hold(on) {
+        if (on) this.#waiting = this.#waiting.filter(w => w.alarm || !w.assistant);
         this.#quiet = on;
         if (on && this.#speaking) this.#hush();
         if (!on) this.#next();

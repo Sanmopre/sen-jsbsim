@@ -137,7 +137,7 @@ export class Radio {
         if (!this.settings.assistant) return;
         // One sentence at a time, so that the first one is heard early.
         for (const part of text.match(/(?:[^.!?\n]|[.!?](?=\S))+[.!?]*/g) ?? []) {
-            if (/[\p{L}\p{N}]/u.test(part)) this.mouth.say('assistant', language.startsWith('en') ? inWords(part.trim()) : part.trim(), { language, important, assistant: true, shown: text });
+            if (/[\p{L}\p{N}]/u.test(part)) this.mouth.say('assistant', language.startsWith('en') ? inWords(part.trim()) : part.trim(), { language, important, alarm, assistant: true, shown: text });
         }
     }
 

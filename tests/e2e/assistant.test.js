@@ -83,6 +83,26 @@ test('spoken, it shows what is asked for', async () => {
     await page.waitForFunction(() => document.querySelector('#talos').dataset.state === 'idle');
 });
 
+test('a new question ends the old answer, but not an alarm, and answers go before chatter', async () => {
+    const said = await page.evaluate(async () => {
+        const { Mouth } = await import('./js/voice.js'), mouth = new Mouth(), said = [], room = { important: true, assistant: true };
+        mouth.crackle = false;
+        mouth.onSpeak = who => { if (who) said.push(globalThis.spoken.length); };
+        const from = globalThis.spoken.length;
+        mouth.say('assistant', 'First.', room);
+        mouth.say('assistant', 'Old.', room);
+        mouth.say('assistant', 'Fire!', { ...room, alarm: true });
+        mouth.hold(true);
+        mouth.say('viper1', 'chatter');
+        mouth.say('assistant', 'New.', room);
+        mouth.hold(false);
+        for (let i = 0; i < 100 && said.length < 3; ++i) await new Promise(resolve => setTimeout(resolve, 50));
+        await new Promise(resolve => setTimeout(resolve, 400));
+        return globalThis.spoken.slice(from).map(([text]) => text).filter(text => /^(First|Old|Fire|chatter|New)/.test(text));
+    });
+    assert.deepEqual(said.filter(text => text !== 'First.'), ['Fire!', 'New.', 'chatter']);
+});
+
 test('it passes orders on, and the pilots still answer', async () => {
     await write('Talos, tell viper1 to climb to 24,000 feet');
     await fleet.until(() => Math.abs(mission('viper1').targetAltitudeFt - 24000) < 1, 5);
