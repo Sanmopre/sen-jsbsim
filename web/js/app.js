@@ -433,8 +433,16 @@ $('ground').onclose = () => {
 };
 $('credit').append(world.credits);
 const fileCredits = $('credit').appendChild(document.createElement('span'));
-// Those of the first file fill many lines, and are among the credits of the relief anyway.
-const creditFiles = () => world.stored.credits().then(all => { fileCredits.textContent = all.filter(one => !one.includes('\n')).map(one => ` Heights on this computer: ${one}.`).join(''); });
+const allCredits = $('credit').appendChild(Object.assign(document.createElement('button'), { textContent: 'Credits' }));
+async function creditFiles() {
+    const all = await world.stored.credits();
+    fileCredits.textContent = all.length ? ` Heights on this computer: ${[...new Set(all.map(one => one.short))].join(', ')}. ` : ' ';
+    $('credits_files').replaceChildren(...all.map(({ file, full }) => Object.assign(document.createElement('p'), { textContent: `${file}\n${full}` })));
+}
+allCredits.onclick = async () => {
+    $('credits').showModal();
+    $('credits_relief').textContent ||= await fetch(new URL('../data/relief-credits.txt', import.meta.url)).then(answer => answer.text());
+};
 creditFiles();
 
 $('blast').onclick = () => app.place('Click on the ground to set off an explosion there. It harms nobody.', async ([at]) => {

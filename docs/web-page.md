@@ -103,6 +103,8 @@ node tools/heights/pack.js alps-15m --area=5.5,43.5,16.5,48.5 --from mapterhorn 
 Several files work together. Each is an archive of the open [PMTiles](https://github.com/protomaps/PMTiles) format, with directories that are not compressed. Land is rounded to
 1/8 m and the sea to 10 m.
 
+**Credits**, at the bottom right, names all who made the heights, the map and the models.
+
 ### Good to know about the ground
 
 - **What you see is not what the pilots know.** They know the ground [from Iris](#mountains) only.

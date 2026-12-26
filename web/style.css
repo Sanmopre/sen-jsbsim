@@ -245,6 +245,10 @@ dialog .row { justify-content: end; }
 #read_place { color: #a5e4ee; }
 #layers { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; padding: 10px 0; border-block: 1px solid var(--line); }
 #layers label { grid-template-columns: 1fr auto; }
+#credits .texts { max-height: 55vh; overflow: auto; font-size: 12px; overflow-wrap: anywhere; user-select: text; }
+#credits :is(#credits_relief, #credits_files p) { white-space: pre-line; }
+#credit button { all: unset; cursor: pointer; text-decoration: underline; }
+#credit button:focus-visible { outline: 2px solid; }
 #credit a { color: inherit; }
 #credit img { height: 16px; vertical-align: middle; }
 #credit { position: fixed; right: var(--gap); bottom: 4px; font-size: 11px; color: #fff; opacity: .75; text-shadow: 0 0 3px #000; }

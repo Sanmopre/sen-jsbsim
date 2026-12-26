@@ -38,7 +38,7 @@ const squareOf = ({ lat, lon }, z) => {
 async function make(name, squares) {
     const path = join(making, name), writer = new Writer(path);
     for (const square of squares.sort((a, b) => idOf(...a) - idOf(...b))) writer.add(...square);
-    await writer.finish('png', { west: -180, south: -85, east: 180, north: 85 }, { name, attribution: name === 'small.pmtiles' ? `the maker of ${name}` : undefined });
+    await writer.finish('png', { west: -180, south: -85, east: 180, north: 85 }, { name, attribution: name === 'small.pmtiles' ? `the maker of ${name} (and all the others)` : undefined });
     return path;
 }
 const install = path => copyFileSync(path, join(folder, path.split(/[\\/]/).at(-1)));
@@ -129,8 +129,14 @@ test('the page shows them without internet, the coarse ones where there is nothi
     await goTo(FAR, 1000);
     await more(page, 'Ground');
     assert.match(await page.locator('#ground_files').textContent(), /^On this computer: half, large, small\. Download/);
-    assert.equal(await page.locator('#credit').textContent().then(text => text.match(/Heights on this computer: .*/)?.[0]), 'Heights on this computer: the maker of small.pmtiles.');
+    // The credits are short on the map, and complete behind it.
+    assert.match(await page.locator('#credit').textContent(), /Heights on this computer: the maker of small\.pmtiles\. Credits$/);
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.locator('#credit button').click();
+    await page.waitForFunction(() => /Copernicus/.test(document.querySelector('#credits_relief').textContent));
+    assert.equal(await page.locator('#credits_files').textContent(), 'small.pmtiles\nthe maker of small.pmtiles (and all the others)');
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'credits.png') });
+    await page.locator('#credits').getByRole('button', { name: 'Close' }).click();
 });
 
 test('the page takes a new file at once, and says where to get one when there is none', async () => {

@@ -26,7 +26,7 @@ GPL does not extend to it.
 
 | Files | From | License |
 |---|---|---|
-| `spain-portugal.pmtiles` of the release [heights-1](https://github.com/Sanmopre/sen-jsbsim/releases/tag/heights-1) | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) by Mapzen, rounded and packed by `tools/heights` | Open data of many sources, which [have to be named](tools/heights/credits-tilezen.txt) |
+| `spain-portugal.pmtiles` of the release [heights-1](https://github.com/Sanmopre/sen-jsbsim/releases/tag/heights-1) | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) by Mapzen, rounded and packed by `tools/heights` | Open data of many sources, which [have to be named](web/data/relief-credits.txt) |
 | `spain-portugal-15m.pmtiles` of the release [heights-2](https://github.com/Sanmopre/sen-jsbsim/releases/tag/heights-2) | [Mapterhorn](https://mapterhorn.com), rounded and packed by `tools/heights`: MDT02 and MDT05 of Spain (CC BY 4.0 scne.es), the LiDAR survey of Portugal by the DGT and the heights of Madeira (CC BY 4.0), RGE ALTI of IGN France, and Copernicus GLO-30 (© DLR and Airbus) elsewhere | Open data of many sources, all named in the `.credits.txt` of the release |
 
 ## Also in the releases

@@ -36,11 +36,14 @@ export class StoredHeights {
         return answer.catch(() => null);
     }
 
-    // Who has to be credited for the files, one line for each.
+    // Who has to be credited for each file: { file, short, full }.
     async credits() {
         await this.#ready;
-        const all = await Promise.all(this.files.map(name => this.#sen.invoke('heights', this.#name, 'about', name).then(text => JSON.parse(text).attribution).catch(() => '')));
-        return [...new Set(all.filter(Boolean))];
+        const about = async file => {
+            const text = await this.#sen.invoke('heights', this.#name, 'about', file).catch(() => ''), { attribution = '', credits = attribution } = text ? JSON.parse(text) : {};
+            return { file, short: attribution.replace(/^Heights: /, '').split(/ \(|\n/)[0], full: credits };
+        };
+        return (await Promise.all(this.files.map(about))).filter(one => one.full);
     }
 
     async #connect(page) {

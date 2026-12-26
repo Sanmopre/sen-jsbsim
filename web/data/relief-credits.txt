@@ -1,4 +1,4 @@
-Heights: Mapzen Terrain Tiles on AWS (https://registry.opendata.aws/terrain-tiles/), rounded and packed again by sen-jsbsim. They are made from:
+Heights: Mapzen Terrain Tiles on AWS (https://registry.opendata.aws/terrain-tiles/). They are made from:
 ArcticDEM: DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736;
 Australia: © Commonwealth of Australia (Geoscience Australia) 2017;
 Austria: © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich;

@@ -29,7 +29,7 @@ const download = (url, headers = {}) => patiently(url, async signal => {
 async function tilezen() {
     return {
         short: 'Mapzen Terrain Tiles on AWS (SRTM, EU-DEM, GMTED, ETOPO1 and others)',
-        credits: readFileSync(join(here, 'credits-tilezen.txt'), 'utf8').trim(),
+        credits: readFileSync(join(here, '..', '..', 'web', 'data', 'relief-credits.txt'), 'utf8').trim(),
         get: async (...square) => ({ bytes: await download(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${square.join('/')}.png`), left: 0, top: 0 }),
     };
 }
