@@ -52,15 +52,22 @@ test('the window shows the page with its aircraft', async () => {
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'window.png') });
 });
 
+// On a busy computer the made-up microphone has gaps, and the model then hears "two seven four". So it may be said again, as a person would.
 test('it understands a spoken order by itself', async () => {
+    const turns = () => page.waitForFunction(() => Math.abs(fleetPage.fleet.aircraft.get('viper1').mission.targetHeadingDeg - 270) < 0.5, null, { timeout: 30000 }).then(() => true, () => false);
     const heading = () => page.evaluate(() => fleetPage.fleet.aircraft.get('viper1').mission.targetHeadingDeg);
     assert.ok(Math.abs(await heading() - 270) > 1);
-    await page.locator('#talk_key').hover();
-    await page.mouse.down();
-    await sleep(6);
-    await page.mouse.up();
-    await page.waitForFunction(() => Math.abs(fleetPage.fleet.aircraft.get('viper1').mission.targetHeadingDeg - 270) < 0.5, null, { timeout: 30000 })
-        .catch(async () => assert.fail(`${await page.evaluate(() => `${document.querySelector('#hint').textContent} ${JSON.stringify(fleetPage.fleet.conversation)}`)}\n${output}`));
+    for (let attempt = 1; ; ++attempt) {
+        await page.locator('#talk_key').hover();
+        await page.mouse.down();
+        await sleep(6);
+        await page.mouse.up();
+        if (await turns()) break;
+        const heard = await page.evaluate(() => `${document.querySelector('#hint').textContent} ${JSON.stringify(fleetPage.fleet.conversation)}`);
+        assert.ok(attempt < 3, `${heard}\n${output}`);
+        await page.reload(); // opens the microphone anew, and with it the recording from its start
+        await page.waitForFunction(() => globalThis.fleetPage?.fleet.connected && document.querySelectorAll('#list button').length === 5, null, { timeout: 60000 });
+    }
 });
 
 test('a second start leaves it at one', async () => {
