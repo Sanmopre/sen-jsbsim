@@ -41,9 +41,10 @@ endif()
 # It also has the Node that runs the commander. The program sits in a folder of its own, as it comes with some twenty files.
 if(WIN32)
   enable_language(RC) # for the icon
-  add_executable(launcher WIN32 ${root}/app/launcher.cpp ${root}/app/launcher.rc)
   string(REPLACE "." "," version_numbers ${PROJECT_VERSION}.0)
-  target_compile_definitions(launcher PRIVATE UNICODE $<$<COMPILE_LANGUAGE:RC>:FLEET_VERSION=${version_numbers}>)
+  configure_file(${root}/app/launcher.rc.in launcher.rc @ONLY)
+  add_executable(launcher WIN32 ${root}/app/launcher.cpp ${CMAKE_CURRENT_BINARY_DIR}/launcher.rc)
+  target_compile_definitions(launcher PRIVATE UNICODE)
   set_target_properties(launcher PROPERTIES OUTPUT_NAME Fleet MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 else()
   add_executable(launcher ${root}/app/launcher.cpp)

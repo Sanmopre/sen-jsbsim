@@ -135,6 +135,7 @@ async function run() {
     session.defaultSession.setPermissionCheckHandler((_, permission, origin) => own(origin) && allowed.includes(permission));
 
     session.defaultSession.setSpellCheckerEnabled(false); // it would download a dictionary
+    session.defaultSession.setSpellCheckerLanguages([]);
     openWindow();
     await window.loadFile(join(here, 'starting.html'));
     if (over) return;

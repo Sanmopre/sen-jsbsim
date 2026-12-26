@@ -1,7 +1,7 @@
-1 ICON "icon.ico"
+1 ICON "@root@/app/icon.ico"
 1 VERSIONINFO
-FILEVERSION FLEET_VERSION
-PRODUCTVERSION FLEET_VERSION
+FILEVERSION @version_numbers@
+PRODUCTVERSION @version_numbers@
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
