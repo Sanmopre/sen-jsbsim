@@ -16,6 +16,9 @@ public:
     // The picture of a square as it is in the file, or nothing if it is not there. x counts from the west, y from the north.
     std::string square(std::uint32_t level, std::uint32_t x, std::uint32_t y);
 
+    // What the file says of itself, as JSON.
+    std::string about() { return read(about_, aboutLength_); }
+
 private:
     struct Entry {
         std::uint64_t id, offset;
@@ -27,7 +30,7 @@ private:
     void addDirectory(std::uint64_t offset, std::uint64_t length, bool root);
 
     std::filesystem::path path_;
-    std::uint64_t size_ = 0, leaves_ = 0, data_ = 0;
+    std::uint64_t size_ = 0, about_ = 0, aboutLength_ = 0, leaves_ = 0, data_ = 0;
     std::vector<Entry> entries_; // by id
 };
 

@@ -107,6 +107,8 @@ keep flying their last task. The web page and the LLM use the same commands.
   plays instead, with the replayed objects of sen (`fleet/sen_replayer/`) and the types of each recording kept apart.
 - **The fleet steps aside for a recording.** Both may have the same names. It waits, and goes on from where it was.
 - **The page works without internet.** Relief comes from files in `heights/`, or else from open elevation tiles if there is a connection.
+- **The finer heights come from Mapterhorn**, which has the national surveys of Spain, Portugal and others in one archive and one format. The portals of the
+  countries need accounts or hundreds of GB for the same.
 - **Heights come over sen, not from the web server.** That one keeps every file in memory, many times over. `heightManager` reads single squares
   from the disk, and the page asks for them on a connection of its own. The files are a release of their own (`heights.yml`), since 1 GB with every version would be a waste.
 - **Cesium draws, three.js only thinks.** Cesium has the globe, the 3D Tiles and the only canvas. The shapes and the maths of the aircraft stay

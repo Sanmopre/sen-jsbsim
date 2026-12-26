@@ -36,6 +36,16 @@ export class StoredHeights {
         return answer.catch(() => null);
     }
 
+    // Who has to be credited for each file: { file, short, full }.
+    async credits() {
+        await this.#ready;
+        const about = async file => {
+            const text = await this.#sen.invoke('heights', this.#name, 'about', file).catch(() => ''), { attribution = '', credits = attribution } = text ? JSON.parse(text) : {};
+            return { file, short: attribution.replace(/^Heights: /, '').split(/ \(|\n/)[0], full: credits };
+        };
+        return (await Promise.all(this.files.map(about))).filter(one => one.full);
+    }
+
     async #connect(page) {
         const { heightBus } = await (await fetch(new URL('buses.json', page))).json();
         if (!heightBus) throw new Error('the configuration has no heightBus');

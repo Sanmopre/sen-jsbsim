@@ -393,14 +393,13 @@ function aboutGround() {
     $('ground_about').textContent = GROUNDS[source];
     aboutFiles();
 }
-// Which heights are on this computer, or where to get some.
-const HEIGHTS = 'https://github.com/Sanmopre/sen-jsbsim/releases/tag/heights-1';
+// Which heights are on this computer, and where to get some.
+const HEIGHTS = { 'every 15 m': 'heights-2', 'every 30 m': 'heights-1' };
 function aboutFiles() {
     const { files, folder } = world.stored, about = $('ground_files');
     about.hidden = groundForm.source.value !== 'relief';
-    const link = Object.assign(document.createElement('a'), { href: HEIGHTS, target: '_blank', rel: 'noopener', textContent: 'Spain and Portugal in full detail, with the rest of the world coarsely' });
-    if (files.length) about.replaceChildren(`On this computer: ${files.map(name => name.replace(/\.pmtiles$/, '')).join(', ')}.`);
-    else about.replaceChildren('On this computer: none. Download ', link, `, and put the file into the folder “${folder || 'heights'}” of the fleet.`);
+    const links = Object.entries(HEIGHTS).flatMap(([text, release]) => [Object.assign(document.createElement('a'), { href: `https://github.com/Sanmopre/sen-jsbsim/releases/tag/${release}`, target: '_blank', rel: 'noopener', textContent: text }), ' or ']);
+    about.replaceChildren(`On this computer: ${files.map(name => name.replace(/\.pmtiles$/, '')).join(', ') || 'none'}. Download Spain and Portugal `, ...links.slice(0, -1), `, and put the file into the folder “${folder || 'heights'}” of the fleet.`);
 }
 groundForm.source.onchange = aboutGround;
 
@@ -425,6 +424,7 @@ world.stored.onChange = () => {
     world.ground.renew();
     if (world.ground.source !== 'online') showGround();
     aboutFiles();
+    creditFiles();
 };
 $('ground').onclose = () => {
     if ($('ground').returnValue !== 'ok') return;
@@ -432,6 +432,18 @@ $('ground').onclose = () => {
     showGround();
 };
 $('credit').append(world.credits);
+const fileCredits = $('credit').appendChild(document.createElement('span'));
+const allCredits = $('credit').appendChild(Object.assign(document.createElement('button'), { textContent: 'Credits' }));
+async function creditFiles() {
+    const all = await world.stored.credits();
+    fileCredits.textContent = all.length ? ` Heights on this computer: ${[...new Set(all.map(one => one.short))].join(', ')}. ` : ' ';
+    $('credits_files').replaceChildren(...all.map(({ file, full }) => Object.assign(document.createElement('p'), { textContent: `${file}\n${full}` })));
+}
+allCredits.onclick = async () => {
+    $('credits').showModal();
+    $('credits_relief').textContent ||= await fetch(new URL('../data/relief-credits.txt', import.meta.url)).then(answer => answer.text());
+};
+creditFiles();
 
 $('blast').onclick = () => app.place('Click on the ground to set off an explosion there. It harms nobody.', async ([at]) => {
     app.stopPlacing();

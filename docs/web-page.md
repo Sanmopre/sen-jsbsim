@@ -79,10 +79,16 @@ configuration.
 
 ### Heights without internet
 
-Download `spain-portugal.pmtiles` (about 1 GB) from [the release with the heights](https://github.com/Sanmopre/sen-jsbsim/releases/tag/heights-1) and put it into
-the folder `heights` of the fleet. That is all: the page shows it within seconds, also while it runs, and **More > Ground** says which files it uses.
+Download one of these and put it into the folder `heights` of the fleet. That is all: the page shows it within seconds, also while it runs, and **More > Ground**
+says which files it uses.
 
-- **Full detail:** Spain and Portugal, with the Balearics, the Canaries, Ceuta, Melilla, Madeira and the Azores, about 30 m from one height to the next.
+| File | One height every | Size | From |
+|---|---|---|---|
+| [`spain-portugal-15m.pmtiles`](https://github.com/Sanmopre/sen-jsbsim/releases/tag/heights-2) | 15 m | about 1.9 GB | The laser surveys of both countries, by way of [Mapterhorn](https://mapterhorn.com) |
+| [`spain-portugal.pmtiles`](https://github.com/Sanmopre/sen-jsbsim/releases/tag/heights-1) | 30 m | about 1 GB | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) |
+
+- **Both cover** Spain and Portugal, with the Balearics, the Canaries, Ceuta, Melilla, Madeira and the Azores. For the Azores there is no finer open survey, so they are
+  known every 30 m only, in both files. With both files in the folder, the finer one counts.
 - **The rest of the world** is coarse, about 2.5 km from one height to the next. With internet the page gets the details from there.
 - **A new version of the fleet** needs the file too: move it to the new folder, or let `folder` of `heightManager` in
   [config/fleet.yaml](../config/fleet.yaml) point to one place for all versions.
@@ -90,11 +96,14 @@ the folder `heights` of the fleet. That is all: the page shows it within seconds
 
 ```sh
 npm ci --prefix tools/heights
-node tools/heights/pack.js alps --area=5.5,43.5,16.5,48.5     # west, south, east, north
+node tools/heights/pack.js alps --area=5.5,43.5,16.5,48.5                                      # west, south, east, north
+node tools/heights/pack.js alps-15m --area=5.5,43.5,16.5,48.5 --from mapterhorn --detail 13     # every 15 m, where a country has such data
 ```
 
 Several files work together. Each is an archive of the open [PMTiles](https://github.com/protomaps/PMTiles) format, with directories that are not compressed. Land is rounded to
 1/8 m and the sea to 10 m.
+
+**Credits**, at the bottom right, names all who made the heights, the map and the models.
 
 ### Good to know about the ground
 

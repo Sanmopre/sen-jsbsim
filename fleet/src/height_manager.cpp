@@ -68,6 +68,18 @@ protected:
         return {};
     }
 
+    std::string aboutImpl(const std::string& name) override
+    {
+        const auto it = files_.find(name);
+        if (it == files_.end() || !it->second.squares) return {};
+        try {
+            return it->second.squares->about();
+        } catch (const std::exception& error) {
+            complain(name, it->second, error.what());
+            return {};
+        }
+    }
+
 private:
     struct File {
         std::uintmax_t size = 0;

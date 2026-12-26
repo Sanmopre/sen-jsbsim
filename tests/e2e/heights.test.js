@@ -38,7 +38,7 @@ const squareOf = ({ lat, lon }, z) => {
 async function make(name, squares) {
     const path = join(making, name), writer = new Writer(path);
     for (const square of squares.sort((a, b) => idOf(...a) - idOf(...b))) writer.add(...square);
-    await writer.finish('png', { west: -180, south: -85, east: 180, north: 85 }, { name });
+    await writer.finish('png', { west: -180, south: -85, east: 180, north: 85 }, { name, attribution: name === 'small.pmtiles' ? `the maker of ${name} (and all the others)` : undefined });
     return path;
 }
 const install = path => copyFileSync(path, join(folder, path.split(/[\\/]/).at(-1)));
@@ -48,7 +48,7 @@ const files = () => fleet.sen.invoke('heights', 'heightManager', 'getFiles');
 const square = async (...at) => Buffer.from(await fleet.sen.invoke('heights', 'heightManager', 'square', ...at), 'base64');
 
 before(async () => {
-    // The whole world is 1000 m high, the land around Innsbruck 2000 m, down to the deepest level.
+    // The whole world is 1000 m high, the land around Innsbruck 2000 m, down to level 12.
     const world = [[0, 0, 0], ...[0, 1].flatMap(x => [0, 1].map(y => [1, x, y]))].map(at => [...at, plain(1000)]), alps = [];
     for (let z = 6; z <= 12; ++z) {
         const [, x, y] = squareOf(INNSBRUCK, z);
@@ -70,6 +70,8 @@ after(async () => {
 
 test('a square comes out of the file as it went in', async () => {
     assert.deepEqual(await files(), ['small.pmtiles']);
+    assert.equal(JSON.parse(await fleet.sen.invoke('heights', 'heightManager', 'about', 'small.pmtiles')).name, 'small.pmtiles');
+    assert.ok(!await fleet.sen.invoke('heights', 'heightManager', 'about', 'none.pmtiles'));
     assert.deepEqual(await square(0, 0, 0), plain(1000));
     assert.deepEqual(await square(...squareOf(INNSBRUCK, 12)), plain(2000));
     for (const none of [[2, 0, 0], [12, 0, 0], [0, 1, 0], [1, 0, 2], [31, 5, 5], [4294967295, 4294967295, 4294967295]]) assert.equal((await square(...none)).length, 0, `${none}`);
@@ -126,8 +128,15 @@ test('the page shows them without internet, the coarse ones where there is nothi
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'heights.png') });
     await goTo(FAR, 1000);
     await more(page, 'Ground');
-    assert.equal(await page.locator('#ground_files').textContent(), 'On this computer: half, large, small.');
+    assert.match(await page.locator('#ground_files').textContent(), /^On this computer: half, large, small\. Download/);
+    // The credits are short on the map, and complete behind it.
+    assert.match(await page.locator('#credit').textContent(), /Heights on this computer: the maker of small\.pmtiles\. Credits$/);
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.locator('#credit button').click();
+    await page.waitForFunction(() => /Copernicus/.test(document.querySelector('#credits_relief').textContent));
+    assert.equal(await page.locator('#credits_files').textContent(), 'small.pmtiles\nthe maker of small.pmtiles (and all the others)');
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'credits.png') });
+    await page.locator('#credits').getByRole('button', { name: 'Close' }).click();
 });
 
 test('the page takes a new file at once, and says where to get one when there is none', async () => {
@@ -139,8 +148,8 @@ test('the page takes a new file at once, and says where to get one when there is
     await page.waitForFunction(() => fleetPage.world.stored.files.length === 0);
     await goTo(FAR, 0);
     await more(page, 'Ground');
-    assert.match(await page.locator('#ground_files').textContent(), /^On this computer: none\. Download Spain and Portugal.*into the folder “.*heights-.*” of the fleet\.$/);
-    assert.match(await page.locator('#ground_files a').getAttribute('href'), /^https:\/\/github\.com\/Sanmopre\/sen-jsbsim\/releases\/tag\/heights-\d+$/);
+    assert.match(await page.locator('#ground_files').textContent(), /^On this computer: none\. Download Spain and Portugal every 15 m or every 30 m, and put the file into the folder “.*heights-.*” of the fleet\.$/);
+    for (const link of await page.locator('#ground_files a').all()) assert.match(await link.getAttribute('href'), /^https:\/\/github\.com\/Sanmopre\/sen-jsbsim\/releases\/tag\/heights-\d+$/);
 });
 
 test('nothing went wrong on the page', () => assert.deepEqual(problems, []));

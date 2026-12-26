@@ -4,8 +4,8 @@ import { Cesium } from './cesium.js';
 
 const { Cartographic, Cesium3DTileset, Credit, CustomHeightmapTerrainProvider, Event, ImageryLayer, Ion, IonImageryProvider, WebMercatorTilingScheme, createWorldImageryAsync, createWorldTerrainAsync } = Cesium;
 const ELEVATION = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium';
-const CREDIT = 'Relief: Mapzen Terrain Tiles on AWS (SRTM, EU-DEM, GMTED, ETOPO1 and others). Land and borders: Natural Earth. Airports and beacons: OurAirports, not for navigation.';
-const PIXELS = 256, GRID = 65, DEEPEST = 12, KEEP = 150, AT_ONCE = 24;
+const CREDIT = 'Relief: Mapzen and others. Land: Natural Earth. Airports: OurAirports.'; // in short: all of them are in the dialog Credits
+const PIXELS = 256, GRID = 65, DEEPEST = 13, KEEP = 150, AT_ONCE = 24;
 const BELOW = -500; // m, where the plain map lies under tiles, so that it only shows where they end
 const AROUND = 2 * Math.PI * 6378137;
 
