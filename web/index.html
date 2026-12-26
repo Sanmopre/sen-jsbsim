@@ -11,6 +11,7 @@
 <body>
 <canvas id="view" aria-label="View of the aircraft"></canvas>
 <canvas id="chart" aria-hidden="true"></canvas>
+<canvas id="effects" aria-hidden="true"></canvas>
 <div id="labels" aria-hidden="true"></div>
 <canvas id="hud" aria-label="Head-up display" hidden></canvas>
 <button id="give_back">Give it back to the pilot</button>
@@ -29,6 +30,10 @@
   <button id="more_open" popovertarget="more">More</button>
 </header>
 
+<div id="lives" role="group" aria-label="Live cameras" hidden></div>
+<div id="hologram" role="region" aria-label="Hologram" hidden></div>
+<ol id="events" aria-hidden="true"></ol>
+
 <div id="more" popover>
   <button data-open="spawn">Add aircraft</button>
   <button data-open="scenario">Scenario</button>
@@ -39,6 +44,7 @@
   <button data-open="weather">Weather</button>
   <button id="blast">Explosion</button>
   <button data-open="picture">Picture in the sky</button>
+  <button data-open="effects_choice">Effects</button>
   <hr>
   <button id="record">Record</button>
   <button id="replay">Play recording</button>
@@ -56,7 +62,7 @@
 <aside id="panel" aria-label="Selected aircraft">
   <div id="nobody">Right-click an aircraft, here or in the list, for everything it can do. Hold Ctrl or Shift and click to choose several, and command them together.</div>
   <div id="picked" hidden>
-    <div class="head"><h2 id="who"></h2><button id="menu_open" title="Or right-click the aircraft">Orders</button></div>
+    <div class="head"><h2 id="who"></h2><div class="group"><button id="hologram_open" class="quiet" title="The aircraft in parts, and what each one is doing">Hologram</button><button id="menu_open" title="Or right-click the aircraft">Orders</button></div></div>
     <p id="task"></p>
     <ul id="troubles" aria-label="What is broken" hidden></ul>
     <div id="cockpit">
@@ -70,7 +76,7 @@
 <div id="menu" role="dialog" aria-labelledby="menu_who" tabindex="-1" hidden>
   <div class="head"><h2 id="menu_who"></h2><button id="menu_close" class="quiet" aria-label="Close the menu">✕</button></div>
   <div class="quick">
-    <button id="menu_fly">Fly it yourself</button><button id="menu_look">Look at it</button><button id="remove" class="quiet">Remove</button>
+    <button id="menu_fly">Fly it yourself</button><button id="menu_look">Look at it</button><button id="menu_hologram">Hologram</button><button id="remove" class="quiet">Remove</button>
   </div>
   <p id="menu_note" class="note" hidden></p>
   <div id="choices"></div>
@@ -191,6 +197,16 @@
     <div id="layers" role="group" aria-label="On the chart"></div>
     <p class="note">This browser remembers it.</p>
     <div class="row"><button value="cancel" formnovalidate class="quiet">Cancel</button><button value="ok">Show</button></div>
+  </form>
+</dialog>
+
+<dialog id="effects_choice">
+  <form method="dialog">
+    <h2>Effects</h2>
+    <div id="effects_on"></div>
+    <div id="effects_list" role="group" aria-label="Which effects"></div>
+    <p class="note">Everything they show is real: positions, events and systems of the simulation. A computer without a graphics card leaves out what it cannot keep up with.</p>
+    <div class="row"><button>Close</button></div>
   </form>
 </dialog>
 

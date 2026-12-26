@@ -205,7 +205,7 @@ export class Hologram {
         this.#spin += (4 + 26 * aircraft.instruments.throttle) * seconds;
         const { length, span } = model, size = Math.max(length, span), age = (now - this.#begin) / 1000, ease = this.#apart;
         // Close enough for what there is to see, which gets larger when it comes apart.
-        const { turn, tilt } = this.#look, far = size * (1.75 + 0.75 * ease) * Math.max(1, 1.25 / (w / h));
+        const { turn, tilt } = this.#look, far = size * (1.55 + 0.7 * ease) * Math.max(1, 1.25 / (w / h));
         const eye = new Vector3(Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), Math.cos(turn) * Math.cos(tilt)).multiplyScalar(far);
         const back = eye.clone().normalize(), right = new Vector3(0, 1, 0).cross(back).normalize(), up = back.clone().cross(right);
         const view = new Matrix4().makeBasis(right, up, back).setPosition(eye).invert(), f = 1 / Math.tan(0.31), near = size * 0.05, end = far + size * 3;
@@ -217,7 +217,7 @@ export class Hologram {
         gl.blendFunc(gl.ONE, gl.ONE);
         const flicker = 0.93 + 0.07 * Math.sin(now / 37) * Math.sin(now / 91), pulse = 0.65 + 0.35 * Math.sin(now / 160);
         const shared = { whole: whole.elements, eye: eye.toArray(), risen, middle: far, size };
-        this.#lines(this.floor.buffer, this.floor.count, { ...shared, risen: 1e9, model: new Matrix4().makeRotationY(-turn * 0.4).scale(new Vector3(size, size, size)).setPosition(0, -0.42 * size, 0).elements, colour: CYAN, strong: 0.22 * Math.min(1, age * 2) }, w, h);
+        this.#lines(this.floor.buffer, this.floor.count, { ...shared, risen: 1e9, model: new Matrix4().makeRotationY(-turn * 0.4).scale(new Vector3(size, size, size)).setPosition(0, -0.34 * size, 0).elements, colour: CYAN, strong: 0.22 * Math.min(1, age * 2) }, w, h);
         const anchors = new Map(), one = new Vector3(1, 1, 1);
         for (const p of model.parts) {
             const at = p.pivot.clone().addScaledVector(p.away, ease), way = new Quaternion(), scale = one.clone();

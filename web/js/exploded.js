@@ -93,13 +93,15 @@ function middle(faces) {
 
 // The edges where a face ends or the surface has a bend, and the faces themselves.
 function drawn(faces, long) {
-    const edges = new Map(), places = new Map(), lines = [], corners = [], least = 0.004 * long;
+    const edges = new Map(), places = new Map(), seen = new Set(), lines = [], corners = [], least = 0.004 * long;
     const idOf = p => { const key = p.map(v => Math.round(v * 500)).join(); if (!places.has(key)) places.set(key, places.size); return places.get(key); };
     for (const { points } of faces) {
         const n = normalOf(points);
         if (!n) continue;
         for (let i = 2; i < points.length; ++i) for (const p of [points[0], points[i - 1], points[i]]) corners.push(...p, ...n);
-        const ids = points.map(idOf);
+        const ids = points.map(idOf), face = [...ids].sort((x, y) => x - y).join();
+        if (seen.has(face)) continue; // some files have a face for each side
+        seen.add(face);
         points.forEach((p, i) => {
             const j = (i + 1) % points.length, [a, b] = [ids[i], ids[j]].sort((x, y) => x - y);
             if (a === b) return;

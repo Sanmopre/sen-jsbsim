@@ -169,9 +169,11 @@ export class World {
 
     get cameraAt() { return this.#camera.position; }
 
-    follow(name) {
+    // The camera stays with somebody. most: how far away it may be, m.
+    follow(name, most = Infinity) {
         this.through = null;
         this.#follow = name;
+        this.#look.away = Math.min(this.#look.away, most);
     }
 
     // Shows all of these aircraft at once.
@@ -200,6 +202,9 @@ export class World {
         this.glide(seconds, { at: { ...this.#look.at, alt: 0 }, turn: 0, tilt: 89.9 * RAD, away: 1.9e7 });
     }
 
+    // From so far away the aircraft would only cover the earth.
+    get #high() { return this.#glide?.dive && this.#seen.away > 1.2e6; }
+
     // How far a dive has come, from 0 to 1, or null.
     get diving() { return this.#glide?.dive ? Math.min(1, (performance.now() - this.#glide.begin) / this.#glide.ms) : null; }
 
@@ -209,20 +214,28 @@ export class World {
     }
 
     // For the tests and for a view that a link asks for.
-    set camera({ turn, tilt, away }) {
+    set camera(look) {
         this.#glide = null;
+        this.seen = look;
+    }
+
+    // The same, but the camera may still be on its way there.
+    set seen({ turn, tilt, away }) {
         Object.assign(this.#look, { turn: turn * RAD, tilt: tilt * RAD, away });
     }
 
     get centre() {
-        const { lat, lon } = this.#seen.at;
+        const { lat, lon } = this.#now.at;
         return { lat, lon };
     }
 
-    get away() { return this.#seen.away; }
+    get away() { return this.#now.away; }
 
     // How far the camera is tilted down, degrees: 90 from straight above.
-    get tilt() { return this.#seen.tilt / RAD; }
+    get tilt() { return this.#now.tilt / RAD; }
+
+    // What the view shows, also before the next picture.
+    get #now() { return this.#glide ? this.#seen : this.#look; }
 
     // Where the view is seen from: metres and degrees.
     get eye() {
@@ -310,7 +323,7 @@ export class World {
             // Far away the shape is drawn larger than life, so that its attitude can still be seen.
             plane.zoom = Math.max(1, (away * 0.036) / plane.shape.length);
             plane.group.scale.setScalar(plane.zoom);
-            plane.group.visible = !flat; // the symbol stands for it
+            plane.group.visible = !flat && !this.#high; // on the flat map the symbol stands for it
             plane.shape.update(aircraft.parts ?? [], aircraft.instruments.afterburner, seconds, aircraft.troubles);
             this.#ribbon(aircraft, plane, eye);
             this.#mast(plane);
@@ -804,7 +817,7 @@ export class World {
             label.classList.toggle('marked', !flat && this.marked === name);
             // Half of the aircraft in points of the window. Close up, the label goes above it instead of over its nose.
             const size = flat ? 0 : (plane.shape.length * plane.zoom * h) / 4 / Math.tan((this.#camera.fov / 2) * RAD) / this.#camera.position.distanceTo(plane.group.position);
-            plane.screen = place(label, plane.group.position, dx, dy - 0.6 * Math.max(0, size - 14), true);
+            plane.screen = place(label, plane.group.position, dx, dy - 0.6 * Math.max(0, size - 14), !this.#high);
             if (plane.screen) plane.screen.size = size;
         }
         for (const { lines, label } of this.#frusta.values()) place(label, lines.position, 8, 6, lines.visible);

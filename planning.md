@@ -159,6 +159,7 @@ keep flying their last task. The web page and the LLM use the same commands.
 - [x] 17. The ground from Iris. Tested with a stand-in for Iris; not yet tried with the real one
 - [x] 18. A person flies any aircraft, seen from behind, also in a mock fight
 - [x] 19. Failures: ten kinds, with fire and smoke on the page and for Iris. Not yet looked at in Iris itself
+- [x] 20. Effects: camera flights, target lock, live pictures, events on the map, a hologram of land and aircraft. Not yet tried on a real graphics card
 
 Not done: take-off and landing. Of the manoeuvres and tactics:
 
@@ -183,7 +184,7 @@ request GitHub runs the first part of them on a build (`test.yml`), and every en
 - **Survival tests** (`survival/...`) fly the same dangers from other starts and in other weather each time: the fight over Huelva, fights with
   little height, orders of every kind to every model, low over the ground, and fights in which one thing after the other breaks. Nobody may be lost. A failure names the number that repeats it.
 - **Commander tests** (`commander`) play both the fleet and the language model with stand-ins, so they are repeatable and free. They also
-  cover the short orders by radio.
+  cover the short orders by radio, the 3D models and how they come apart, and the predicted paths.
 - **End-to-end tests** (`e2e/...`) start the real program with the real configuration and connect from outside:
   - `fleet`: every aircraft has a complete `rpr.Aircraft`, its parts move, and the published movement is smooth for a receiver
     that extrapolates it (less than half a metre off). Flares come and go, and explosions and collisions arrive as events.
@@ -212,6 +213,7 @@ request GitHub runs the first part of them on a build (`test.yml`), and every en
   - `manoeuvres`: every figure by every model, every tactic, also against a guest, every display of a team with smoke, and a towed glider that is recorded and played.
   - `flying`: takes aircraft over with a gamepad, a joystick and the keyboard that the test plays, every model once, wins and loses a round, and takes a seat in the big fight.
   - `failures`: breaks things from the page, and checks what the pilot says, what the page shows and what Iris would get.
+  - `effects`: every effect with what it shows, the switch that turns them off, and a computer that is too slow for them.
   - `monkey`: 900 presses of anything on the page. `MONKEY=<number>` gives another order.
   - `display`: plays the show of the display team and watches that all seven stay close, fly on their back together, and never touch.
   - `huelva`: plays the scenario in about four minutes and watches all 23 aircraft: nobody gets closer than 15 m or

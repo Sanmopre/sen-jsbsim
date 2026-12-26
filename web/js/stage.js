@@ -58,7 +58,7 @@ void main() {
     colour.rgb *= 0.7 * (sky + max(0.0, dot(n, u_sun)) * vec3(1.0, 0.89, 0.72));
 #endif
 #ifdef LIT
-    colour.rgb = mix(colour.rgb, vec3(shape), u_heat); // in infrared all that is warm shines, whatever its colour
+    colour.rgb = mix(colour.rgb, vec3(0.36 * shape), u_heat); // in infrared all that is warm shines, whatever its colour
 #else
     colour.rgb = mix(colour.rgb, vec3(1.0), 0.8 * u_heat);
 #endif

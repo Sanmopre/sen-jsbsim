@@ -75,7 +75,7 @@ czm_material czm_getMaterial(czm_materialInput at) {
         vec2 knot = off * vec2(0.8, 1.0) + meshBegin;
         float net = max(line(knot.x, mesh, 0.6), line(knot.y, mesh, 0.6)), edge = land * exp(-abs(at.height - rise) / 60.0) * step(rise, 6000.0);
         ink = over(ink, vec3(0.012, 0.035, 0.05), 0.62 * glow);
-        ink = over(ink, mix(vec3(0.05, 0.42, 0.55), vec3(0.62, 0.96, 1.0), sqrt(tall)), glow * net * mix(0.07, 0.30 + 0.45 * tall, there));
+        ink = over(ink, mix(vec3(0.05, 0.42, 0.55), vec3(0.62, 0.96, 1.0), sqrt(tall)), glow * net * mix(0.05, 0.17 + 0.5 * tall, there));
         contour *= mix(1.0, 1.7 * there, glow);
         ink = over(ink, vec3(0.75, 1.0, 1.0), glow * 0.8 * edge);
     }
@@ -88,7 +88,7 @@ czm_material czm_getMaterial(czm_materialInput at) {
     }
     if (reveal < 3e7) {
         float far = length(vec3(side, p.z) - middle), front = (far - reveal) / reveal;
-        ink = over(ink, vec3(0.012, 0.024, 0.032), 0.9 * smoothstep(0.0, 0.25, front));
+        ink = over(ink, vec3(0.012, 0.024, 0.032), 0.6 * smoothstep(0.0, 0.25, front));
         ink = over(ink, vec3(0.55, 0.95, 1.0), 0.75 * exp(-pow(front / 0.018, 2.0)));
     }
     m.diffuse = ink.rgb;
@@ -159,7 +159,7 @@ export class Chart {
         uniforms.reveal = small ? 1e8 : Math.min(1e8, reveal);
         uniforms.glow = small ? 0 : glow;
         uniforms.rise = rise;
-        uniforms.mesh = stepOf(MESH, from / 111320 / 45);
+        uniforms.mesh = stepOf(MESH, from / 111320 / 75);
         Object.assign(uniforms.meshBegin, { x: (lon * 0.8) % uniforms.mesh, y: lat % uniforms.mesh });
         uniforms.beam = sweep && !small ? sweep.strong : 0;
         if (sweep) Object.assign(uniforms.sweep, { x: (((sweep.lon - lon + 540) % 360) - 180) * 111320 * Math.cos(lat * RAD), y: (sweep.lat - lat) * 111320, z: sweep.turn, w: sweep.reach });
