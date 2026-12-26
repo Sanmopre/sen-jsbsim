@@ -1,4 +1,4 @@
-// The release, started the way a person does. Needs APP, the folder of the release.
+// The release without its window, started the way a person does. Needs APP, the folder of the release.
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -15,7 +15,7 @@ async function play(env = {}) {
     const windows = process.platform === 'win32';
     const clean = windows ? { SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP, PATH: `${process.env.SystemRoot}\\System32` }
         : { HOME: process.env.HOME, PATH: '/usr/bin:/bin' };
-    const [program, args] = windows ? ['cmd.exe', ['/d', '/c', 'Play.bat', '--no-browser']] : [join(root, 'play'), ['--no-browser']];
+    const [program, args] = windows ? ['cmd.exe', ['/d', '/c', 'tools\\browser.bat', '--no-browser']] : [join(root, 'tools', 'browser.sh'), ['--no-browser']];
     const child = spawn(program, args, { cwd: root, env: { ...clean, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
     started.push(child);
     const it = { child, output: '', ended: new Promise(resolve => child.on('exit', resolve)) };

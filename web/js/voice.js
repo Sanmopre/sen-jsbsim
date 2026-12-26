@@ -1,16 +1,19 @@
 // Ears and a mouth for the page, both from the browser: speech recognition, and voices with the sounds of a radio around them.
+// The program with its own window has no speech recognition in its browser engine, and brings its own.
+import { Hearing } from './hearing.js';
 
-const Recognition = globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition;
+const inProgram = Boolean(globalThis.fleetApp);
+const Recognition = inProgram ? Hearing : globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition;
 
 const WHY = {
-    'not-allowed': 'The browser may not use the microphone. Allow it next to the address of the page.',
+    'not-allowed': inProgram ? 'Fleet may not use the microphone. Allow it in the settings of your computer.' : 'The browser may not use the microphone. Allow it next to the address of the page.',
     'service-not-allowed': 'The browser does not allow speech recognition here.',
     'audio-capture': 'There is no microphone.',
     network: 'The browser does not reach its service for speech. Try "Understand speech on this computer" in the settings of the radio.',
-    'language-not-supported': 'The browser does not know this language.',
+    'language-not-supported': 'This language is not understood here when spoken. You can write it.',
     'no-speech': 'Nothing was heard.',
 };
-const PATIENCE = 4000; // ms for the last words, after the button is let go
+const PATIENCE = Recognition?.patience ?? 4000; // ms for the last words, after the button is let go
 
 export class Ears {
     #now = null;
@@ -22,6 +25,9 @@ export class Ears {
 
     static get able() { return Boolean(Recognition); }
 
+    // Whether the program understands speech by itself, on this computer
+    static get own() { return inProgram; }
+
     get listening() { return Boolean(this.#now); }
 
     // names: words that are likely to come. local: on this computer, without a service on the internet.
@@ -31,6 +37,7 @@ export class Ears {
         ears.lang = language;
         ears.continuous = ears.interimResults = true;
         ears.maxAlternatives = 5;
+        if (inProgram) ears.names = names;
         if (local) {
             ears.processLocally = true;
             if (globalThis.SpeechRecognitionPhrase && 'phrases' in ears) ears.phrases = names.map(name => new globalThis.SpeechRecognitionPhrase(name, 5));
