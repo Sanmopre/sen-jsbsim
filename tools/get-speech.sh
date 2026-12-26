@@ -8,11 +8,12 @@ cd "$(dirname "$0")/.."
 mkdir -p .speech/new
 curl -fL --retry 3 -o .speech/new/speech.tar.bz2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$name.tar.bz2"
 echo "$sum  .speech/new/speech.tar.bz2" | sha256sum -c -
-case $(uname -s) in
-  MINGW* | MSYS*) tar="$SYSTEMROOT/System32/tar.exe" ;; # Git Bash has no bzip2
-  *) tar=tar ;;
-esac
-"$tar" -xf .speech/new/speech.tar.bz2 -C .speech/new
+# The tar of Windows waits forever for a bzip2 of its own, so in Git Bash this must be the tar of Git Bash, or Python.
+if command -v bzip2 > /dev/null; then
+  bzip2 -dc .speech/new/speech.tar.bz2 < /dev/null | tar -xf - -C .speech/new
+else
+  "$(command -v python3 || command -v python)" -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])' .speech/new/speech.tar.bz2 .speech/new
+fi
 mv ".speech/new/$name"/*.onnx .speech/
 mv ".speech/new/$name/tokens.txt" .speech/ # last, as it tells that all is there
 rm -r .speech/new

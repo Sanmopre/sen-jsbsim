@@ -47,6 +47,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: tools/get-sen.sh
+      - run: tools/get-speech.sh
+        timeout-minutes: 10
       - name: Build
         run: |
           sen=$(ls -d .sen/sen-*)
@@ -56,7 +58,6 @@ jobs:
       - run: npm ci --omit=dev --prefix commander
       - run: npm ci --prefix app
       - run: npm run pack --prefix app -- "${{ needs.version.outputs.version }}"
-      - run: tools/get-speech.sh
       - run: cpack --config build/CPackConfig.cmake -C Release
       - name: Unpack
         run: |

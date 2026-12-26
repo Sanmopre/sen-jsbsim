@@ -20,6 +20,7 @@ ones of [config/fleet.yaml](../config/fleet.yaml), where [each can be changed](#
 | `ig.env` | one for each camera, with its name | `iris.FreeView`, `iris.AttachView`, `iris.GimbalView` | The cameras that Iris shows |
 | `ig.env` | one for each sensor, with its name | `iris.ElectroOpticSensor`, `iris.InfraredSensor` | What the cameras see through |
 | `fleet.control` | `recordingManager` | `fleet.RecordingManager` | [Recording and playing](#recordings) |
+| `fleet.control` | `heightManager` | `fleet.HeightManager` | [Heights of the ground from files](web-page.md#heights-without-internet), for the page |
 
 ## Choosing the buses
 
@@ -48,9 +49,11 @@ Every bus is a setting of an object in [config/fleet.yaml](../config/fleet.yaml)
 | | `fleetBus` | in | `fleetManager`, for the page: the same as its `bus` | `fleet.control` |
 | | `commandBus` | in | `commandManager`, for the page: the same as its `bus` | `fleet.control` |
 | | `cameraBus` | in | `cameraManager`, for the page: the same as its `bus` | `fleet.control` |
+| | `heightBus` | in | `heightManager`, for the page: the same as its `bus` | `fleet.control` |
+| `heightManager` | `bus` | out | `heightManager` itself, which gives the page [heights from files](web-page.md#heights-without-internet) | `fleet.control` |
 
-- The web page, the commander and `tools/play.js` need no settings of their own. They read `fleetBus`, `commandBus` and
-  `cameraBus` from `buses.json`, which is served with the page, and the other buses from `fleetManager`.
+- The web page, the commander and `tools/play.js` need no settings of their own. They read `fleetBus`, `commandBus`,
+  `cameraBus` and `heightBus` from `buses.json`, which is served with the page, and the other buses from `fleetManager`.
 - `aircraftBus` and `entityBus` have to differ, and so do `contactBus` and `platformBus`: both have objects of the same names.
 - Iris has the buses that it listens to in its own configuration. Change them there too.
 
