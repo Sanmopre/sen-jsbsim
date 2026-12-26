@@ -55,6 +55,11 @@ build:
         fleetBus: my.manager
         commandBus: my.commands
         cameraBus: my.cameras
+        heightBus: my.heights
+      - class: fleet.HeightManagerImpl
+        name: heightManager
+        bus: my.heights
+        folder: heights
 
   - name: traffic
     freqHz: 30
