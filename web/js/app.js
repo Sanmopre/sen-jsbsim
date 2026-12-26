@@ -2,6 +2,7 @@
 import { CameraPanel } from './cameras.js';
 import { Fleet } from './fleet.js';
 import { World } from './world.js';
+import { LAYERS, layers, setLayer } from './chart.js';
 import { kindOf, troublesOf } from './catalog.js';
 import { Flying } from './flying.js';
 import { choice, setChoice } from './ground.js';
@@ -18,7 +19,7 @@ const SCENARIOS = { huelva, display };
 
 const $ = id => document.getElementById(id);
 const fleet = new Fleet(new URLSearchParams(location.search).get('sen') ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`, { page: new URL('.', location.href), rateHz: 30 });
-const world = new World($('view'), $('labels'), fleet);
+const world = new World($('view'), $('chart'), $('labels'), fleet);
 const selected = world.selected;
 const rows = new Map();
 
@@ -393,6 +394,14 @@ function aboutGround() {
 }
 groundForm.source.onchange = aboutGround;
 
+// What the chart shows, at once.
+$('layers').append(...Object.entries(LAYERS).map(([key, text]) => {
+    const label = document.createElement('label'), box = Object.assign(document.createElement('input'), { type: 'checkbox', name: `layer_${key}`, checked: layers[key] });
+    box.onchange = () => setLayer(key, box.checked);
+    label.append(text, ' ', box);
+    return label;
+}));
+
 function prepareGround() {
     for (const key of ['source', 'tiles', 'token']) groundForm[key].value = choice[key];
     aboutGround();
@@ -414,6 +423,19 @@ $('blast').onclick = () => app.place('Click on the ground to set off an explosio
     const reply = await fleet.detonate(at.lat, at.lon, world.heightAt(at) / 0.3048);
     if (!reply.accepted) tell('Explosion', reply.message);
 });
+
+// What lies under the mouse.
+let mouse = null;
+$('view').addEventListener('pointermove', e => { mouse = e.pointerType === 'touch' ? null : [e.clientX, e.clientY]; });
+$('view').addEventListener('pointerleave', () => { mouse = null; });
+setInterval(() => {
+    const at = mouse && !app.paused && world.chart.read(...mouse), { feet } = world.chart;
+    write($('read_place'), at ? at.place : '');
+    write($('read_height'), at ? at.height : '');
+    write($('read_from'), at ? at.from : '');
+    write($('read_lines'), feet ? `Lines every ${feet} ft` : '');
+    write($('read_clock'), `${new Date().toISOString().slice(11, 19)} Z`);
+}, 250);
 
 // ---- cameras for Iris ----
 
@@ -715,7 +737,8 @@ setInterval(() => {
     write($('link'), `${fleet.aircraft.size} aircraft, wind ${windKt ? `${Math.round(windFromDeg)}° ${Math.round(windKt)} kt` : 'calm'}${fleet.terrain.connected ? ', ground from Iris' : ''}`);
 }, 100);
 
-world.places(new URL('../data/places.json', import.meta.url));
+world.chart.load(new URL('../data/places.json', import.meta.url), new URL('../data/navigation.json.gz', import.meta.url))
+    .catch(error => tell('Chart', `airports and beacons are missing: ${error.message}`));
 if (choice.source !== 'relief') showGround();
 (function frame(now) {
     if (!app.paused) world.draw(now);

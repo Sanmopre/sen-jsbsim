@@ -4,7 +4,7 @@ import { Cesium } from './cesium.js';
 
 const { Cartographic, Cesium3DTileset, Credit, CustomHeightmapTerrainProvider, Event, ImageryLayer, Ion, IonImageryProvider, WebMercatorTilingScheme, createWorldImageryAsync, createWorldTerrainAsync } = Cesium;
 const ELEVATION = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium';
-const CREDIT = 'Relief: Mapzen Terrain Tiles on AWS (SRTM, EU-DEM, GMTED, ETOPO1 and others). Land: Natural Earth.';
+const CREDIT = 'Relief: Mapzen Terrain Tiles on AWS (SRTM, EU-DEM, GMTED, ETOPO1 and others). Land and borders: Natural Earth. Airports and beacons: OurAirports, not for navigation.';
 const PIXELS = 256, GRID = 65, DEEPEST = 12, KEEP = 150, AT_ONCE = 24;
 const BELOW = -500; // m, where the plain map lies under tiles, so that it only shows where they end
 const AROUND = 2 * Math.PI * 6378137;
@@ -66,6 +66,11 @@ export class Ground {
         return this.#scene.globe.tilesLoaded && (this.#tileset?.tilesLoaded ?? true);
     }
 
+    // The highest points around a place, m: one for each square of a size that fits a view from so far away. Only the relief knows them.
+    peaks(centre, reach, away) {
+        return this.source === 'relief' ? this.#relief.peaks(centre, reach, away) : [];
+    }
+
     #clear() {
         if (this.#tileset) this.#scene.primitives.remove(this.#tileset); // which destroys it
         this.#tileset = null;
@@ -94,7 +99,8 @@ export class Ground {
         IonImageryProvider._endpointCache = {}; // it would remember a refusal, also after the token or the internet is right
         const [terrain, imagery] = await Promise.all([createWorldTerrainAsync({ requestVertexNormals: true, requestWaterMask: true }), createWorldImageryAsync()]);
         return () => {
-            this.#scene.imageryLayers.add(new ImageryLayer(imagery));
+            // Dark and without colours, so that it stays a chart.
+            this.#scene.imageryLayers.add(new ImageryLayer(imagery, { saturation: 0, brightness: 0.42, contrast: 1.15 }));
             this.#scene.terrainProvider = terrain;
         };
     }
@@ -118,6 +124,7 @@ class Relief {
     #loading = 0;
     #any = false;
     #offline = false;
+    #peaks = new Map(); // the highest point known in a tile, by its key: { h, u, v }, with u and v in Web Mercator from 0 to 1
 
     getTileCredits() { return undefined; }
     pickFeatures() { return undefined; }
@@ -144,6 +151,36 @@ class Relief {
             }
             return grid;
         });
+    }
+
+    peaks({ lat, lon }, reach, away) {
+        const z = Math.max(1, Math.min(DEEPEST + 1, Math.round(Math.log2((AROUND * Math.cos((lat * Math.PI) / 180)) / away / 0.22)))), n = 2 ** z;
+        const u = (lon + 180) / 360, v = mercator(lat), wide = Math.min(6 / n, reach / (AROUND * Math.cos((lat * Math.PI) / 180))), found = [];
+        for (let y = Math.max(0, Math.floor((v - wide) * n)); y <= Math.min(n - 1, (v + wide) * n); ++y) {
+            for (let x = Math.floor((u - wide) * n); x <= (u + wide) * n; ++x) {
+                const p = this.#peaks.get(`${z}/${(x + n) % n}/${y}`);
+                // At the edge of its square it is only the side of something higher.
+                if (!p || p.h < 60 || [p.u, p.v].some(k => Math.abs((((k * n) % 1) - 0.5)) > 0.48)) continue;
+                found.push({ kind: 'peak', lat: (Math.atan(Math.sinh(Math.PI * (1 - 2 * p.v))) * 180) / Math.PI, lon: p.u * 360 - 180, ft: p.h / 0.3048 });
+            }
+        }
+        return found.sort((a, b) => b.ft - a.ft);
+    }
+
+    // Keeps the highest point of each quarter of a tile, also for the larger tiles around it.
+    #findPeaks(heights, z, x, y) {
+        const half = PIXELS / 2;
+        for (let q = 0; q < 4; ++q) {
+            const left = (q % 2) * half, top = (q >> 1) * half;
+            let best = top * PIXELS + left;
+            for (let j = top; j < top + half; ++j) for (let i = left; i < left + half; ++i) if (heights[j * PIXELS + i] > heights[best]) best = j * PIXELS + i;
+            const peak = { h: heights[best], u: (x + ((best % PIXELS) + 0.5) / PIXELS) / 2 ** z, v: (y + (Math.floor(best / PIXELS) + 0.5) / PIXELS) / 2 ** z };
+            for (let level = z + 1; level > 0; --level) {
+                const key = `${level}/${Math.floor(peak.u * 2 ** level)}/${Math.floor(peak.v * 2 ** level)}`;
+                if (this.#peaks.get(key)?.h >= peak.h) break;
+                this.#peaks.set(key, peak);
+            }
+        }
     }
 
     #tile(z, x, y) {
@@ -178,6 +215,8 @@ class Relief {
         const lat = Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / 2 ** z)));
         const heights = paintRelief(image, (AROUND * Math.cos(lat)) / 2 ** z / PIXELS);
         pen.putImageData(image, 0, 0);
+        await drawBorders(pen, z, x, y);
+        this.#findPeaks(heights, z, x, y);
         return { canvas, heights };
     }
 }
@@ -191,30 +230,26 @@ async function fetchPicture(url) {
     }
 }
 
-// Colour by height, metres: lowland, hills, mountains, snow.
-const TINTS = [[0, 122, 138, 92], [120, 116, 136, 86], [700, 112, 130, 82], [1500, 122, 124, 92], [2100, 138, 130, 116], [2700, 190, 190, 190], [3300, 240, 243, 246]];
+// The land as on the screens of a command centre: dark, a little lighter the higher it is. Lines and numbers tell the heights.
+const LOW = [15, 24, 31], HIGH = [48, 63, 72], TOP = 3500, SEA = [7, 14, 21], COAST = [66, 112, 124];
 
 // Turns the encoded heights of an elevation tile into a shaded picture, in place, and returns the heights.
 function paintRelief({ data }, metres) {
     const h = new Float32Array(PIXELS * PIXELS);
     for (let i = 0; i < h.length; ++i) h[i] = data[4 * i] * 256 + data[4 * i + 1] + data[4 * i + 2] / 256 - 32768;
+    fillPools(h);
     const strength = Math.min(2.2, 1 + metres / 400);
     for (let y = 0, i = 0; y < PIXELS; ++y) {
         for (let x = 0; x < PIXELS; ++x, ++i) {
-            let r, g, b;
-            if (h[i] <= 0) {
-                const deep = Math.min(1, -h[i] / 3000) ** 0.5;
-                r = 58 - 34 * deep; g = 100 - 46 * deep; b = 124 - 42 * deep;
-            } else {
-                let k = 0;
-                while (k < TINTS.length - 2 && h[i] > TINTS[k + 1][0]) ++k;
-                const a = TINTS[k], c = TINTS[k + 1], f = Math.min(1, (h[i] - a[0]) / (c[0] - a[0]));
+            let [r, g, b] = SEA;
+            if (h[i] > 0) {
+                const f = Math.min(1, h[i] / TOP) ** 0.7;
                 // Light from the north-west, 45 degrees up.
                 const w = x ? -1 : 0, e = x < PIXELS - 1 ? 1 : 0, u = y ? -PIXELS : 0, d = y < PIXELS - 1 ? PIXELS : 0;
                 const sx = ((h[i + e] - h[i + w]) / ((e - w) * metres)) * strength, sy = ((h[i + d] - h[i + u]) / (((d - u) / PIXELS) * metres)) * strength;
                 const light = Math.max(0.25, (sx * 0.5 + sy * 0.5 + 0.7071) / Math.sqrt(sx * sx + sy * sy + 1) / 0.7071);
-                const shade = 0.35 + 0.65 * Math.min(1.5, light);
-                r = (a[1] + (c[1] - a[1]) * f) * shade; g = (a[2] + (c[2] - a[2]) * f) * shade; b = (a[3] + (c[3] - a[3]) * f) * shade;
+                const shade = 0.62 + 0.38 * Math.min(1.6, light), coast = h[i + w] <= 0 || h[i + e] <= 0 || h[i + u] <= 0 || h[i + d] <= 0;
+                [r, g, b] = coast ? COAST : LOW.map((c, k) => (c + (HIGH[k] - c) * f) * shade);
             }
             data[4 * i] = r; data[4 * i + 1] = g; data[4 * i + 2] = b; data[4 * i + 3] = 255;
         }
@@ -222,20 +257,39 @@ function paintRelief({ data }, metres) {
     return h;
 }
 
-// ---- without internet: land, sea and borders from a file ----
+// Raises the many small holes that lie below the sea in flat land: they are marshes and errors, not coasts.
+function fillPools(h) {
+    const seen = new Uint8Array(h.length);
+    for (let start = 0; start < h.length; ++start) {
+        if (h[start] > 0 || seen[start]) continue;
+        const pool = [start];
+        let edge = false;
+        seen[start] = 1;
+        for (let k = 0; k < pool.length; ++k) {
+            const i = pool[k], x = i % PIXELS;
+            if (x === 0 || x === PIXELS - 1 || i < PIXELS || i >= h.length - PIXELS) edge = true;
+            for (const [on, j] of [[x > 0, i - 1], [x < PIXELS - 1, i + 1], [i >= PIXELS, i - PIXELS], [i < h.length - PIXELS, i + PIXELS]])
+                if (on && !seen[j] && h[j] <= 0) seen[j] = pool.push(j) && 1;
+        }
+        if (!edge && pool.length < 400) for (const i of pool) h[i] = 0.5;
+    }
+}
 
-let countries;
+// ---- land, sea and borders from a file ----
+
+let atlas;
+const countries = () => (atlas ??= fetch(new URL('../data/countries-50m.json', import.meta.url)).then(r => r.json()).then(outlines));
+const outside = (box, n, x, y) => box[0] * n > x + 1 || box[2] * n < x || box[1] * n > y + 1 || box[3] * n < y;
 
 async function paintMap(pen, z, x, y) {
-    countries ??= fetch(new URL('../data/countries-50m.json', import.meta.url)).then(r => r.json()).then(outlines);
     const n = 2 ** z;
-    pen.fillStyle = '#34586b';
+    pen.fillStyle = `rgb(${SEA})`;
     pen.fillRect(0, 0, PIXELS, PIXELS);
-    pen.fillStyle = '#76865c';
-    pen.strokeStyle = '#d8d2b0';
+    pen.fillStyle = `rgb(${LOW})`;
+    pen.strokeStyle = `rgb(${COAST})`;
     pen.lineWidth = 1;
-    for (const { rings, box } of await countries) {
-        if (box[0] * n > x + 1 || box[2] * n < x || box[1] * n > y + 1 || box[3] * n < y) continue;
+    for (const { rings, box } of (await countries()).lands) {
+        if (outside(box, n, x, y)) continue;
         pen.beginPath();
         for (const ring of rings) {
             ring.forEach(([u, v], i) => pen[i ? 'lineTo' : 'moveTo']((u * n - x) * PIXELS, (v * n - y) * PIXELS));
@@ -246,7 +300,26 @@ async function paintMap(pen, z, x, y) {
     }
 }
 
-// The polygons of a TopoJSON file, in Web Mercator from 0 to 1.
+// The borders between countries, on top of a relief.
+async function drawBorders(pen, z, x, y) {
+    const n = 2 ** z;
+    pen.strokeStyle = 'rgb(196 170 112 / .6)';
+    pen.lineWidth = 1.2;
+    pen.setLineDash([7, 3, 1.5, 3]);
+    for (const { line, box } of (await countries()).borders) {
+        if (outside(box, n, x, y)) continue;
+        pen.beginPath();
+        line.forEach(([u, v], i) => pen[i ? 'lineTo' : 'moveTo']((u * n - x) * PIXELS, (v * n - y) * PIXELS));
+        pen.stroke();
+    }
+}
+
+const boxOf = line => {
+    const us = line.map(p => p[0]), vs = line.map(p => p[1]);
+    return [Math.min(...us), Math.min(...vs), Math.max(...us), Math.max(...vs)];
+};
+
+// The countries of a TopoJSON file and the borders that two of them share, in Web Mercator from 0 to 1.
 function outlines(topology) {
     const { scale: [sx, sy], translate: [tx, ty] } = topology.transform;
     const arcs = topology.arcs.map(arc => {
@@ -254,10 +327,11 @@ function outlines(topology) {
         return arc.map(([dx, dy]) => [((x += dx) * sx + tx + 180) / 360, mercator(Math.max(-85, Math.min(85, (y += dy) * sy + ty)))]);
     });
     const ringOf = list => list.flatMap(i => (i < 0 ? arcs[~i].toReversed() : arcs[i]));
-    return topology.objects.countries.geometries
-        .flatMap(g => (g.type === 'Polygon' ? [g.arcs] : g.type === 'MultiPolygon' ? g.arcs : []))
-        .map(polygon => {
-            const rings = polygon.map(ringOf), us = rings[0].map(p => p[0]), vs = rings[0].map(p => p[1]);
-            return { rings, box: [Math.min(...us), Math.min(...vs), Math.max(...us), Math.max(...vs)] };
-        });
+    const polygons = topology.objects.countries.geometries.flatMap(g => (g.type === 'Polygon' ? [g.arcs] : g.type === 'MultiPolygon' ? g.arcs : []));
+    const users = new Map();
+    for (const i of polygons.flat(2)) users.set(i < 0 ? ~i : i, (users.get(i < 0 ? ~i : i) ?? 0) + 1);
+    return {
+        lands: polygons.map(polygon => { const rings = polygon.map(ringOf); return { rings, box: boxOf(rings[0]) }; }),
+        borders: arcs.filter((_, i) => users.get(i) > 1).map(line => ({ line, box: boxOf(line) })),
+    };
 }

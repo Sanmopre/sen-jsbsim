@@ -148,6 +148,46 @@ test('the flat map shows a symbol for every aircraft where it is, and takes clic
     await page.waitForFunction(() => !document.querySelector('#labels .symbol') && /viper1 {2}\d+ kt/.test(document.querySelector('#labels').textContent));
 });
 
+test('the chart: airports and beacons, what is under the mouse, and layers that can be switched off', async () => {
+    await page.waitForFunction(() => fleetPage.world.earth);
+    await page.evaluate(() => {
+        const { world } = fleetPage;
+        fleetPage.setView('flat', null);
+        world.follow(null);
+        world.begin(47.26, 11.36); // Innsbruck
+        world.camera = { turn: 0, tilt: 89.9, away: 60000 };
+    });
+    // The card of the airport opens at a click, and closes at the next one elsewhere.
+    const click = async (lat, lon) => {
+        const { x, y } = await page.evaluate(at => { const { world } = fleetPage; world.draw(performance.now()); return world.project(world.earth.at(...at)); }, [lat, lon]);
+        await page.mouse.click(x, y);
+    };
+    const card = page.locator('#labels .fix');
+    for (let i = 0; i < 20 && !await card.isVisible(); ++i) { await click(47.2602, 11.344); await sleep(0.7); }
+    assert.match(await card.textContent(), /LOWI +Innsbruck Airport.*47°15\.\d′N 011°20\.\d′E, 1,9\d\d ft.*RWY 08\/26 +6,5\d\d × 148 ft.*TWR +120\.100/);
+    await shot('chart');
+    await page.waitForFunction(() => /^47°1\d\.\d′N 011°2\d\.\d′E$/.test(document.querySelector('#read_place').textContent));
+    assert.match(await page.locator('#read_height').textContent(), /^\d+ ft$/);
+    await click(47.2, 11.55);
+    await page.waitForFunction(() => document.querySelector('#labels .fix').hidden);
+    // Without its layer there is nothing to click on, also after the page is loaded again.
+    await more(page, 'Ground');
+    await page.getByLabel('Airports').uncheck();
+    await page.getByLabel('Height lines').uncheck();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('#read_lines').textContent === '');
+    await sleep(1);
+    await click(47.2602, 11.344);
+    await sleep(1);
+    assert.equal(await card.isVisible(), false);
+    await page.reload();
+    await page.waitForFunction(() => document.querySelectorAll('#list button').length === 5);
+    await more(page, 'Ground');
+    assert.equal(await page.getByLabel('Airports').isChecked(), false);
+    for (const name of ['Airports', 'Height lines']) await page.getByLabel(name).check();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+});
+
 test('the ground can come from a tileset.json', async () => {
     await pick(page, 'viper1');
     assert.equal(await heightUnder('viper1'), 0);
@@ -191,7 +231,7 @@ test('Cesium from the internet, and one\'s own tiles when that fails', async () 
     const picture = Buffer.from(await page.evaluate(() => {
         const canvas = document.createElement('canvas'), pen = canvas.getContext('2d');
         canvas.width = canvas.height = 256;
-        pen.fillStyle = '#2020f0';
+        pen.fillStyle = '#40d040';
         pen.fillRect(0, 0, 256, 256);
         return canvas.toDataURL('image/png').split(',')[1];
     }), 'base64');
@@ -210,7 +250,7 @@ test('Cesium from the internet, and one\'s own tiles when that fails', async () 
     for (let i = 0; i < 40 && Math.abs(await heightUnder('viper1') - METRES) > 5; ++i) await sleep(0.5);
     assert.ok(Math.abs(await heightUnder('viper1') - METRES) < 5, `${await heightUnder('viper1')} m`);
     const [r, g, b] = await colour();
-    assert.ok(b > 200 && r < 80 && g < 80, `${[r, g, b]}`);
+    assert.ok(Math.max(r, g, b) - Math.min(r, g, b) < 12 && r > 20 && r < 110, `dark and without colour, not ${[r, g, b]}`);
     assert.match(await page.locator('#credit').textContent(), /By Cesium/);
     await shot('online');
     await choose('relief');

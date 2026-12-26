@@ -86,10 +86,15 @@ export async function play(fleet, say, pause, { fightSeconds = 200, flyPastSecon
 
     // The fight begins when the two sides are about to meet.
     const where = name => { const i = fleet.aircraft.get(name).instruments; return { lat: i.latitudeDeg, lon: i.longitudeDeg }; };
-    const met = () => distanceBetween(where('lince1'), where('toro1')) < 14000;
+    // Whoever is left: a person who flies in the middle of a formation may have collided with somebody.
+    const left = colour => team(colour).filter(name => fleet.aircraft.has(name));
+    const met = () => {
+        const [ours, theirs] = [left('blue')[0], left('red')[0]];
+        return !ours || !theirs || distanceBetween(where(ours), where(theirs)) < 14000;
+    };
     for (let waited = 0; !met() && waited < 150; ++waited) await pause(1);
     say('The teams meet: fourteen against five, everybody after somebody\'s tail');
-    const blue = team('blue'), red = team('red');
+    const blue = left('blue'), red = left('red');
     await each(blue, name => order(name, 'mockFight', red));
     await each(red, name => order(name, 'mockFight', blue));
 
