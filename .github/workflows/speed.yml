@@ -19,6 +19,6 @@ jobs:
           echo "APP=$(cd "$app" && pwd -W)" >> "$GITHUB_ENV"
           npm ci --prefix tests
           cp app/main.js app/preload.cjs "$(dirname "$(find "$app" -name mouth.js)")/"
-          sed -i 's/PRIORITY_ABOVE_NORMAL/PRIORITY_${{ matrix.priority }}/' "$(find "$app" -name main.js -path '*app*' -not -path '*node_modules*')"
+          sed -i 's/PRIORITY_ABOVE_NORMAL/PRIORITY_${{ matrix.priority }}/' "$app/app/resources/app/main.js"
           cp -r web/. "$app/web/"
       - run: node --test tests/e2e/window.trace.js; node --test tests/e2e/window.trace.js
