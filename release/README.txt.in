@@ -2,13 +2,14 @@ Fleet @PROJECT_VERSION@
 ===========
 
 A fleet of remote-controlled aircraft, flown by JSBSim and published on sen.
-Nothing has to be installed: sen, JSBSim, Node and all libraries are in this folder.
+Nothing has to be installed: sen, JSBSim and all libraries are in this folder.
 
 Start
   @START_HINT@
-  The page opens in the browser: http://127.0.0.1:8080/fleet/ (another port if 8080 is taken; the window says which).
+  F11 fills the screen, F5 loads the page again.
   "Scenario > Play" starts the mock fight over Huelva.
   Closing the window stops the fleet.
+  In your browser instead: start browser.bat (Windows) or browser.sh (Linux) in the folder tools.
 
 Recordings
   "Record" in the page writes to the folder recordings. "Play recording" plays any sen recording from its folder.

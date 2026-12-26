@@ -30,7 +30,7 @@ Write one of these as `use` in [config/commander.json](../config/commander.json)
 | `lmstudio` | One on your computer, in [LM Studio](https://lmstudio.ai) | Nothing else |
 | `other` | Any with an API like the chat completions of OpenAI: llama.cpp, vLLM, or a service on the internet | Its `url` and `model` |
 
-In a [release](../README.md#download-and-play), `Play.bat` or `./play` then starts the commander too, as long as the key is there if one is
+In a [release](../README.md#download-and-play), `Fleet.exe` or `./fleet` then starts the commander too, as long as the key is there if one is
 needed. In the repository start it yourself, next to the fleet:
 
 ```sh

@@ -1,5 +1,7 @@
 # The release: one folder with everything the fleet needs at run time, so that nobody has to install anything.
 #   npm ci --omit=dev --prefix commander
+#   npm ci --prefix app && npm run pack --prefix app
+#   tools/get-speech.sh
 #   cmake --install build --prefix <folder>      the folder
 #   cpack --config build/CPackConfig.cmake       the zip (Windows) or tar.gz (Linux)
 get_filename_component(sen_root "${sen_DIR}/../.." ABSOLUTE)
@@ -35,17 +37,39 @@ elseif(UNIX)
   endforeach()
 endif()
 
-# Node, for the launcher and the commander.
+# The window: Electron with our files, which app/pack.js puts into build/app, and a small program in the top folder that starts it.
+# It also has the Node that runs the commander. The program sits in a folder of its own, as it comes with some twenty files.
+if(WIN32)
+  add_executable(launcher WIN32 ${root}/app/launcher.cpp ${root}/app/launcher.rc)
+  string(REPLACE "." "," version_numbers ${PROJECT_VERSION}.0)
+  target_compile_definitions(launcher PRIVATE UNICODE $<$<COMPILE_LANGUAGE:RC>:FLEET_VERSION=${version_numbers}>)
+  set_target_properties(launcher PROPERTIES OUTPUT_NAME Fleet MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+else()
+  add_executable(launcher ${root}/app/launcher.cpp)
+  # File managers take a position-independent program for a library and do not start it.
+  set_target_properties(launcher PROPERTIES OUTPUT_NAME fleet POSITION_INDEPENDENT_CODE OFF)
+  target_link_options(launcher PRIVATE -no-pie -static)
+endif()
+install(TARGETS launcher RUNTIME DESTINATION .)
+install(CODE "if(NOT EXISTS \"${CMAKE_BINARY_DIR}/app\")
+  message(FATAL_ERROR \"Run npm ci --prefix app and npm run pack --prefix app first\")
+endif()
+if(NOT EXISTS \"${root}/.speech/tokens.txt\")
+  message(FATAL_ERROR \"Run tools/get-speech.sh first\")
+endif()")
+install(DIRECTORY ${CMAKE_BINARY_DIR}/app DESTINATION . USE_SOURCE_PERMISSIONS)
+install(DIRECTORY ${root}/.speech/ DESTINATION speech)
+
+# The license of Node. Those of Electron and Chromium are in the folder app.
 find_program(NODE node REQUIRED)
 execute_process(COMMAND ${NODE} -p process.execPath OUTPUT_VARIABLE node_file OUTPUT_STRIP_TRAILING_WHITESPACE)
 file(TO_CMAKE_PATH "${node_file}" node_file)
-install(PROGRAMS ${node_file} DESTINATION bin)
 get_filename_component(node_folder ${node_file} DIRECTORY)
 find_file(NODE_LICENSE LICENSE PATHS ${node_folder} ${node_folder}/.. NO_DEFAULT_PATH REQUIRED)
 
 # The same folders as in the repository, so that the same configuration works.
 install(DIRECTORY ${root}/config ${root}/models ${root}/web DESTINATION .)
-install(FILES ${root}/tools/package.json ${root}/tools/play.js start.js DESTINATION tools)
+install(FILES ${root}/tools/package.json ${root}/tools/play.js DESTINATION tools)
 install(DIRECTORY ${root}/submodules/jsbsim/aircraft ${root}/submodules/jsbsim/engine ${root}/submodules/jsbsim/systems
   DESTINATION submodules/jsbsim)
 install(CODE "if(NOT EXISTS \"${root}/commander/node_modules\")
@@ -59,18 +83,19 @@ install(FILES ${sen_root}/LICENSE.txt DESTINATION licenses RENAME sen.txt)
 install(DIRECTORY ${sen_root}/foss_licenses/ DESTINATION licenses/sen)
 install(FILES ${root}/submodules/jsbsim/COPYING DESTINATION licenses RENAME JSBSim.txt)
 install(FILES ${NODE_LICENSE} DESTINATION licenses RENAME Node.txt)
+install(FILES ${root}/licenses/speech.txt DESTINATION licenses)
 
 if(WIN32)
-  set(START_HINT "Double-click Play.bat. If Windows warns about an unknown publisher: More info > Run anyway.")
+  set(START_HINT "Double-click Fleet.exe. If Windows warns about an unknown publisher: More info > Run anyway.")
   configure_file(README.txt.in README.txt @ONLY NEWLINE_STYLE WIN32)
-  configure_file(Play.bat Play.bat @ONLY NEWLINE_STYLE WIN32)
-  install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/Play.bat DESTINATION .)
+  configure_file(browser.bat browser.bat @ONLY NEWLINE_STYLE WIN32)
+  install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/browser.bat DESTINATION tools)
   set(CPACK_GENERATOR ZIP)
   set(platform windows-x64)
 else()
-  set(START_HINT "Run ./play in a terminal, or right-click play > Run as a Program. Needs glibc 2.35 (Ubuntu 22.04) or later.")
+  set(START_HINT "Double-click fleet, or run ./fleet in a terminal. Needs a desktop and glibc 2.35 (Ubuntu 22.04) or later.")
   configure_file(README.txt.in README.txt @ONLY)
-  install(PROGRAMS play DESTINATION .)
+  install(PROGRAMS browser.sh DESTINATION tools)
   set(CPACK_GENERATOR TGZ)
   set(platform linux-x64)
 endif()

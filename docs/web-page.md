@@ -382,13 +382,14 @@ They open with **Settings** at the bottom left:
 ![The settings of the radio](images/radio-settings.jpg)
 
 - **Voices** switches the voices of the pilots off and on.
-- **You speak:** the language that the browser listens for. The short orders are English; the commander takes the others.
-- **Understand speech on this computer:** without it, the browser sends what you say to its own speech service, Google's for Chrome. With it,
+- **You speak:** the language that you speak. The window of a release understands English, Spanish, German and French. The short orders are English; the commander takes the others.
+- **Understand speech on this computer:** the window of a release always does, and nothing leaves your computer. In a browser, without it, the browser sends what you say to its own speech service, Google's for Chrome. With it,
   nothing leaves your computer. The browser downloads the language the first time. Where it cannot do that, the setting is grey.
 - **Crackle of the radio:** the click and hiss around each call.
 
 ### If nobody hears you
 
+- In the window, the first order takes a few seconds longer. It gets the names of the aircraft right more often when you say them slowly.
 - The browser asks for the microphone the first time. If you said no, allow it next to the address of the page.
 - A grey **Hold to talk** means that this browser does not understand speech. Chrome and Edge do. Writing works everywhere.
 - The microphone only works on `localhost` and `https` addresses, so not on the page of another computer.

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fleet</title>
+<style>
+body { margin: 0; height: 100vh; display: grid; place-content: center; justify-items: center; gap: 18px; color: #fff; background: #111a22; font: 15px/1.5 system-ui, "Segoe UI", sans-serif; }
+img { width: 72px; }
+h1 { margin: 0; font-size: 20px; }
+p { margin: 0; opacity: .75; }
+pre { max-width: 84vw; max-height: 50vh; overflow: auto; margin: 0; padding: 14px 18px; border-radius: 14px; background: #1b2731; font-size: 12px; white-space: pre-wrap; user-select: text; }
+[hidden] { display: none; }
+</style>
+</head>
+<body>
+<img src="icon.png" alt="">
+<h1 id="title">Fleet</h1>
+<p id="note" role="status">Starting the aircraft</p>
+<pre id="lines" hidden></pre>
+<script>
+// main.js calls this when the fleet stops by itself.
+globalThis.stopped = (lines, log) => {
+    document.getElementById('title').textContent = 'The fleet has stopped';
+    document.getElementById('note').textContent = `The last it said is below. All of it is in ${log}`;
+    Object.assign(document.getElementById('lines'), { textContent: lines, hidden: false });
+};
+</script>
+</body>
+</html>

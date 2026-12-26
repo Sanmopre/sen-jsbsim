@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
 project(sen-jsbsim VERSION 0.0.4 LANGUAGES C CXX)
+if(WIN32)
+  enable_language(RC) # the icon of the program
+endif()
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)

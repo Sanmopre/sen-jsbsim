@@ -1,4 +1,0 @@
-#!/bin/sh
-# Starts the fleet and opens its page in the browser.
-here=$(dirname "$(readlink -f "$0")")
-LD_LIBRARY_PATH="$here/lib" exec "$here/bin/node" "$here/tools/start.js" "$@"

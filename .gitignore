@@ -6,4 +6,5 @@ setup.sh
 /dist/
 node_modules/
 .sen/
+.speech/
 /recordings/
