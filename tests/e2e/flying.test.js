@@ -67,6 +67,8 @@ test('taking over an aircraft with a gamepad', async () => {
     assert.equal(await flown(), 'viper1');
     assert.deepEqual(names(), before, 'nobody came or went');
     assert.ok(!(await page.locator('header').isVisible()) && (await page.locator('#hud').isVisible()));
+    const { y, height } = await page.locator('#talos').boundingBox();
+    assert.ok(y + height < 820 - 184, 'the assistant leaves the scope at the bottom left free');
 
     // The stick to the right rolls it, and towards the pilot pulls.
     await pad({ axes: [0.7, 0, 0, 0] });
