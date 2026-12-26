@@ -294,10 +294,11 @@ export class Effects {
         // The line to the card, on the side where there is room for it.
         this.#fill(lock, who, now, age);
         const { offsetWidth: cw = 220, offsetHeight: ch = 120 } = this.#sized(), free = this.#free(w, h);
-        const gap = world.view === 'flat' ? 120 : Math.max(46, size * 0.35), side = at.x + size + gap + cw < free.right ? 1 : at.x - size - gap - cw > free.left ? -1 : 0;
-        if (!side) return;
-        const left = side > 0 ? at.x + size + gap : at.x - size - gap - cw, top = Math.max(free.top, Math.min(free.bottom - ch, at.y - size - ch * 0.5));
-        const drawn = lagged((age - LOCKING) / 0.3), from = [at.x + side * size, at.y - size], to = [side > 0 ? left : left + cw, top + 21];
+        const gap = world.view === 'flat' ? 120 : Math.max(46, size * 0.35), side = at.x + size + gap + cw < free.right || at.x < (free.left + free.right) / 2 ? 1 : -1;
+        if (free.right - free.left < 1.6 * cw) return;
+        // Close up, the card covers a part of the brackets.
+        const left = Math.max(free.left, Math.min(free.right - cw, side > 0 ? at.x + size + gap : at.x - size - gap - cw)), top = Math.max(free.top, Math.min(free.bottom - ch, at.y - size - ch * 0.5));
+        const drawn = lagged((age - LOCKING) / 0.3), to = [side > 0 ? left : left + cw, top + 21], from = [side > 0 ? Math.min(at.x + size, to[0]) : Math.max(at.x - size, to[0]), at.y - size];
         if (drawn <= 0) return;
         pen.globalAlpha = 0.85;
         pen.strokeStyle = ink;

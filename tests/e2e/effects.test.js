@@ -77,7 +77,17 @@ test('a target lock flies there and shows what is true, also in two live picture
     assert.equal(await page.evaluate(() => fleetPage.app.effects.lock('nobody')), false);
     await page.evaluate(() => fleetPage.app.effects.lock('herky'));
     await until(() => fleetPage.app.selected.has('herky') && fleetPage.world.away <= 700.1);
-    await until(() => /C-130.*16,\d{3} ft/.test(document.querySelector('.target:not([hidden])')?.textContent));
+    // Its real height, which may drift a foot from the 16,000 ft where it began.
+    await until(() => {
+        const [, feet] = /C-130.*?([\d,]+) ft/.exec(document.querySelector('.target:not([hidden])')?.textContent) ?? [];
+        return feet && Math.abs(Number(feet.replace(',', '')) - fleetPage.fleet.aircraft.get('herky').instruments.altitudeFt) < 5;
+    });
+    // Also from so close that the brackets leave no room beside them.
+    const away = await page.evaluate(() => { const { away, tilt } = fleetPage.world; fleetPage.world.camera = { turn: 30, tilt, away: 60 }; return away; });
+    const inside = () => { const e = document.querySelector('.target'), b = e.getBoundingClientRect(); return !e.hidden && b.left > document.querySelector('#roster').getBoundingClientRect().right && b.right < document.querySelector('#panel').getBoundingClientRect().left; };
+    await sleep(1);
+    await until(inside);
+    await page.evaluate(away => { fleetPage.world.camera = { turn: 30, tilt: 22, away }; }, away);
     await until(() => fleetPage.app.effects.state.windows.length === 2);
     await page.evaluate(() => fleetPage.app.effects.watch('mustang'));
     await until(() => fleetPage.app.effects.state.windows.join() === 'herky,mustang');

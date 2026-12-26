@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mend } from '../../web/js/mending.js';
+import { voiceOf } from '../../web/js/hearing.js';
 import { understand } from '../../web/js/phrases.js';
 
 const aircraft = (name, team) => ({ name, team, model: { maxLoadG: 9 }, mission: { task: '', phase: '' }, instruments: { headingDeg: 90, altitudeFt: 20010, speedKt: 350, latitudeDeg: 47, longitudeDeg: 11 } });
@@ -38,4 +39,14 @@ test('what was heard well stays as it is', () => {
 test('what is no short order does not become one', () => {
     for (const text of ['Viper one, fly over Huelva and take pictures of the harbour.', 'Mustang, tell me about the weather.', 'Herky, land at the nearest airport.',
         'Blue team, climb and then circle over Innsbruck.', 'Thank you very much.', '']) assert.equal(meaning([text, ...mend(text, names)]), null, text);
+});
+
+test('the silence around a voice is cut off, but not the pauses in it', () => {
+    const sound = new Float32Array(16000 * 6), voice = [[2, 2.5], [3.5, 4]]; // s
+    for (const [from, to] of voice) for (let i = from * 16000; i < to * 16000; ++i) sound[i] = 0.3 * Math.sin(i / 5);
+    for (let i = 0; i < sound.length; ++i) sound[i] += 0.002 * Math.sin(i * i);
+    const cut = voiceOf(sound);
+    assert.ok(Math.abs(cut.length / 16000 - 2.4) < 0.05, `${cut.length / 16000} s`); // 0.2 s stay on each side
+    assert.equal(cut[0], sound[1.8 * 16000]);
+    assert.equal(voiceOf(new Float32Array(1000)).length, 1000);
 });
