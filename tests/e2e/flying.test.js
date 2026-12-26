@@ -236,6 +236,9 @@ test('a seat in the mock fight over Huelva, while the scenario goes on', { timeo
     await during('everybody is there', () => fleet.aircraft.size === 23 && fleet.aircraft.has('lince4'), 60);
     await page.waitForFunction(() => fleetPage.fleet.aircraft.size === 23);
     const before = names();
+    // Well behind the diamond first: nobody holds the stick here, and the others are only 60 m away.
+    assert.ok((await fleet.order('lince4', 'joinFormation', 'lince1', 0, 600, 100)).accepted);
+    await sleep(8);
     await page.evaluate(() => fleetPage.app.fly('lince4'));
     await during('taking lince4', () => task('lince4') === 'flown by hand', 5);
     // T still reaches the radio, so that one can talk while flying.
