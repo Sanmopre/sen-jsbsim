@@ -55,7 +55,8 @@ keep flying their last task. The web page and the LLM use the same commands.
 | `commander/` | The LLM commander, Node 22. `services/` has one file for each kind of language model |
 | `config/` | The sen configuration |
 | `tools/` | `vendor` packs the libraries of the page (`npm ci && npm run build`), `tune` finds the gains of a model, `get-sen.sh` downloads sen, `play.js` plays the scenario without a browser |
-| `release/` | The release for Windows and Linux: what goes in, and the launcher that starts it all |
+| `release/` | The release for Windows and Linux: what goes in |
+| `app/` | The window of the release, made with Electron: starts sen and the commander, shows the page, understands speech. `launcher.cpp` is the program in the top folder |
 | `tests/` | Flight tests (C++), commander and end-to-end tests (JavaScript) |
 
 ## Decisions
@@ -92,6 +93,12 @@ keep flying their last task. The web page and the LLM use the same commands.
   makes sense. A model takes seconds, and a pilot told to break should not. Pilots answer with the reply of the command itself, so
   what is heard is what happens.
 - **Ears and voices are those of the browser**, so there is nothing to install.
+- **The window is Electron.** It has the engine of Chrome inside, so the page, its 3D view and the microphone are the same on Windows and Linux, whatever is
+  installed. WebView2 and WebKitGTK are smaller, but they are parts of the system and differ between the two. It also has a Node, which runs the commander.
+- **The window has ears of its own**, as Electron has no speech recognition: sherpa-onnx with NVIDIA's Canary 180M Flash (`app/ears.js`). Of six models it understood
+  the most orders. It does not know names such as Viper, so `web/js/mending.js` looks for the words of the radio that sound most like what was heard, and
+  the rules of `phrases.js` decide which version makes sense. In recordings of 160 short orders with artificial voices, that takes it from 66 to 143 right, and one was taken for another.
+- **Nothing outlives the window.** sen and the commander run under the launcher (`--keep`), which ends them when the window is gone, also after a crash.
 - **Contacts are only seen, never touched.** The pilots get them as traffic, extrapolated to each of their steps, so every
   manoeuvre works with them unchanged. Who is too slow to fly with gets circled over, or low passes in a mock fight. The page
   and the commander read them as `fleet.Contact`, so that the dead reckoning is in one place.
@@ -195,7 +202,8 @@ request GitHub runs the first part of them on a build (`test.yml`), and every en
     cannot be had, the next best is shown.
   - `recordings`: records and plays from the page, and compares what is shown with what was flown. Also plays a recording that
     another program made, and damaged ones.
-  - `play`: starts a release the way a person does, also when the port is taken. Only runs on releases (`APP=<folder>`).
+  - `window`: opens the window of a release, speaks an order into it, and closes it. Only runs on releases (`APP=<folder>`).
+  - `play`: starts a release without its window the way a person does, also when the port is taken. Only runs on releases (`APP=<folder>`).
   - `interface`: calls every method in the interface files with values that make no sense. Nothing changes and nobody falls.
   - `camera_settings`: cameras and sensors with random settings, all read back from the bus that Iris listens to.
   - `recording_faults`: a recording gives other programs the same objects and events at the same pace; odd paths, damaged files and buttons

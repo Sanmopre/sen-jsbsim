@@ -1,5 +1,6 @@
 // The radio: orders go out, written or spoken, and the pilots answer aloud.
 import { carryOut, understand } from './phrases.js';
+import { Hearing } from './hearing.js';
 import { Ears, Mouth, aloud } from './voice.js';
 
 const LANGUAGES = { 'en-US': 'English (US)', 'en-GB': 'English (UK)', 'es-ES': 'Español', 'fr-FR': 'Français', 'de-DE': 'Deutsch', 'it-IT': 'Italiano', 'pt-PT': 'Português' };
@@ -97,7 +98,7 @@ export class Radio {
         if (!on) return this.ears.stop();
         if (this.ears.listening || !this.app.fleet.connected) return;
         this.#listening(true);
-        this.ears.start({ language: this.settings.language, local: this.settings.local, names: [...this.app.fleet.aircraft.keys()].slice(0, 50).map(aloud) });
+        this.ears.start({ language: this.settings.language, local: this.settings.local, names: [...this.app.fleet.aircraft.keys(), ...(this.app.fleet.others ?? []).map(o => o.name)].slice(0, 50).map(aloud) });
     }
 
     #listening(on) {
@@ -163,6 +164,10 @@ export class Radio {
     async #local(asked = false) {
         const { local } = this.$('radio_settings').querySelector('form').elements, note = text => { this.$('local_note').textContent = text; };
         const { language } = this.settings, name = LANGUAGES[language];
+        if (Ears.own) {
+            local.checked = local.disabled = true;
+            return note(Hearing.able(language) ? 'What you say stays on this computer.' : `${name} is not understood here when spoken. You can write it.`);
+        }
         let state = Ears.able ? await Ears.local(language) : 'unavailable';
         if (this.settings.local && asked && ['downloadable', 'downloading'].includes(state)) {
             note(`The browser downloads ${name}.`);

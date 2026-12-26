@@ -1,0 +1,21 @@
+{
+  "name": "fleet",
+  "productName": "Fleet",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The window of the fleet, with sen behind it",
+  "author": "sen-jsbsim",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "pack": "node pack.js"
+  },
+  "dependencies": {
+    "sherpa-onnx-node": "2.0.4"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.8.2"
+  }
+}

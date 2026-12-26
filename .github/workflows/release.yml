@@ -54,6 +54,9 @@ jobs:
           cmake -S . -B build -Dsen_DIR="$(cd "$sen" && (pwd -W 2>/dev/null || pwd))/cmake/sen"
           cmake --build build --config Release --parallel
       - run: npm ci --omit=dev --prefix commander
+      - run: npm ci --prefix app
+      - run: npm run pack --prefix app -- "${{ needs.version.outputs.version }}"
+      - run: tools/get-speech.sh
       - run: cpack --config build/CPackConfig.cmake -C Release
       - name: Unpack
         run: |
@@ -66,7 +69,7 @@ jobs:
       - name: Nothing is missing
         run: node release/check.js "$APP"
       - uses: actions/upload-artifact@v4
-        with: { name: "fleet-${{ matrix.platform }}", path: dist/* }
+        with: { name: "fleet-${{ matrix.platform }}", path: dist/*, compression-level: 0 }
       # The other programs that the tests need. They are not in the release.
       - run: mkdir guests && cp $(find build -name 'libguests.so' -o -name 'guests.dll') guests/
       - uses: actions/upload-artifact@v4

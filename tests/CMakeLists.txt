@@ -27,14 +27,14 @@ endforeach()
 # The tests of the commander, the web page and the whole program are in JavaScript.
 find_program(NODE node)
 if(NODE)
-  add_test(NAME commander COMMAND ${NODE} --test commander/commander.test.js commander/phrases.test.js commander/models.test.js WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  add_test(NAME commander COMMAND ${NODE} --test commander/commander.test.js commander/phrases.test.js commander/mending.test.js commander/models.test.js WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   if(BUILD_FLEET)
     add_subdirectory(guests)
   endif()
   if(BUILD_FLEET AND UNIX)
     get_filename_component(sen_root "${sen_DIR}/../.." ABSOLUTE)
     file(GLOB files RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/e2e CONFIGURE_DEPENDS e2e/*.test.js)
-    list(REMOVE_ITEM files play.test.js) # for releases only
+    list(REMOVE_ITEM files play.test.js window.test.js) # for releases only
     foreach(file ${files})
       string(REPLACE ".test.js" "" kind ${file})
       add_test(NAME e2e/${kind} COMMAND ${NODE} --test e2e/${file} WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
