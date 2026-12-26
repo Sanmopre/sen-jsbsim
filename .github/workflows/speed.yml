@@ -1,0 +1,17 @@
+name: speed of the voice (temporary)
+on: { push: { branches: [claude/project-thread-tdmt53] } }
+jobs:
+  speed:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --prefix app --ignore-scripts
+      - run: tools/get-speech.sh
+      - run: |
+          node tools/tmp/speed.mjs app
+          node tools/tmp/speed.mjs app
+          for n in 1 4; do sed -i "s/numThreads: [0-9]*/numThreads: $n/" app/mouth.js; echo "threads $n"; node tools/tmp/speed.mjs app; done
