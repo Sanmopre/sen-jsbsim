@@ -3,7 +3,11 @@ converted to ONNX with 8-bit weights by the makers of sherpa-onnx, https://githu
 It is licensed under the Creative Commons Attribution 4.0 International License (CC BY 4.0):
 https://creativecommons.org/licenses/by/4.0/legalcode
 
-It is run by sherpa-onnx (Apache License 2.0, the text is in LICENSE) with ONNX Runtime by Microsoft (MIT License):
+The folder "speech/voice" has the voices and the British dictionary of Kokoro 82M by hexgrad, https://huggingface.co/hexgrad/Kokoro-82M,
+converted to ONNX with 8-bit weights by the makers of sherpa-onnx, and not changed further. They are licensed under the Apache License 2.0;
+the text is in LICENSE.
+
+Both are run by sherpa-onnx (Apache License 2.0, the text is in LICENSE) with ONNX Runtime by Microsoft (MIT License):
 
 Copyright (c) Microsoft Corporation
 

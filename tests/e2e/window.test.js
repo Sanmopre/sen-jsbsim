@@ -63,6 +63,13 @@ test('it understands a spoken order by itself', async () => {
         .catch(async () => assert.fail(`${await page.evaluate(() => `${document.querySelector('#hint').textContent} ${JSON.stringify(fleetPage.fleet.conversation)}`)}\n${output}`));
 });
 
+test('the assistant speaks with the voice that comes with it', async () => {
+    await page.getByLabel('Order in plain language').fill('Talos, how many aircraft?');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await page.waitForFunction(() => document.querySelector('#talos').dataset.state === 'speaking' && fleetPage.radio.mouth.level > 0.05, null, { timeout: 40000 })
+        .catch(() => assert.fail(output));
+});
+
 test('a second start leaves it at one', async () => {
     const second = start();
     await Promise.race([second.ended, sleep(20).then(() => assert.fail('the second one goes on'))]);

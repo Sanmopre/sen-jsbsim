@@ -6,6 +6,8 @@ thinking is done by a language model, and which one is a setting. It can run on 
 
 ![An order that needs a language model, carried out by Qwen 3.5 4B on the same computer: both aircraft at their altitude, turning towards Innsbruck](images/commander.jpg)
 
+The commander speaks as [Talos](assistant.md), the voice of the room, which does the simpler things by itself.
+
 The line beside **Radio** shows the model that is listening, or **short orders only** when there is no commander. The order above went
 like this:
 
@@ -16,6 +18,9 @@ like this:
 5. In the end the commander said what was done: "Blue team climbing to 25,000 ft and now circling over Innsbruck with a 10 km radius."
 
 Two aircraft over the same point get altitudes 1000 ft apart.
+
+The model can also use the page on which the order was given: show an aircraft, start a scenario, record. And with each order it gets what happened in the
+last five minutes, so that it can answer questions about it.
 
 The model only gives orders. Flying is up to the pilots, and if the model is slow or gone, they go on with their last command.
 
@@ -72,14 +77,15 @@ account with 30-day data retention. Orders are billed to your account.
 
 ## What goes where
 
-With each order the model gets the names, positions and tasks of all aircraft and contacts, and the weather. With a model on your computer that
+With each order the model gets the names, positions and tasks of all aircraft and contacts, the weather, what happened lately, who is picked on the page, and how
+Talos calls you. With a model on your computer that
 stays there. Your voice never goes to the model, only the text: see [the settings of the radio](web-page.md#the-settings-of-the-radio).
 
 ## When it does not work
 
 | The commander says | Then |
 |---|---|
-| Say again? Without the commander I only know short orders | No commander is running, or it has no model |
+| That one is beyond me without a language model | No commander is running, or it has no model |
 | I cannot reach the model at ... | Start the server of the model, and check `url` |
 | ... says: model not found | `model` has to be written as the server knows it: `ollama list` shows the names |
 | ... does not accept the key, I cannot sign in | The key is missing or wrong |

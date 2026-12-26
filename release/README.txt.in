@@ -14,6 +14,9 @@ Start
 Recordings
   "Record" in the page writes to the folder recordings. "Play recording" plays any sen recording from its folder.
 
+Talos, the voice of the room
+  Hold T and say "Talos, status report", or "Talos, what can you do?". It answers to Jarvis too.
+
 Orders in plain language (optional)
   Short orders work at once, written or spoken: hold T and say "Viper one, turn left heading two seven zero".
   For everything else a language model helps. config/commander.json says which one:

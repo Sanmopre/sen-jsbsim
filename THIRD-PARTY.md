@@ -31,8 +31,9 @@ The folder `licenses` of a release has the texts.
 | sen and the libraries inside it | Apache 2.0, and those in `licenses/sen` |
 | JSBSim, built into the `fleet` library, with its aircraft, engines and systems | As above |
 | [Electron](https://www.electronjs.org/) with Chromium, the window | MIT, and those in `app/LICENSES.chromium.html` |
-| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with ONNX Runtime, which understand speech | Apache 2.0, and MIT (`licenses/speech.txt`) |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with ONNX Runtime, which understand speech and speak | Apache 2.0, and MIT (`licenses/speech.txt`) |
 | `speech/`: the model [Canary 180M Flash](https://huggingface.co/nvidia/canary-180m-flash) by NVIDIA, converted to ONNX by the makers of sherpa-onnx | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `speech/voice/`: the voices of [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad with its British dictionary, converted to ONNX by the makers of sherpa-onnx | Apache 2.0 (`LICENSE`) |
 | Node.js, inside Electron | MIT, and those in `licenses/Node.txt` |
 | The npm packages of the commander | In `commander/node_modules`, each with its own |
 | The runtime libraries of the compiler | GCC: GPL 3 with the GCC Runtime Library Exception. Windows: Microsoft's terms for redistributable files |

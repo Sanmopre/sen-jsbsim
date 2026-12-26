@@ -402,6 +402,8 @@ A heading or a figure can go with a height and a speed: "Viper one, turn north, 
 understand to the last word goes to the [commander](commander.md), which also takes several steps, places by name and other
 languages: "blue team, climb to 25,000 ft and circle over Huelva".
 
+Questions about everybody, and what the page itself can do, are for [Talos](assistant.md), the voice of the room: "Talos, who is lowest on fuel?"
+
 If it cannot be done, the pilot says why: "Herky, unable, this aircraft is not built for aerobatics". When several are called, the first one
 answers for all who can.
 
@@ -412,6 +414,7 @@ They open with **Settings** at the bottom left:
 ![The settings of the radio](images/radio-settings.jpg)
 
 - **Voices** switches the voices of the pilots off and on.
+- **The assistant speaks, It tells by itself, Its name, It calls you:** see [Talos](assistant.md#its-settings).
 - **You speak:** the language that you speak. The window of a release understands English, Spanish, German and French. The short orders are English; the commander takes the others.
 - **Understand speech on this computer:** the window of a release always does, and nothing leaves your computer. In a browser, without it, the browser sends what you say to its own speech service, Google's for Chrome. With it,
   nothing leaves your computer. The browser downloads the language the first time. Where it cannot do that, the setting is grey.
@@ -424,4 +427,4 @@ They open with **Settings** at the bottom left:
 - A grey **Hold to talk** means that this browser does not understand speech. Chrome and Edge do. Writing works everywhere.
 - The microphone only works on `localhost` and `https` addresses, so not on the page of another computer.
 - Names are hard for speech recognition. One that is nearly right counts, and names like Viper, Falcon or Eagle work better than codes.
-- If pilots only answer in writing, the browser has no voices: the settings then say so. On Linux it may need a package such as `speech-dispatcher`.
+- If all answers are only in writing, the browser has no voices: the settings then say so. The window of a release has its own. On Linux a browser may need a package such as `speech-dispatcher`.

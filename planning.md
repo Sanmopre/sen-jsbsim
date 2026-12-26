@@ -98,6 +98,13 @@ keep flying their last task. The web page and the LLM use the same commands.
 - **The window has ears of its own**, as Electron has no speech recognition: sherpa-onnx with NVIDIA's Canary 180M Flash (`app/ears.js`). Of six models it understood
   the most orders. It does not know names such as Viper, so `web/js/mending.js` looks for the words of the radio that sound most like what was heard, and
   the rules of `phrases.js` decide which version makes sense. In recordings of 160 short orders with artificial voices, that takes it from 66 to 143 right, and one was taken for another.
+- **The assistant is rules first, a model second.** `web/js/requests.js` takes the usual questions and requests, one pattern for each whole sentence, so a
+  half-understood one is never carried out. The rest goes to the commander, whichever model that is, which answers in its name and can use the page
+  through `commandManager`, in the same words. `web/js/happenings.js` is the only place that finds out what happens; the assistant, the commander and
+  the effects all listen to it.
+- **Its voice comes with the window.** Linux often has no voices, and those of Windows differ from one computer to the next. `app/mouth.js` runs Kokoro in a
+  process of its own and looks the sounds of words up in a dictionary; names that are not in it get simple rules. On two cores of a cloud computer a sentence
+  takes about 0.8 of its own length to make, so sentences are made one ahead.
 - **Nothing outlives the window.** sen and the commander run under the launcher (`--keep`), which ends them when the window is gone, also after a crash.
 - **Contacts are only seen, never touched.** The pilots get them as traffic, extrapolated to each of their steps, so every
   manoeuvre works with them unchanged. Who is too slow to fly with gets circled over, or low passes in a mock fight. The page
