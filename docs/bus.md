@@ -286,6 +286,8 @@ A refused command changes nothing.
 |---|---|
 | `giveOrder` | An order in plain language, for the commander. Everything about it is in `conversation` |
 | `noteOrder`, `radio` | For who carries out an order without the commander, as the web page does with short ones: puts the order in the conversation, and what a pilot answers |
+| `askPage`, `pageAnswered` | For a commander of your own: asks the page on which an order was given to do something, in the [words of Talos](assistant.md#what-it-understands), and what it says about it |
+| `pageAsked`, `answerPage` | The other side of that, for a page |
 | `ordered`, `answer`, `report` | For a commander of your own: the event with a new order, its answers, and that it is there, every few seconds |
 
 ### The tactics

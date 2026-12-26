@@ -253,6 +253,21 @@ export class Fleet extends EventTarget {
         return this.sen.invoke('command', 'commandManager', 'answer', order, text, finished);
     }
 
+    // Asks the page where an order was given to do something, such as "show viper1". Resolves to what it says about it.
+    askPage(order, request, seconds = 8) {
+        return new Promise((resolve, reject) => {
+            const end = (act, value) => { clearTimeout(timer); this.removeEventListener('pageAnswered', heard); act(value); };
+            const heard = ({ detail: [number, text] }) => { if (number === order) end(resolve, text); };
+            const timer = setTimeout(() => end(reject, new Error('no page answers')), seconds * 1000);
+            this.addEventListener('pageAnswered', heard);
+            this.sen.invoke('command', 'commandManager', 'askPage', order, request).catch(error => end(reject, error));
+        });
+    }
+
+    answerPage(order, text) {
+        return this.sen.invoke('command', 'commandManager', 'answerPage', order, text);
+    }
+
     report(commander) {
         return this.sen.invoke('command', 'commandManager', 'report', commander);
     }

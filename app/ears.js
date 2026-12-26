@@ -5,7 +5,6 @@ import { join } from 'node:path';
 
 const { OfflineRecognizer } = createRequire(import.meta.url)('sherpa-onnx-node');
 const folder = process.argv[2], RATE = 16000, MARGIN = 0.4 * RATE; // the model misses words without some silence around them
-const HISS = 0.001; // not to be heard. In complete silence, as noise suppression leaves it, the model guesses: "two hundred and seventy seven" for "two seven zero"
 
 const settings = language => ({
     featConfig: { sampleRate: RATE, featureDim: 80 },
@@ -22,7 +21,6 @@ process.parentPort.on('message', ({ data: { id, samples, language: wanted } }) =
         if (wanted !== language) recognizer.setConfig(settings(language = wanted));
         const padded = new Float32Array(samples.length + 2 * MARGIN), stream = recognizer.createStream();
         padded.set(samples, MARGIN);
-        for (let i = 0; i < padded.length; ++i) padded[i] += HISS * (2 * Math.random() - 1);
         stream.acceptWaveform({ sampleRate: RATE, samples: padded });
         recognizer.decode(stream);
         process.parentPort.postMessage({ id, text: recognizer.getResult(stream).text.trim() });

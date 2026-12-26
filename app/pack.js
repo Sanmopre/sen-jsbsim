@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url)), build = join(here, '..', 'build'), windows = process.platform === 'win32';
-const ours = /^\/(package\.json|(main|simulation|start|ears)\.js|preload\.cjs|starting\.html|icon\.png|node_modules(\/sherpa-onnx-.*)?)$/;
+const ours = /^\/(package\.json|(main|simulation|start|ears|mouth)\.js|preload\.cjs|starting\.html|icon\.png|node_modules(\/sherpa-onnx-.*)?)$/;
 const [made] = await packager({
     dir: here, out: join(build, 'packed'), overwrite: true, platform: process.platform, arch: 'x64', asar: false, prune: false,
     name: 'Fleet', executableName: windows ? 'Fleet' : 'fleet', icon: join(here, 'icon'), appVersion: process.argv[2],

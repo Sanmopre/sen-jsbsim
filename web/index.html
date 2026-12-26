@@ -89,6 +89,11 @@
   <div id="camera_box"></div>
 </aside>
 
+<div id="talos" data-state="idle">
+  <canvas id="core" title="Hold it, or the key T, and speak"></canvas>
+  <p id="says" role="status"></p>
+</div>
+
 <section id="radio" aria-label="Radio and commander">
   <div class="head">
     <div class="group" id="feeds"><button data-feed="news" aria-pressed="true">News</button><button data-feed="talk" aria-pressed="false">Radio</button></div>
@@ -97,7 +102,7 @@
   <ol id="news"></ol>
   <ol id="talk" aria-live="polite" hidden></ol>
   <form id="speak">
-    <input name="text" autocomplete="off" aria-label="Order in plain language" placeholder="Such as: viper1, climb to 25,000 ft">
+    <input name="text" autocomplete="off" aria-label="Order in plain language" placeholder="Such as: Talos, status report">
     <button>Send</button>
     <button type="button" id="talk_key" aria-pressed="false" title="Hold it, or the key T, while you speak">Hold to talk</button>
   </form>
@@ -105,8 +110,12 @@
 
 <dialog id="radio_settings">
   <form method="dialog">
-    <h2>Radio</h2>
+    <h2>Radio and assistant</h2>
     <div class="line"><span>The pilots answer aloud</span> <button type="button" id="voices" aria-pressed="true">Voices</button></div>
+    <div class="line"><span>The assistant speaks</span> <button type="button" id="assistant_voice" aria-pressed="true">Its voice</button></div>
+    <label>It tells by itself <select name="tells"></select></label>
+    <label>Its name <input name="assistantName" maxlength="20" autocomplete="off"></label>
+    <label>It calls you <input name="person" maxlength="30" autocomplete="off"></label>
     <label>You speak <select name="language"></select></label>
     <label><span>Understand speech on this computer</span> <input name="local" type="checkbox"></label>
     <p class="note" id="local_note"></p>

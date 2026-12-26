@@ -30,6 +30,8 @@ throttle and gear. You say what to do, from a web page or in plain language, and
 - **Cameras for Iris:** free ones, attached ones and ones on a gimbal, with daylight and infrared sensors, made on the web page.
 - **Recordings:** record what happens with one button, and play any recording of sen, also those of other programs.
 - **Radio:** hold a key and say the order. The pilots answer aloud. Short orders are understood at once, without any language model.
+- **Talos**, [the voice of the room](docs/assistant.md): ask it for a status report, who is lowest on fuel or to show you somebody, by voice or in writing. It passes
+  orders on to the pilots, and says by itself when an engine burns or a missile is on its way. It answers to Jarvis too.
 - **Commander:** a program that turns orders in plain language into commands, with the help of a language model: one that runs on
   your computer, such as in Ollama, or Claude.
 - **Two scenarios over Huelva, Spain:** fourteen aircraft against five in a mock fight with missiles and bullets that harm nobody, and a display team of seven with smoke.
@@ -43,6 +45,7 @@ throttle and gear. You say what to do, from a web page or in plain language, and
 ## Documentation
 
 - [The web page](docs/web-page.md): every view, order and dialog, with pictures.
+- [Talos](docs/assistant.md): the voice of the room, what it understands and what it tells.
 - [The commander](docs/commander.md): orders in plain language, and choosing the language model, also one on your computer.
 - [On the sen bus](docs/bus.md): what is published, how to show it in Iris, and how to command it from another program.
 - [Plan and design](planning.md): how it works inside, what is where, the decisions, and how it is tested.
@@ -87,7 +90,7 @@ and start `Fleet.exe` in it.
 ```sh
 npm ci --omit=dev --prefix commander
 npm ci --prefix app && npm run pack --prefix app      # the window
-tools/get-speech.sh                                   # what it needs to understand speech, 150 MB
+tools/get-speech.sh                                   # what it needs to understand speech and to speak, 280 MB
 cmake --install build --prefix <folder>      # everything in one folder
 cpack --config build/CPackConfig.cmake       # the zip or tar.gz
 ```
@@ -104,6 +107,13 @@ Hold `T`, say "Viper one, turn left heading two seven zero, climb to 25,000 feet
 that are short like this need nothing else: [what you can say](docs/web-page.md#talking-to-the-pilots).
 
 ![Three orders by radio at the bottom left, with the answers of the pilots](docs/images/radio.jpg)
+
+## Talk to Talos
+
+Say "Talos, status report", "Jarvis, show me viper two" or "Talos, tell the blue team to climb to 25,000 feet". It answers in a calm British voice
+that needs no internet: [all it understands](docs/assistant.md).
+
+![Talos answers above its sign](docs/images/assistant.jpg)
 
 ## Commander
 

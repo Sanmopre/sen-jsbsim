@@ -6,6 +6,8 @@ import { EXERCISES, FIGURES, SMOKES, TACTICS } from './catalog.js';
 const WORDS = `turn left right heading course degrees north south east west northeast northwest southeast southwest around break hard by to and on the a at with of
     climb descend dive go up down maintain altitude feet flight level angels speed knots slow accelerate orbit circle hold off out straight
     join form up follow chase evade shake attack engage fight dogfight mock fire missile fox shoot drop release six ten flares guns bullets open smoke do fly
+    show me look at the who where what is has lowest highest fastest slowest most how many tell just happened start stop scenario record recording map tour hologram
+    whole picture everyone damage repair select talos jarvis
     radio check say report what's your status position fuel state where are you doing team blue red neutral everybody all aircraft
     zero one two three four five six seven eight nine niner eleven twelve fifteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand`.split(/\s+/);
 const PAIRS = ['level off', 'join on', 'smoke on', 'split s', 'yo-yo', 'say fuel', ...['turn', 'orbit', 'break'].flatMap(w => [`${w} left`, `${w} right`])];
@@ -41,11 +43,16 @@ const COMMON = [...new Set([...WORDS, ...PAIRS, ...spoken])];
 const known = said => ({ said, sound: sound(said) });
 const LEXICON = COMMON.map(known);
 
+// What the model makes of clear words again and again, and what cannot be meant: "one eight here" is 180.
+const NUMBER = '(?:zero|one|two|three|four|five|six|seven|eight|niner?)';
+const plain = text => text.replace(new RegExp(`\\b(${NUMBER})(?:'?s)? (?:here|ear|year|gear)\\b`, 'g'), '$1 zero').replace(/\bturn(?:ed)? white\b/g, 'turn right');
+
 // Other ways to read `text`, the likeliest first. names: who is there, as they are said, such as "viper one".
 export function mend(text, names = []) {
-    const heard = text.toLowerCase().replace(/(\d)[,.](?=\d{3}\b)/g, '$1').split(/[^a-z0-9']+/).filter(Boolean);
+    const heard = plain(text.toLowerCase()).replace(/(\d)[,.](?=\d{3}\b)/g, '$1').split(/[^a-z0-9']+/).filter(Boolean);
     if (!heard.length || heard.length > 30) return [];
-    const flights = names.map(n => /^(\S+) \S+$/.exec(n)?.[1]).filter(Boolean).map(n => `${n}s`);
+    const alone = names.map(n => /^(\S+) \S+$/.exec(n)?.[1]).filter(Boolean), flights = alone.map(n => `${n}s`);
+    heard.forEach((word, i) => { if (word === 'i' && alone.some(n => apart(sound(heard[i - 1] ?? ''), sound(n.toLowerCase())) <= ENOUGH)) heard[i] = 'one'; }); // "viper I"
     const lexicon = [...LEXICON, ...[...new Set([...names, ...flights, ...names.flatMap(n => [`on ${n}`, `at ${n}`])])].map(n => known(n.toLowerCase()))];
     // What the words from `at` on could be: [how many of them, what, how far off].
     const readings = heard.map((_, at) => {

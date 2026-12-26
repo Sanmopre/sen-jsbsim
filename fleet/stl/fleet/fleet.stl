@@ -257,6 +257,13 @@ class CommandPost
   fn answer(order : u32, text : string, finished : bool);
   // For the commander: tell that it is there. To be repeated every few seconds.
   fn report(commander : string);
+
+  // For the commander: ask the page that an order came from to do something, such as: show viper1. The page answers with pageAnswered.
+  fn askPage(order : u32, request : string);
+  event pageAsked(order : u32, request : string) [confirmed];
+  // For the page: tell what came of it.
+  fn answerPage(order : u32, text : string);
+  event pageAnswered(order : u32, text : string) [confirmed];
 }
 
 // Gives the page the heights of the ground from files on this computer, so that it does not need the internet for them. The pilots do
