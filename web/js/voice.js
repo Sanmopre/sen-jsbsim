@@ -6,7 +6,7 @@ const inProgram = Boolean(globalThis.fleetApp);
 const Recognition = inProgram ? Hearing : globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition;
 
 const WHY = {
-    'not-allowed': inProgram ? 'Fleet may not use the microphone. Allow it in the settings of your computer.' : 'The browser may not use the microphone. Allow it next to the address of the page.',
+    'not-allowed': inProgram ? 'TALOS may not use the microphone. Allow it in the settings of your computer.' : 'The browser may not use the microphone. Allow it next to the address of the page.',
     'service-not-allowed': 'The browser does not allow speech recognition here.',
     'audio-capture': 'There is no microphone.',
     network: 'The browser does not reach its service for speech. Try "Understand speech on this computer" in the settings of the radio.',

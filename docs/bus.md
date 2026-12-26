@@ -1,3 +1,5 @@
+<a href="../README.md"><img src="../app/icon.svg" alt="TALOS" width="56" align="right"></a>
+
 # On the sen bus
 
 What the fleet publishes, and how to command it from another program. The full interface, with every field, is in

@@ -28,7 +28,7 @@ const isFree = port => new Promise(resolve => {
 const isFleet = async port => {
     try {
         const answer = await fetch(pageAt(port), { signal: AbortSignal.timeout(2000) });
-        return answer.ok && (await answer.text()).includes('<title>Fleet</title>');
+        return answer.ok && (await answer.text()).includes('<title>TALOS</title>');
     } catch {
         return false;
     }
@@ -56,7 +56,7 @@ export async function startFleet({ say, commander: always = false }) {
 
     const run = (program, args, env = process.env) => {
         // The launcher of a release ends them when we are gone, see app/launcher.cpp.
-        const [first, ...rest] = [...(released ? [join(root, windows ? 'Fleet.exe' : 'fleet'), '--keep', String(process.pid)] : []), program, ...args];
+        const [first, ...rest] = [...(released ? [join(root, windows ? 'TALOS.exe' : 'talos'), '--keep', String(process.pid)] : []), program, ...args];
         const child = spawn(first, rest, { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
         for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', say);
         return child;

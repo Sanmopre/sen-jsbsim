@@ -10,7 +10,7 @@ let window, starting, fleet, ears, over = false;
 
 // What the programs say goes to the terminal, if there is one, and to a file. The last of it is shown when the fleet stops by itself.
 mkdirSync(app.getPath('userData'), { recursive: true });
-const logFile = join(app.getPath('userData'), 'fleet.log');
+const logFile = join(app.getPath('userData'), 'talos.log');
 let log, lately = '';
 process.stdout.on('error', () => {}); // the terminal may be gone
 function say(text) {
@@ -35,7 +35,7 @@ function lastPlace() {
 function openWindow() {
     const { maximized, ...place } = lastPlace();
     window = new BrowserWindow({
-        ...place, minWidth: 480, minHeight: 360, show: false, title: 'Fleet', icon: join(here, 'icon.png'), backgroundColor: '#111a22', autoHideMenuBar: true,
+        ...place, minWidth: 480, minHeight: 360, show: false, title: 'TALOS', icon: join(here, 'icon.png'), backgroundColor: '#111a22', autoHideMenuBar: true,
         // A scenario is flown by the page, so it goes on while the window is behind another one.
         webPreferences: { preload: join(here, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false },
     });
@@ -78,7 +78,7 @@ let number = 0;
 
 function wakeEars() {
     if (ears) return;
-    ears = utilityProcess.fork(join(here, 'ears.js'), [speech], { stdio: 'pipe', serviceName: 'Fleet speech' });
+    ears = utilityProcess.fork(join(here, 'ears.js'), [speech], { stdio: 'pipe', serviceName: 'TALOS speech' });
     for (const stream of [ears.stdout, ears.stderr]) stream.setEncoding('utf8').on('data', say);
     ears.on('message', ({ id, text, error }) => {
         asked.get(id)?.({ text, error });
@@ -112,7 +112,7 @@ function quit() {
 if (!app.requestSingleInstanceLock()) {
     app.quit(); // the one that runs shows its window
 } else {
-    app.setAppUserModelId('sen-jsbsim.Fleet');
+    app.setAppUserModelId('TALOS');
     // Computers without a graphics card draw the view in software. Slow, but everything is there.
     app.commandLine.appendSwitch('enable-unsafe-swiftshader');
     app.commandLine.appendSwitch('enable-speech-dispatcher'); // the voices of Linux

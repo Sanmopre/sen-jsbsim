@@ -21,8 +21,8 @@ if (process.platform === 'win32') {
 } else {
     const system = /^(lib(c|m|dl|rt|pthread|resolv)\.so|ld-linux|linux-vdso)/;
     // The window takes what every desktop has, such as GTK, from the system. The rest may only need the C library.
-    const desktop = execFileSync('ldd', [join(app, 'app', 'fleet')], { encoding: 'utf8' });
-    for (const line of desktop.split('\n').filter(l => l.includes('not found'))) missing.push(`app/fleet: ${line.trim()}`);
+    const desktop = execFileSync('ldd', [join(app, 'app', 'talos')], { encoding: 'utf8' });
+    for (const line of desktop.split('\n').filter(l => l.includes('not found'))) missing.push(`app/talos: ${line.trim()}`);
     for (const folder of ['bin', 'lib', 'app/resources/app/node_modules/sherpa-onnx-linux-x64']) {
         for (const file of readdirSync(join(app, folder)).filter(f => !/\.(js|json|md)$/.test(f))) {
             const output = execFileSync('ldd', [join(app, folder, file)], { encoding: 'utf8', env: { ...process.env, LD_LIBRARY_PATH: join(app, 'lib') } });

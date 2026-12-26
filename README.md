@@ -1,9 +1,9 @@
-# sen-jsbsim
+<h1 align="center"><img src="docs/images/banner.svg" alt="TALOS" width="640"></h1>
 
-A fleet of remote-controlled aircraft that fly like aircraft. Each one has a full
-[JSBSim](https://github.com/JSBSim-Team/jsbsim) flight model and a pilot of its own who moves nothing but stick, rudder,
-throttle and gear. You say what to do, from a web page or in plain language, and every aircraft is published on
-[sen](https://github.com/airbus/sen) as an `rpr.Aircraft` with all its moving parts.
+TALOS is a tactical environment with AI pilots, named after the bronze guardian of Crete. It is a fleet of remote-controlled
+aircraft that fly like aircraft. Each one has a full [JSBSim](https://github.com/JSBSim-Team/jsbsim) flight model and a pilot of its own
+who moves nothing but stick, rudder, throttle and gear. You say what to do, from a web page or in plain language, and every aircraft is
+published on [sen](https://github.com/airbus/sen) as an `rpr.Aircraft` with all its moving parts.
 
 - **Eleven models:** F-16C, F-15C, A-4F, T-38A, P-51D, C-130H, Boeing 737, Airbus A320, Cessna 172 and 310, and a glider that
   a light aircraft tows.
@@ -49,10 +49,10 @@ throttle and gear. You say what to do, from a web page or in plain language, and
 Take the file for your computer from the [releases](https://github.com/Sanmopre/sen-jsbsim/releases). Everything is inside:
 sen, JSBSim, the window and all libraries.
 
-- **Windows:** extract `fleet-<version>-windows-x64.zip` and double-click `Fleet.exe`. The program is not signed, so Windows may
+- **Windows:** extract `talos-<version>-windows-x64.zip` and double-click `TALOS.exe`. The program is not signed, so Windows may
   warn about an unknown publisher: *More info > Run anyway*.
-- **Linux** (glibc 2.35 or later, such as Ubuntu 22.04): extract `fleet-<version>-linux-x64.tar.gz` and double-click
-  `fleet`, or run `./fleet`. It needs a desktop, such as GNOME or KDE.
+- **Linux** (glibc 2.35 or later, such as Ubuntu 22.04): extract `talos-<version>-linux-x64.tar.gz` and double-click
+  `talos`, or run `./talos`. It needs a desktop, such as GNOME or KDE.
 
 The program opens in a window of its own, with five aircraft over the Alps. **Right-click an aircraft** for everything it can do, or to
 fly it yourself. **More > Scenario** starts the mock fight over Huelva. Closing the window stops it all, and `F11` fills the screen. It [understands what you say](docs/web-page.md#talking-to-the-pilots) without the
@@ -76,7 +76,7 @@ follow the action by itself. Without a browser: `node tools/play.js`, or `node t
 
 On **Windows** you need Visual Studio 2022 with C++ and CMake, and Git Bash for `tools/get-sen.sh`. Build with
 `cmake -S . -B build -Dsen_DIR=<sen>/cmake/sen` and `cmake --build build --config Release`, then make a release folder as below
-and start `Fleet.exe` in it.
+and start `TALOS.exe` in it.
 
 ### Make a release
 

@@ -362,7 +362,7 @@ $('spawn').onclose = async () => {
             longitudeDeg: at.lon + (Math.sin(angle) * metres) / (111320 * Math.cos((at.lat * Math.PI) / 180)),
         });
         if (reply.accepted) names.push(name);
-        else tell('Fleet', reply.message);
+        else tell('TALOS', reply.message);
     }
     await fleet.until(() => names.every(n => fleet.aircraft.has(n)), 5).catch(() => {});
     select(names.filter(n => fleet.aircraft.has(n)));

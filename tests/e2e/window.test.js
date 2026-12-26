@@ -17,7 +17,7 @@ let debugging, page, child, output = '';
 // The microphone hears a recording: "Viper one, turn left heading two seven zero."
 function start() {
     const options = [`--user-data-dir=${folder}`, `--remote-debugging-port=${debugging}`, '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${join(here, 'viper-one.wav')}%noloop`];
-    const program = join(root, windows ? 'Fleet.exe' : 'fleet'), screen = windows || process.env.DISPLAY ? [] : ['xvfb-run', '-a', '-s', '-screen 0 1440x900x24'];
+    const program = join(root, windows ? 'TALOS.exe' : 'talos'), screen = windows || process.env.DISPLAY ? [] : ['xvfb-run', '-a', '-s', '-screen 0 1440x900x24'];
     const [first, ...rest] = [...screen, program, ...options];
     const it = spawn(first, rest, { cwd: folder, stdio: ['ignore', 'pipe', 'pipe'] });
     for (const stream of [it.stdout, it.stderr]) stream.on('data', d => { output += d; });
