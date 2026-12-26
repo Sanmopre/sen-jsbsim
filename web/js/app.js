@@ -7,6 +7,7 @@ import { kindOf, troublesOf } from './catalog.js';
 import { Flying } from './flying.js';
 import { choice, setChoice } from './ground.js';
 import { gamepad, setTaste, taste } from './hand.js';
+import { Happenings } from './happenings.js';
 import { Menu } from './menu.js';
 import { parts } from './orders.js';
 import { flyPicture, picture } from './picture.js';
@@ -24,7 +25,7 @@ const selected = world.selected;
 const rows = new Map();
 
 const app = {
-    fleet, world, selected,
+    fleet, world, selected, happenings: new Happenings(fleet),
     names: () => [...selected],
     target: '',  // the contact that was picked last, proposed for orders that need somebody
     // Gives an order to every selected aircraft. `args` may be a function of the name and its place in the selection.

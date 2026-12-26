@@ -117,6 +117,15 @@ export class Fleet extends EventTarget {
                 this.#tell('detonated', [lat, lon, alt / 0.3048, size, '']);
             },
         });
+        // The first shot of a burst, and each missile, of whoever is on the bus.
+        await this.sen.watch('fire', `SELECT rpr.Aircraft FROM ${this.buses.entityBus}`, {
+            properties: false,
+            event: (name, event, args) => {
+                if (event !== 'weaponFire') return;
+                const [, , , location, from, , , missile, , , , target] = args;
+                this.#tell('fired', { from: from || name, target, missile, at: placeOf(location) });
+            },
+        });
         this.connected = true;
         this.#tell('connected');
         return this;
@@ -299,6 +308,7 @@ export class Fleet extends EventTarget {
         if (!a) return;
         Object.assign(a, values);
         if (values.mission) this.#tell('mission', name);
+        if (values.troubles) this.#tell('troubles', name);
         if (values.instruments) this.#sample(a, values.instruments, time);
     }
 
