@@ -41,6 +41,7 @@ export class Radio {
         });
         this.#buttons();
         this.#dialog();
+        if (this.settings.assistant) this.mouth.wake();
     }
 
     // Gives an order or asks something. `texts` are ways to understand it, the likeliest first. Answers whether it went out.

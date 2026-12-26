@@ -1,6 +1,7 @@
 // The program with a window of its own: starts the fleet, shows its page, and stops all of it when the window closes.
 import { app, BrowserWindow, ipcMain, screen, session, shell, utilityProcess } from 'electron';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { constants, setPriority } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { released, root, startFleet } from './simulation.js';
@@ -80,6 +81,8 @@ function helper(file, folder, serviceName) {
         if (child) return;
         child = utilityProcess.fork(join(here, file), [folder], { stdio: 'pipe', serviceName });
         for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', say);
+        // Somebody waits for its few seconds of work. Without this it gets next to nothing on a Windows computer that draws without a graphics card.
+        child.on('spawn', () => { try { setPriority(child.pid, constants.priority.PRIORITY_ABOVE_NORMAL); } catch { /* Linux only lets root do so, and shares better */ } });
         child.on('message', ({ id, ...answer }) => {
             asked.get(id)?.(answer);
             asked.delete(id);
@@ -102,8 +105,8 @@ function helper(file, folder, serviceName) {
 }
 const ears = helper('ears.js', speech, 'Fleet speech'), mouth = helper('mouth.js', join(speech, 'voice'), 'Fleet voice');
 
-// Whoever speaks will be answered, so the voices get ready too.
-ipcMain.handle('wake', () => { for (const it of [ears, mouth]) if (it.there) it.wake(); });
+// Each gets ready at a time of its own: loading both while somebody speaks takes the microphone its first words on a slow computer.
+ipcMain.handle('wake', (_, which) => { const it = { ears, mouth }[which]; if (it?.there) it.wake(); });
 ipcMain.handle('understand', (_, samples, language) =>
     (samples instanceof Float32Array && ears.there ? ears.ask({ samples, language }) : { error: 'the model for speech is missing' }));
 ipcMain.handle('speak', (_, text, speaker, speed) =>

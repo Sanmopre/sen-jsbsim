@@ -131,6 +131,9 @@ export class Mouth {
     // Whether the program around the page has voices.
     static get own() { return Boolean(globalThis.fleetApp?.speak); }
 
+    // Gets the voices of the program ready, before there is something to say.
+    wake() { globalThis.fleetApp?.wakeMouth?.(); }
+
     // from: who speaks. Each has always the same voice. important: goes before the others and may push them out of the queue, but is never pushed out itself.
     // alarm: is said even if the person talks in between.
     // assistant: the voice of the room, without the sounds of a radio. shown: the text as it is written.
