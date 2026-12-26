@@ -70,3 +70,14 @@ build:
         fleetBus: fleet.control # the bus of fleetManager
         commandBus: fleet.control # the bus of commandManager
         cameraBus: fleet.control # the bus of cameraManager
+        heightBus: fleet.control # the bus of heightManager
+
+  - name: heights
+    freqHz: 30
+    imports: [fleet]
+    group: 4
+    objects:
+      - class: fleet.HeightManagerImpl
+        name: heightManager
+        bus: fleet.control # The page has to know it too: heightBus above.
+        folder: heights # where the files with the heights of the ground are, for the page to show without internet

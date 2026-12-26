@@ -34,7 +34,7 @@ test('everything is on the bus that the configuration names', async () => {
     });
     const heard = {};
     for (const bus of ['my.manager', 'my.commands', 'my.aircraft', 'my.entities', 'my.effects', 'my.detonations', 'my.contacts', 'my.recordings',
-        'my.cameras', 'my.views', 'ig.env', 'ig.result', 'fleet.aircraft', 'fleet.control', 'local.contacts']) heard[bus] = await listen(bus);
+        'my.cameras', 'my.heights', 'my.views', 'ig.env', 'ig.result', 'fleet.aircraft', 'fleet.control', 'local.contacts']) heard[bus] = await listen(bus);
 
     await fleet.until(() => fleet.aircraft.has('viper1') && fleet.contacts.has('rafale'));
     assert.ok((await fleet.order('viper1', 'chase', 'rafale', 300)).accepted);
@@ -59,6 +59,7 @@ test('everything is on the bus that the configuration names', async () => {
         'my.detonations': { detonationManager: 'base.MunitionEventSource' },
         'my.contacts': { rafale: 'fleet.Contact' },
         'my.cameras': { cameraManager: 'fleet.CameraManager' },
+        'my.heights': { heightManager: 'fleet.HeightManager' },
         'my.views': { nose: 'iris.AttachView' },
         'my.recordings': { recordingManager: 'fleet.RecordingManager' },
         'ig.env': {}, 'ig.result': {}, 'fleet.aircraft': {}, 'fleet.control': {}, 'local.contacts': {},

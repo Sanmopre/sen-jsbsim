@@ -1,5 +1,5 @@
 // The ground under the aircraft, from one of three places: 3D Tiles from an address of one's own, the maps of Cesium on the internet,
-// or relief from open elevation tiles, which is plain land and sea when there is no internet.
+// or relief from open elevation tiles: from files on this computer, or else from the internet. Without either it is plain land and sea.
 import { Cesium } from './cesium.js';
 
 const { Cartographic, Cesium3DTileset, Credit, CustomHeightmapTerrainProvider, Event, ImageryLayer, Ion, IonImageryProvider, WebMercatorTilingScheme, createWorldImageryAsync, createWorldTerrainAsync } = Cesium;
@@ -23,12 +23,16 @@ export function setChoice(values) {
 export class Ground {
     source = '';
     #scene;
-    #relief = new Relief();
+    #stored;
+    #relief;
     #tileset = null;
     #turn = 0; // which use() is the last one
 
-    constructor(scene) {
+    // stored: the heights on this computer, StoredHeights
+    constructor(scene, stored) {
         this.#scene = scene;
+        this.#stored = stored;
+        this.#relief = new Relief(stored);
         this.#showRelief(false);
         this.source = 'relief';
     }
@@ -55,6 +59,11 @@ export class Ground {
         this.#showRelief(false);
         this.source = 'relief';
         return problems.join(' ');
+    }
+
+    // Forgets the relief that is loaded, because there are other files now. To be followed by use().
+    renew() {
+        this.#relief = new Relief(this.#stored);
     }
 
     // Metres above the sea, as far as what is loaded tells.
@@ -126,6 +135,12 @@ class Relief {
     #offline = false;
     #peaks = new Map(); // the highest point known in a tile, by its key: { h, u, v }, with u and v in Web Mercator from 0 to 1
 
+    #stored;
+
+    constructor(stored) {
+        this.#stored = stored;
+    }
+
     getTileCredits() { return undefined; }
     pickFeatures() { return undefined; }
 
@@ -138,18 +153,8 @@ class Relief {
     heights(x, y, z) {
         const up = Math.max(0, z - DEEPEST), part = 2 ** -up;
         return this.#tile(z - up, x >> up, y >> up)?.then(({ heights }) => {
-            const grid = new Float32Array(GRID * GRID);
-            if (!heights) return grid;
-            const left = (x * part) % 1, top = (y * part) % 1, at = (i, start) => Math.max(0, Math.min(PIXELS - 1, (start + (i / (GRID - 1)) * part) * PIXELS - 0.5));
-            for (let j = 0, k = 0; j < GRID; ++j) {
-                const v = at(j, top), row = Math.min(PIXELS - 2, Math.floor(v)), fv = v - row;
-                for (let i = 0; i < GRID; ++i, ++k) {
-                    const u = at(i, left), column = Math.min(PIXELS - 2, Math.floor(u)), fu = u - column, n = row * PIXELS + column;
-                    const north = heights[n] * (1 - fu) + heights[n + 1] * fu, south = heights[n + PIXELS] * (1 - fu) + heights[n + PIXELS + 1] * fu;
-                    grid[k] = Math.max(0, north * (1 - fv) + south * fv);
-                }
-            }
-            return grid;
+            if (!heights) return new Float32Array(GRID * GRID);
+            return cutOut(heights, GRID, (x * part) % 1, (y * part) % 1, i => (i / (GRID - 1)) * part).map(h => Math.max(0, h));
         });
     }
 
@@ -201,43 +206,73 @@ class Relief {
         const canvas = document.createElement('canvas');
         canvas.width = canvas.height = PIXELS;
         const pen = canvas.getContext('2d', { willReadFrequently: true });
-        const picture = this.#offline ? null : await fetchPicture(`${ELEVATION}/${z}/${x}/${y}.png`);
-        if (!picture) {
-            // Nothing at all came through: do not wait for the rest either.
-            if (!this.#any) this.#offline = true;
+        const exact = await this.#stored.square(z, x, y).then(readHeights) ?? await this.#fromInternet(z, x, y);
+        const heights = exact ?? await this.#coarse(z, x, y);
+        if (!heights) {
             await paintMap(pen, z, x, y);
             return { canvas };
         }
-        this.#any = true;
-        pen.drawImage(picture, 0, 0);
-        const image = pen.getImageData(0, 0, PIXELS, PIXELS);
+        fillPools(heights);
+        const image = pen.createImageData(PIXELS, PIXELS);
         // Metres of a pixel where it is.
         const lat = Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / 2 ** z)));
-        const heights = paintRelief(image, (AROUND * Math.cos(lat)) / 2 ** z / PIXELS);
+        paintRelief(image, heights, (AROUND * Math.cos(lat)) / 2 ** z / PIXELS);
         pen.putImageData(image, 0, 0);
         await drawBorders(pen, z, x, y);
-        this.#findPeaks(heights, z, x, y);
+        if (exact) this.#findPeaks(heights, z, x, y);
         return { canvas, heights };
+    }
+
+    async #fromInternet(z, x, y) {
+        if (this.#offline) return null;
+        const heights = await fetch(`${ELEVATION}/${z}/${x}/${y}.png`, { signal: AbortSignal.timeout(8000) })
+            .then(answer => (answer.ok ? answer.blob() : null)).then(readHeights).catch(() => null);
+        if (heights) this.#any = true;
+        // Nothing at all came through: do not wait for the rest either.
+        else if (!this.#any) this.#offline = true;
+        return heights;
+    }
+
+    // From the smallest square around it that is on this computer.
+    async #coarse(z, x, y) {
+        for (let up = 1; up <= z; ++up) {
+            const heights = await this.#stored.square(z - up, x >> up, y >> up).then(readHeights), part = 2 ** -up;
+            if (heights) return cutOut(heights, PIXELS, (x * part) % 1, (y * part) % 1, i => ((i + 0.5) / PIXELS) * part);
+        }
+        return null;
     }
 }
 
-async function fetchPicture(url) {
-    try {
-        const answer = await fetch(url, { signal: AbortSignal.timeout(8000) });
-        return answer.ok ? await createImageBitmap(await answer.blob(), { colorSpaceConversion: 'none' }) : null;
-    } catch {
-        return null;
+// Metres above the sea from the picture of an elevation tile, or null if it is none.
+async function readHeights(blob) {
+    const picture = blob && await createImageBitmap(blob, { colorSpaceConversion: 'none' }).catch(() => null);
+    if (!picture) return null;
+    const pen = new OffscreenCanvas(PIXELS, PIXELS).getContext('2d', { willReadFrequently: true });
+    pen.drawImage(picture, 0, 0);
+    const { data } = pen.getImageData(0, 0, PIXELS, PIXELS), h = new Float32Array(PIXELS * PIXELS);
+    for (let i = 0; i < h.length; ++i) h[i] = data[4 * i] * 256 + data[4 * i + 1] + data[4 * i + 2] / 256 - 32768;
+    return h;
+}
+
+// A square of size * size heights out of a tile. left and top are its corner, along(i) how far its point i is from there, all as parts of the tile.
+function cutOut(heights, size, left, top, along) {
+    const grid = new Float32Array(size * size), at = (i, start) => Math.max(0, Math.min(PIXELS - 1, (start + along(i)) * PIXELS - 0.5));
+    for (let j = 0, k = 0; j < size; ++j) {
+        const v = at(j, top), row = Math.min(PIXELS - 2, Math.floor(v)), fv = v - row;
+        for (let i = 0; i < size; ++i, ++k) {
+            const u = at(i, left), column = Math.min(PIXELS - 2, Math.floor(u)), fu = u - column, n = row * PIXELS + column;
+            const north = heights[n] * (1 - fu) + heights[n + 1] * fu, south = heights[n + PIXELS] * (1 - fu) + heights[n + PIXELS + 1] * fu;
+            grid[k] = north * (1 - fv) + south * fv;
+        }
     }
+    return grid;
 }
 
 // The land as on the screens of a command centre: dark, a little lighter the higher it is. Lines and numbers tell the heights.
 const LOW = [15, 24, 31], HIGH = [48, 63, 72], TOP = 3500, SEA = [7, 14, 21], COAST = [66, 112, 124];
 
-// Turns the encoded heights of an elevation tile into a shaded picture, in place, and returns the heights.
-function paintRelief({ data }, metres) {
-    const h = new Float32Array(PIXELS * PIXELS);
-    for (let i = 0; i < h.length; ++i) h[i] = data[4 * i] * 256 + data[4 * i + 1] + data[4 * i + 2] / 256 - 32768;
-    fillPools(h);
+// A shaded picture of the heights of a tile, whose pixels are so many metres apart.
+function paintRelief({ data }, h, metres) {
     const strength = Math.min(2.2, 1 + metres / 400);
     for (let y = 0, i = 0; y < PIXELS; ++y) {
         for (let x = 0; x < PIXELS; ++x, ++i) {
@@ -254,7 +289,6 @@ function paintRelief({ data }, metres) {
             data[4 * i] = r; data[4 * i + 1] = g; data[4 * i + 2] = b; data[4 * i + 3] = 255;
         }
     }
-    return h;
 }
 
 // Raises the many small holes that lie below the sea in flat land: they are marshes and errors, not coasts.

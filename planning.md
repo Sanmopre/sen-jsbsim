@@ -120,7 +120,9 @@ keep flying their last task. The web page and the LLM use the same commands.
   objects: it changes how sen shows every object of the classes that it plays, and the live ones then crash. `fleet/src/playback.cpp`
   plays instead, with the replayed objects of sen (`fleet/sen_replayer/`) and the types of each recording kept apart.
 - **The fleet steps aside for a recording.** Both may have the same names. It waits, and goes on from where it was.
-- **The page works without internet.** Relief comes from open elevation tiles if there is a connection.
+- **The page works without internet.** Relief comes from files in `heights/`, or else from open elevation tiles if there is a connection.
+- **Heights come over sen, not from the web server.** That one keeps every file in memory, many times over. `heightManager` reads single squares
+  from the disk, and the page asks for them on a connection of its own. The files are a release of their own (`heights.yml`), since 1 GB with every version would be a waste.
 - **Cesium draws, three.js only thinks.** Cesium has the globe, the 3D Tiles and the only canvas. The shapes and the maths of the aircraft stay
   in three.js, and `web/js/stage.js` hands them to Cesium, so that a mountain hides an aircraft behind it.
 - **The 2D map is the same scene** through a lens without perspective, with labels in place of the aircraft. So orders, routes and
@@ -202,6 +204,7 @@ request GitHub runs the first part of them on a build (`test.yml`), and every en
   - `radio`: a spoken order goes from the page to the aircraft and comes back as a voice, also through a stand-in for a model on this computer.
     Microphone and loudspeaker are stand-ins too.
   - `web`: a real browser drives the page: the menu, orders to one and to several, a route on the map, adding, removing, weather.
+  - `heights`: the relief from files on this computer with the internet blocked, files that come and go, and broken ones.
   - `ground`: the 2D map and its symbols, and each choice of ground, with a small tileset and a stand-in for Cesium ion. When one
     cannot be had, the next best is shown.
   - `recordings`: records and plays from the page, and compares what is shown with what was flown. Also plays a recording that

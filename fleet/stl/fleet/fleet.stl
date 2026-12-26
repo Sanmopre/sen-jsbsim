@@ -266,6 +266,20 @@ class CommandPost
   event pageAnswered(order : u32, text : string) [confirmed];
 }
 
+// Gives the page the heights of the ground from files on this computer, so that it does not need the internet for them. The pilots do
+// not use them: they ask Iris.
+class HeightManager
+{
+  // Every .pmtiles file in this folder is used, also one that comes later. It need not exist.
+  var folder : string   [static];
+  // The files that are used now.
+  var files  : NameList [confirmed];
+
+  // One square of the map, in the numbering of web maps.
+  // @return the picture with the heights (terrarium), as base64. Empty if it is in none of the files.
+  fn square(level : u32, x : u32, y : u32) -> string;
+}
+
 // Puts the files of a folder on the web server of sen's jsonrpc component.
 class WebFolder
 {
@@ -280,4 +294,6 @@ class WebFolder
   var commandBus : string [static];
   // Where the page finds the fleet.CameraManager.
   var cameraBus  : string [static];
+  // Where the page finds the fleet.HeightManager.
+  var heightBus  : string [static];
 }
