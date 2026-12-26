@@ -40,6 +40,7 @@ endif()
 # The window: Electron with our files, which app/pack.js puts into build/app, and a small program in the top folder that starts it.
 # It also has the Node that runs the commander. The program sits in a folder of its own, as it comes with some twenty files.
 if(WIN32)
+  enable_language(RC) # for the icon
   add_executable(launcher WIN32 ${root}/app/launcher.cpp ${root}/app/launcher.rc)
   string(REPLACE "." "," version_numbers ${PROJECT_VERSION}.0)
   target_compile_definitions(launcher PRIVATE UNICODE $<$<COMPILE_LANGUAGE:RC>:FLEET_VERSION=${version_numbers}>)

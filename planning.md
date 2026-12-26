@@ -118,6 +118,9 @@ keep flying their last task. The web page and the LLM use the same commands.
   in three.js, and `web/js/stage.js` hands them to Cesium, so that a mountain hides an aircraft behind it.
 - **The 2D map is the same scene** through a lens without perspective, with labels in place of the aircraft. So orders, routes and
   tiles work in it without code of their own.
+- **The page is a chart, not a landscape.** No atmosphere and no colours of nature, as Santiago asked: what counts are heights, places and who is where.
+  Height lines and grid are drawn by the shader of the globe (`web/js/chart.js`), so they are sharp from any distance and work on any
+  terrain. Names and signs are on a canvas above it, which leaves out what would cover something else.
 - **The ground is a choice of the browser, not a setting in `config/`.** A token of Cesium ion is a secret, and files get committed.
 - **The libraries of the page are packed small.** While it starts, sen's web server takes over 100 bytes of memory for each byte in
   `web/`. So Cesium goes in as one packed file with only what is used, which the browser unpacks.

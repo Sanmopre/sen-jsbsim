@@ -4,6 +4,7 @@ import {
     Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, Points, PointsMaterial, Quaternion, Scene, SphereGeometry, Vector3,
 } from '../vendor/three.js';
 import { Cesium } from './cesium.js';
+import { Chart } from './chart.js';
 import { Frame } from './earth.js';
 import { Ground } from './ground.js';
 import { symbolFor } from './nato.js';
@@ -84,7 +85,7 @@ export class World {
     #pace = { mean: 0, count: 0 };
     #unseen = false;
 
-    constructor(canvas, labels, fleet) {
+    constructor(canvas, over, labels, fleet) {
         this.canvas = canvas;
         this.labels = labels;
         this.fleet = fleet;
@@ -94,20 +95,21 @@ export class World {
             contextOptions: { webgl: { alpha: false, powerPreference: 'high-performance' } },
         });
         if (withoutCard(canvas)) this.#effort = EFFORTS.length - 1;
-        this.cesium.globe = Object.assign(new Cesium.Globe(), { baseColor: Cesium.Color.fromCssColorString('#34586b') });
-        this.cesium.skyAtmosphere = new Cesium.SkyAtmosphere();
-        this.cesium.backgroundColor = Cesium.Color.fromCssColorString('#24323d');
+        this.cesium.globe = Object.assign(new Cesium.Globe(), { baseColor: Cesium.Color.fromCssColorString('#070e15'), showGroundAtmosphere: false });
+        this.cesium.fog.renderable = false; // it only spares the work for what is far away
+        this.cesium.backgroundColor = Cesium.Color.fromCssColorString('#030609');
         this.cesium.light = new Cesium.DirectionalLight({ direction: new Cesium.Cartesian3(0, 0, -1), intensity: 2.5 });
         document.addEventListener('visibilitychange', () => { this.#unseen = true; });
         this.cesium.renderError.addEventListener((_, error) => console.error('The view cannot be drawn.', error));
         this.ground = new Ground(this.cesium);
+        this.chart = new Chart(over, this);
         this.stage = this.cesium.primitives.add(new Stage(this.#scene));
         this.route = new Line(new BufferGeometry(), new LineBasicMaterial({ color: 0xf2b84b }));
         this.route.frustumCulled = false;
         this.#scene.add(this.route);
         this.smoke = smoke();
         this.#scene.add(this.smoke);
-        this.ropes = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ color: 0x20262b }));
+        this.ropes = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ color: 0xa9b8c0 }));
         this.ropes.frustumCulled = false;
         this.#scene.add(this.ropes);
         this.#listen();
@@ -119,12 +121,6 @@ export class World {
         this.earth = new Frame(lat, lon);
         this.stage.frame = this.earth;
         for (const p of this.#points) p.there = null;
-    }
-
-    async places(url) {
-        for (const [text, lat, lon] of await (await fetch(url)).json()) {
-            this.#points.push({ element: this.#label(text, 'place'), lat, lon, place: true });
-        }
     }
 
     get view() { return this.#view; }
@@ -214,9 +210,8 @@ export class World {
 
     // The points of a route or the centre of a circle, as the user marks them.
     mark(points) {
-        for (const p of this.#points.filter(p => !p.place)) p.element.remove();
-        this.#points = this.#points.filter(p => p.place);
-        points.forEach(({ lat, lon }, i) => this.#points.push({ element: this.#label(String(i + 1), 'point'), lat, lon }));
+        for (const p of this.#points) p.element.remove();
+        this.#points = points.map(({ lat, lon }, i) => ({ element: this.#label(String(i + 1), 'point'), lat, lon }));
     }
 
     add(name) {
@@ -294,9 +289,11 @@ export class World {
         this.#shooting(eye);
         this.#showCameras(eye);
         this.#route();
+        this.chart.prepare();
         this.cesium.initializeFrame();
         this.cesium.render(Cesium.JulianDate.now(this._time ??= new Cesium.JulianDate()));
         this.#write(w, h);
+        this.chart.draw(w, h);
         this.onDrawn(w, h);
     }
 
@@ -323,7 +320,7 @@ export class World {
 
     // Gives Cesium the same camera, and a light that comes over the left shoulder of the map.
     #show() {
-        const { camera, light, fog, skyAtmosphere, globe } = this.cesium, lens = this.#camera, flat = this.#flat, { matrix } = this.earth;
+        const { camera, light, fog } = this.cesium, lens = this.#camera, flat = this.#flat, { matrix } = this.earth;
         const along = (x, y, z) => new Vector3(x, y, z).applyQuaternion(lens.quaternion).transformDirection(matrix);
         for (const [key, v] of [['direction', along(0, 0, -1)], ['up', along(0, 1, 0)], ['right', along(1, 0, 0)]]) Object.assign(camera[key], { x: v.x, y: v.y, z: v.z });
         const { x, y, z } = lens.position.clone().applyMatrix4(matrix);
@@ -338,7 +335,7 @@ export class World {
             const fov = lens.fov * RAD;
             Object.assign(camera.frustum, { fov: aspectRatio > 1 ? 2 * Math.atan(Math.tan(fov / 2) * aspectRatio) : fov, aspectRatio, near: lens.near, far: 5e8 });
         }
-        fog.enabled = skyAtmosphere.show = globe.showGroundAtmosphere = !flat;
+        fog.enabled = !flat;
         const upright = this.earth.upright(this.#look.at), from = (...v) => new Vector3(...v).normalize().applyQuaternion(upright).transformDirection(matrix);
         this.stage.up = Cesium.Cartesian3.clone(from(0, 1, 0));
         this.stage.sun = Cesium.Cartesian3.clone(from(-1, 1.4, -1));
@@ -644,7 +641,7 @@ export class World {
 
     // The route that the first of the selected aircraft flies, or the one being marked.
     #route() {
-        const marked = this.#points.filter(p => !p.place);
+        const marked = this.#points;
         const first = this.fleet.aircraft.get([...this.selected][0]);
         const points = marked.length ? marked.map(p => ({ ...p, alt: 0 })) : (first?.mission?.route ?? []).map(p => ({ lat: p.latitudeDeg, lon: p.longitudeDeg, alt: p.altitudeFt * 0.3048 }));
         const key = JSON.stringify(points.map(p => [p.lat, p.lon, p.alt]));
@@ -704,9 +701,13 @@ export class World {
         for (const p of this.#points) {
             // The ground may still be loading, so look again now and then.
             if (!p.there || !(performance.now() - p.asked < 3000)) Object.assign(p, { asked: performance.now() + 500 * Math.random(), there: this.earth.at(p.lat, p.lon, this.ground.height(p.lat, p.lon)) });
-            const at = p.there, away = flat ? this.#look.away : at.distanceTo(this.#camera.position);
-            place(p.element, at, 0, 0, !p.place || (away < 260000 && this.#look.away > 1500) || (this.fromAbove && away < 1.5e6));
+            place(p.element, p.there, 0, 0, true);
         }
+    }
+
+    // Where in the window the aircraft and their labels are: [left, top, right, bottom] of each.
+    get written() {
+        return [...this.#planes.values()].filter(p => p.screen).map(({ screen: { x, y, size } }) => (this.#flat ? [x - 24, y - 24, x + 90, y + 24] : [x - 10, y - 30 - 0.6 * Math.max(0, size - 14), x + 150, y + 10]));
     }
 
     heightAt({ lat, lon }) {
@@ -786,7 +787,9 @@ export class World {
                 if (at) this.onPlace(at);
                 return;
             }
-            this.onPick(this.#at(e.clientX, e.clientY), e.ctrlKey || e.metaKey || e.shiftKey);
+            const name = this.#at(e.clientX, e.clientY);
+            this.chart.pick(...(name ? [] : [e.clientX, e.clientY]));
+            this.onPick(name, e.ctrlKey || e.metaKey || e.shiftKey);
         };
         canvas.addEventListener('pointerup', up);
         canvas.addEventListener('pointercancel', up);

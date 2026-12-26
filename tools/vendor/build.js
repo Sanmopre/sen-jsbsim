@@ -70,7 +70,7 @@ copyFileSync(join(manrope, 'LICENSE'), join(out, 'manrope.LICENSE.txt'));
 const CORE = `BoundingSphere, Cartesian3, Cartographic, Color, ComponentDatatype, Event, IndexDatatype, JulianDate, Matrix4, OrthographicFrustum,
     PerspectiveFrustum, PrimitiveType`;
 const ENGINE = `BlendingState, Buffer, BufferUsage, Cesium3DTileset, Credit, CustomHeightmapTerrainProvider, DirectionalLight, DrawCommand, Globe,
-    ImageryLayer, Ion, IonImageryProvider, Pass, RenderState, Scene, ShaderProgram, SkyAtmosphere, VertexArray, WebMercatorTilingScheme, createWorldImageryAsync,
+    ImageryLayer, Ion, IonImageryProvider, Material, Pass, RenderState, Scene, ShaderProgram, VertexArray, WebMercatorTilingScheme, createWorldImageryAsync,
     createWorldTerrainAsync`;
 const noSplats = {
     name: 'no-splats', // Gaussian splats bring a decoder of their own, and no ground is made of them

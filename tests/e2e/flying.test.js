@@ -226,13 +226,21 @@ test('every model can be taken over, also while flying another one', { timeout: 
     for (const name of all) await fleet.remove(name);
 });
 
+// Waits like the fleet, and says what was awaited in vain, and what these two were doing then.
+const during = (what, met, seconds) => fleet.until(met, seconds).catch(error => {
+    throw new Error(`${what}: ${error.message}; lince4: ${task('lince4')}, zorro3: ${task('zorro3')}, zorro1: ${task('zorro1')}`);
+});
+
 test('a seat in the mock fight over Huelva, while the scenario goes on', { timeout: 150000 }, async () => {
     await page.evaluate(() => { fleetPage.playScenario({ fightSeconds: 60 }); });
-    await fleet.until(() => fleet.aircraft.size === 23 && fleet.aircraft.has('lince4'), 60);
+    await during('everybody is there', () => fleet.aircraft.size === 23 && fleet.aircraft.has('lince4'), 60);
     await page.waitForFunction(() => fleetPage.fleet.aircraft.size === 23);
     const before = names();
+    // Well behind the diamond first: nobody holds the stick here, and the others are only 60 m away.
+    assert.ok((await fleet.order('lince4', 'joinFormation', 'lince1', 0, 600, 100)).accepted);
+    await sleep(8);
     await page.evaluate(() => fleetPage.app.fly('lince4'));
-    await fleet.until(() => task('lince4') === 'flown by hand', 5);
+    await during('taking lince4', () => task('lince4') === 'flown by hand', 5);
     // T still reaches the radio, so that one can talk while flying.
     assert.deepEqual(await page.evaluate(() => {
         const { radio } = fleetPage, talk = radio.talk, heard = [];
@@ -242,7 +250,7 @@ test('a seat in the mock fight over Huelva, while the scenario goes on', { timeo
         return heard;
     }), [true, false]);
     // The scenario orders everybody to fight, also the one that a person flies, who keeps it.
-    await fleet.until(() => task('zorro1') === 'mock fight', 90);
+    await during('the fight begins', () => task('zorro1') === 'mock fight', 90);
     await sleep(3);
     await shot('huelva');
     assert.equal(await flown(), 'lince4');
@@ -251,9 +259,9 @@ test('a seat in the mock fight over Huelva, while the scenario goes on', { timeo
     assert.deepEqual(names(), before, 'nobody came or went');
     // Another one in the middle of it.
     await page.evaluate(() => fleetPage.app.fly('zorro3'));
-    await fleet.until(() => task('zorro3') === 'flown by hand' && task('lince4') === 'mock fight', 5);
+    await during('taking zorro3', () => task('zorro3') === 'flown by hand' && task('lince4') === 'mock fight', 5);
     await page.keyboard.press('Escape');
-    await fleet.until(() => task('zorro3') === 'mock fight', 5);
+    await during('giving zorro3 back', () => task('zorro3') === 'mock fight', 5);
 });
 
 test('nothing went wrong on the page', () => assert.deepEqual(problems, []));
