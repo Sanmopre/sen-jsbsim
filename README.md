@@ -145,8 +145,9 @@ autopilot, and `build/tests/flight_tests` flies the model through everything tha
   [The ground](docs/bus.md#the-ground-from-iris). Without Iris the ground is the sea level, so keep them high over the Alps then.
 - The fleet meets other programs only when sen's `ether` transport is on, which it is not by default. See
   [Flying with other programs](docs/bus.md#flying-with-other-programs).
-- The relief of the web page comes from the [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/). Without
-  internet it shows land, sea and borders from [Natural Earth](https://www.naturalearthdata.com/), or [your own 3D Tiles](docs/web-page.md#the-ground).
+- The relief of the web page comes from the [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/). To have it without
+  internet, download [Spain and Portugal](https://github.com/Sanmopre/sen-jsbsim/releases/tag/heights-1) (about 1 GB, with the rest of the world coarsely) into the
+  folder `heights`: [how](docs/web-page.md#heights-without-internet). With neither it shows land, sea and borders from [Natural Earth](https://www.naturalearthdata.com/), or [your own 3D Tiles](docs/web-page.md#the-ground).
 
 ## License
 

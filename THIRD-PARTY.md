@@ -22,6 +22,12 @@ sen-jsbsim itself is under the [Apache License 2.0](LICENSE), the license of sen
 The aircraft of JSBSim and the 3D models of Tacview are data that the program reads when it runs. They are not part of its code, so their
 GPL does not extend to it.
 
+## In the files with heights
+
+| Files | From | License |
+|---|---|---|
+| `*.pmtiles` of the [heights releases](https://github.com/Sanmopre/sen-jsbsim/releases/tag/heights-1) | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) by Mapzen, rounded and packed by `tools/heights` | Open data of many sources, which [have to be named](tools/heights/credits.txt) |
+
 ## Also in the releases
 
 The folder `licenses` of a release has the texts.
