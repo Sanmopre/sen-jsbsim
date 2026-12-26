@@ -47,7 +47,8 @@ const LEXICON = COMMON.map(known);
 export function mend(text, names = []) {
     const heard = text.toLowerCase().replace(/(\d)[,.](?=\d{3}\b)/g, '$1').split(/[^a-z0-9']+/).filter(Boolean);
     if (!heard.length || heard.length > 30) return [];
-    const flights = names.map(n => /^(\S+) \S+$/.exec(n)?.[1]).filter(Boolean).map(n => `${n}s`);
+    const alone = names.map(n => /^(\S+) \S+$/.exec(n)?.[1]).filter(Boolean), flights = alone.map(n => `${n}s`);
+    heard.forEach((word, i) => { if (word === 'i' && alone.some(n => apart(sound(heard[i - 1] ?? ''), sound(n.toLowerCase())) <= ENOUGH)) heard[i] = 'one'; }); // "viper I"
     const lexicon = [...LEXICON, ...[...new Set([...names, ...flights, ...names.flatMap(n => [`on ${n}`, `at ${n}`])])].map(n => known(n.toLowerCase()))];
     // What the words from `at` on could be: [how many of them, what, how far off].
     const readings = heard.map((_, at) => {
