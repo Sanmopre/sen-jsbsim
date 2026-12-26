@@ -1,5 +1,5 @@
-# Packs the heights of the ground that the page shows without internet, and publishes them as a release of their own, because they are large and rarely change.
-# tools/heights/areas.json says what is in it and what the release is called. A change there needs a new name: a release that exists is left alone.
+# Packs the heights of the ground that the page shows without internet, and publishes them as releases of their own, because they are large and rarely change.
+# tools/heights/areas.json says which releases there are and what is in them. A change there needs a new name: a release that exists is left alone.
 name: Heights
 on:
   push:
@@ -23,7 +23,8 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci --prefix tools/heights
       - run: node tools/heights/pack.js huelva --area=-7.3,37,-6.6,37.5 --world 3
-      - run: test "$(stat -c %s heights/huelva.pmtiles)" -gt 1000000
+      - run: node tools/heights/pack.js nevada --from mapterhorn --area=-3.4,37,-3.2,37.1 --world 3 --detail 13
+      - run: for file in huelva nevada; do test "$(stat -c %s heights/$file.pmtiles)" -gt 1000000; done
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -33,21 +34,17 @@ jobs:
     env: { GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@v4
-      - id: release
-        run: |
-          name=$(jq -r .release tools/heights/areas.json)
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-          if [ -z "$(git ls-remote --tags origin "refs/tags/$name")" ]; then echo "new=true" >> "$GITHUB_OUTPUT"; else echo "$name is published already"; fi
       - uses: actions/setup-node@v4
-        if: steps.release.outputs.new
         with: { node-version: 22 }
-      - if: steps.release.outputs.new
-        run: |
-          npm ci --prefix tools/heights
-          for file in $(jq -r '.files | keys[]' tools/heights/areas.json); do node tools/heights/pack.js "$file" --to dist; done
-          find dist -size +2047M | (! grep .) # GitHub takes files below 2 GiB
-          (cd dist && sha256sum *.pmtiles > SHA256SUMS)
-          { cat tools/heights/notes.md; echo; cat tools/heights/credits.txt; } > notes.md
+      - run: npm ci --prefix tools/heights
       # Never the latest release, which is the program.
-      - if: steps.release.outputs.new
-        run: gh release create "${{ steps.release.outputs.name }}" dist/* --target "$GITHUB_SHA" --latest=false --title "Heights of the ground, to use without internet" --notes-file notes.md
+      - run: |
+          jq -c '.[]' tools/heights/areas.json | while read -r release; do
+            name=$(jq -r .release <<< "$release")
+            if [ -n "$(git ls-remote --tags origin "refs/tags/$name")" ]; then echo "$name is published already"; continue; fi
+            for file in $(jq -r '.files[].name' <<< "$release"); do node tools/heights/pack.js "$file" --to "dist/$name" < /dev/null; done
+            if find "dist/$name" -size +2047M | grep .; then echo "GitHub takes files below 2 GiB"; exit 1; fi
+            (cd "dist/$name" && sha256sum *.pmtiles > SHA256SUMS)
+            sed "s/CONTENTS/$(jq -r '.files | map("- `\(.name).pmtiles`: \(.title)") | join("\\n")' <<< "$release")/" tools/heights/notes.md > notes.md
+            gh release create "$name" "dist/$name"/* --target "$GITHUB_SHA" --latest=false --title "$(jq -r .title <<< "$release")" --notes-file notes.md < /dev/null
+          done

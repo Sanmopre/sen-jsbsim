@@ -24,8 +24,9 @@ Show the fleet in Iris or other sen programs
 
 Good to know
   The relief of the ground comes from the internet, or from this computer if you put a file with heights into the
-  folder heights. Spain and Portugal, with the rest of the world coarsely, about 1 GB:
-  https://github.com/Sanmopre/sen-jsbsim/releases/tag/heights-1
+  folder heights. Spain and Portugal, with the rest of the world coarsely:
+  every 15 m, about SIZE GB: https://github.com/Sanmopre/sen-jsbsim/releases/tag/heights-2
+  every 30 m, about 1 GB:   https://github.com/Sanmopre/sen-jsbsim/releases/tag/heights-1
   Without either the page shows land, sea and borders only, or your own 3D Tiles: More > Ground.
   Fleet is under the Apache License 2.0 (LICENSE). What is by others is in THIRD-PARTY.md, with the texts in the folder licenses.
 

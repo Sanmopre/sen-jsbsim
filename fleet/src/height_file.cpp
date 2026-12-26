@@ -79,6 +79,8 @@ HeightFile::HeightFile(const std::filesystem::path& path) : path_(path), size_(s
     const auto header = read(0, kHeader);
     if (header.compare(0, 7, "PMTiles") != 0 || header[7] != 3) throw std::runtime_error("it is not a PMTiles file of version 3");
     if (header[97] != 1) throw std::runtime_error("its directories are compressed, which the fleet cannot read");
+    about_ = number(header, 24);
+    aboutLength_ = number(header, 32);
     leaves_ = number(header, 40);
     data_ = number(header, 56);
     const auto length = number(header, 64);

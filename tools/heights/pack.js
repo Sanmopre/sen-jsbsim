@@ -2,34 +2,36 @@
 //   npm ci --prefix tools/heights
 //   node tools/heights/pack.js spain-portugal                                  one of areas.json, into the folder heights
 //   node tools/heights/pack.js alps --area 5.5,43.5,16.5,48.5 [--world 6] [--detail 12]      west, south, east, north
-// The heights come from the Terrain Tiles on AWS, which have these pictures (terrarium): metres = red * 256 + green + blue / 256 - 32768.
+// Add --from mapterhorn for the national surveys of many countries, which are finer: --detail 13 is then a height about every 15 m.
+// The pictures are all alike (terrarium): metres = red * 256 + green + blue / 256 - 32768. sources.js has where they come from.
 // Land is rounded to 1/8 m and the sea to 10 m, both finer than the heights are known, which makes the file less than half as big.
-import { mkdirSync, readFileSync, renameSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import sharp from 'sharp';
 import { idOf, Writer } from './pmtiles.js';
+import { sources } from './sources.js';
 
-const SOURCE = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium', TRIES = 6;
+const DEEPEST = 13, SIZE = 256;
 const here = dirname(fileURLToPath(import.meta.url));
 const { values, positionals: [name] } = parseArgs({
     allowPositionals: true,
-    options: { area: { type: 'string' }, world: { type: 'string', default: '6' }, detail: { type: 'string', default: '12' }, to: { type: 'string', default: join(here, '..', '..', 'heights') } },
+    options: { area: { type: 'string' }, world: { type: 'string', default: '6' }, detail: { type: 'string', default: '12' }, from: { type: 'string', default: 'tilezen' }, to: { type: 'string', default: join(here, '..', '..', 'heights') } },
 });
 if (!name || !/^[\w-]+$/.test(name)) throw new Error('give the name of the file, without its ending');
 
 function wanted() {
     if (!values.area) {
-        const file = JSON.parse(readFileSync(join(here, 'areas.json'), 'utf8')).files[name];
+        const file = JSON.parse(readFileSync(join(here, 'areas.json'), 'utf8')).flatMap(release => release.files).find(one => one.name === name);
         if (!file) throw new Error(`${name} is not in areas.json, so give its --area`);
         return file;
     }
     const [west, south, east, north] = values.area.split(',').map(Number);
-    const file = { title: name, worldTo: Number(values.world), detailTo: Number(values.detail), areas: [{ west, south, east, north }] };
+    const file = { name, title: name, from: values.from, worldTo: Number(values.world), detailTo: Number(values.detail), areas: [{ west, south, east, north }] };
     if (!(west < east && south < north && west >= -180 && east <= 180 && south >= -85 && north <= 85)) throw new Error('--area is west,south,east,north in degrees');
-    if (![file.worldTo, file.detailTo].every(level => Number.isInteger(level) && level >= 0 && level <= 12)) throw new Error('--world and --detail are levels from 0 to 12');
+    if (![file.worldTo, file.detailTo].every(level => Number.isInteger(level) && level >= 0 && level <= DEEPEST)) throw new Error(`--world and --detail are levels from 0 to ${DEEPEST}`);
     return file;
 }
 
@@ -45,23 +47,16 @@ function squares({ worldTo, detailTo, areas }) {
     return [...all].sort(([a], [b]) => a - b).map(([, square]) => square);
 }
 
-async function get(square) {
-    const url = `${SOURCE}/${square.join('/')}.png`;
-    for (let i = 1; ; ++i) {
-        try {
-            const answer = await fetch(url, { signal: AbortSignal.timeout(30000) });
-            if (!answer.ok) throw new Error(`the answer was ${answer.status}`);
-            return Buffer.from(await answer.arrayBuffer());
-        } catch (error) {
-            if (i === TRIES) throw new Error(`${url}: ${error.message}`);
-            await new Promise(resolve => setTimeout(resolve, 500 * 2 ** i));
-        }
-    }
-}
-
+// picture: { bytes, left, top }, where the square begins in it. Nothing is open sea.
 async function pack(picture) {
-    const { data, info } = await sharp(picture).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
-    if (info.channels !== 3 || info.width !== 256 || info.height !== 256) throw new Error('that is not a square of heights');
+    let data = Buffer.alloc(3 * SIZE * SIZE), info = { width: SIZE, height: SIZE, channels: 3 };
+    if (picture) {
+        const { bytes, left, top, size = SIZE } = picture;
+        ({ data, info } = await sharp(bytes).extract({ left, top, width: size, height: size }).resize(SIZE, SIZE, { kernel: 'nearest' }).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true }));
+        if (info.channels !== 3) throw new Error('that is not a square of heights');
+    } else {
+        for (let i = 0; i < data.length; i += 3) data[i] = 128;
+    }
     for (let i = 0; i < data.length; i += 3) {
         const height = data[i] * 256 + data[i + 1] + data[i + 2] / 256 - 32768;
         // What is land stays land, and what is sea stays sea.
@@ -73,7 +68,7 @@ async function pack(picture) {
     return sharp(data, { raw: info }).webp({ lossless: true, quality: 60, effort: 4 }).toBuffer();
 }
 
-const file = wanted(), list = squares(file), path = join(values.to, `${name}.pmtiles`);
+const file = wanted(), source = await sources[file.from](), list = squares(file), path = join(values.to, `${name}.pmtiles`);
 mkdirSync(values.to, { recursive: true });
 console.log(`${path}: ${list.length} squares`);
 sharp.concurrency(1); // each picture on one core, and as many pictures as there are cores
@@ -81,7 +76,7 @@ const writer = new Writer(`${path}.part`), ahead = [], AT_ONCE = Math.max(32, cp
 let next = 0, told = Date.now();
 for (let done = 0; done < list.length; ++done) {
     while (next < list.length && ahead.length < AT_ONCE) {
-        const one = get(list[next++]).then(pack);
+        const one = source.get(...list[next++]).then(pack);
         one.catch(() => {}); // it is reported when its turn comes
         ahead.push(one);
     }
@@ -93,8 +88,9 @@ for (let done = 0; done < list.length; ++done) {
 }
 
 const { bytes } = await writer.finish('webp', { west: -180, south: -85.05, east: 180, north: 85.05 }, {
-    name: file.title, type: 'baselayer', encoding: 'terrarium', attribution: readFileSync(join(here, 'credits.txt'), 'utf8').trim(),
+    name: file.title, type: 'baselayer', encoding: 'terrarium', attribution: source.short, credits: source.credits,
     description: `The whole world to level ${file.worldTo}, and to level ${file.detailTo}: ${file.areas.map(a => a.name ?? [a.west, a.south, a.east, a.north].join(',')).join('; ')}`,
 });
 renameSync(`${path}.part`, path);
 console.log(`${path}: ${(bytes / 1e6).toFixed(0)} MB`);
+writeFileSync(join(values.to, `${name}.credits.txt`), `${source.credits}\n`);

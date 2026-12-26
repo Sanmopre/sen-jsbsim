@@ -271,6 +271,10 @@ class HeightManager
   // One square of the map, in the numbering of web maps.
   // @return the picture with the heights (terrarium), as base64. Empty if it is in none of the files.
   fn square(level : u32, x : u32, y : u32) -> string;
+
+  // What a file says of itself, such as who has to be credited for it.
+  // @return JSON, or nothing if there is no such file
+  fn about(file : string) -> string;
 }
 
 // Puts the files of a folder on the web server of sen's jsonrpc component.
