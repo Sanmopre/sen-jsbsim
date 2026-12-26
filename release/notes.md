@@ -1,26 +1,29 @@
-A fleet of remote-controlled aircraft that fly like aircraft, with a web page to command them. Everything is inside: sen 0.7.2,
-JSBSim, Node and all libraries. Nothing has to be installed.
+A fleet of remote-controlled aircraft that fly like aircraft, with a map to command them. Everything is inside: sen 0.7.2,
+JSBSim, the window and all libraries. Nothing has to be installed.
 
-- **Windows:** extract `fleet-*-windows-x64.zip` and double-click `Play.bat`. The program is not signed, so Windows may warn
+- **Windows:** extract `fleet-*-windows-x64.zip` and double-click `Fleet.exe`. The program is not signed, so Windows may warn
   about an unknown publisher: *More info > Run anyway*.
-- **Linux** (glibc 2.35 or later, such as Ubuntu 22.04): extract `fleet-*-linux-x64.tar.gz` and run `./play`.
+- **Linux** with a desktop (glibc 2.35 or later, such as Ubuntu 22.04): extract `fleet-*-linux-x64.tar.gz` and double-click `fleet`, or
+  run `./fleet`.
 
-The page opens in the browser. **More > Scenario** starts the mock fight over Huelva. Closing the window stops it all.
+**Scenario > Play** starts the mock fight over Huelva. Closing the window stops it all.
 
-## New in 0.0.5
+## New in 0.0.6
 
-- **[Tactical map](https://github.com/Sanmopre/sen-jsbsim/blob/0.0.5/docs/web-page.md#the-chart):** the world as a dark chart, like a screen in a command centre. No atmosphere and no colours of nature, but
-  height lines, the highest points in feet, a grid, borders and range rings round the chosen aircraft.
-- **Navigation data:** 10,890 airports with runways and frequencies, and 11,008 radio beacons, all without internet. Click one for its details.
-  From the open data of OurAirports. Airspaces, airways and waypoints are not in it, and it is not for
-  real navigation.
-- **More > Ground** switches each of these on and off.
-- **Fixed:** the fight over Huelva begins now even when the leader of a team is gone, for example after a collision.
+- **A window of its own:** Fleet opens as a program instead of in the browser. `Fleet.exe` and `fleet` take the place of `Play.bat` and `play`.
+  F11 fills the screen. For the browser as before, start `browser.bat` or `browser.sh` in the folder `tools`.
+- **Speech without internet:** the window writes down what you say in English, Spanish, German or French by itself. The short orders to the
+  pilots are in English; the rest needs a language model. This makes the downloads larger, over 300 MB each.
+- **Heights without internet:** download `spain-portugal.pmtiles` (about 1 GB) from [heights-1](https://github.com/Sanmopre/sen-jsbsim/releases/tag/heights-1)
+  and put it into the folder `heights`. Spain and Portugal are in full detail, the rest of the world is coarse.
+  [More about it](https://github.com/Sanmopre/sen-jsbsim/blob/0.0.6/docs/web-page.md#heights-without-internet).
+- **Fixed:** "heading twenty seven zero" is now 270. It was understood as 000, so the pilot flew north.
 
-Known: thin, faint lines can show between map squares.
+Coming from an earlier version with your own `config/fleet.yaml`? It needs the new setting `heightBus` of `pageManager` and the new object
+`heightManager`, or sen does not start. Copy both from the new file.
 
-Not tried yet: a real graphics card, Cesium ion with a real token, a real gamepad, microphone and voices, LM Studio, Claude with a real
-key, and Iris itself instead of a stand-in. The program needs about 0.8 GB of memory while it starts.
+Not tried yet: a real microphone and voices, a real graphics card, Cesium ion with a real token, a real gamepad, LM Studio, Claude with a real
+key, and Iris itself instead of a stand-in. The program needs about 0.8 GB of memory while it starts, and more for its window.
 
 On Windows with `ether` switched on, sen now and then does not start properly, or one program does not see another. Start them again.
 
