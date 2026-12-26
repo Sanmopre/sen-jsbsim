@@ -55,7 +55,7 @@ export class Happenings extends EventTarget {
             const tail = /^on the tail of (\S+)$/.exec(text)?.[1];
             if (tail) this.#tell('tail', 'notice', name, `${name} is on the tail of ${tail}`, tail);
             else if (text === 'low on fuel') this.#tell('lowFuel', 'notice', name, `${name} is low on fuel`);
-            else if (/^(out of fuel|no engine left), gliding$/.test(text)) this.#tell('noFuel', 'alarm', name, `${name} is ${text.startsWith('out') ? '' : 'left with '}${text}`);
+            else if (/^(out of fuel|no engine left), gliding$/.test(text)) this.#tell('noFuel', 'alarm', name, `${name} ${text.startsWith('out') ? 'is' : 'has'} ${text}`);
         });
         this.timer = setInterval(() => { for (const { name } of [...fleet.aircraft.values(), ...fleet.contacts.values()]) this.where(name); }, 1000);
     }

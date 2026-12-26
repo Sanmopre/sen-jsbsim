@@ -1,10 +1,10 @@
 # Talos, the voice of the room
 
 Talos watches the aircraft, answers your questions, does what you ask on the page, passes your orders on to the pilots, and tells you when
-something happens. It has a calm British voice and a sign beside the radio. It answers to **Talos** and to **Jarvis**, and you can give it another
+something happens. It has a calm British voice and a sign at the bottom right. It answers to **Talos** and to **Jarvis**, and you can give it another
 name.
 
-![Talos has been asked for a status report and answers beside its sign](images/assistant.jpg)
+![Talos has been asked for a status report and answers above its sign](images/assistant.jpg)
 
 Hold the key `T`, **Hold to talk** or the sign itself, speak, and let go. Or write to it in the field of the radio. No language model is needed for
 anything on this page, except where it says so.

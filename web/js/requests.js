@@ -158,7 +158,7 @@ function rules(app, me) {
             const a = one(words);
             if (!a?.model || !effects()?.hologram) return null;
             effects().hologram(a.name);
-            return `${a.name}, inside out. ${a.troubles?.length ? `The problem is ${troublesOf(a).join(', ')}` : 'Everything on board is in order'}`;
+            return `${a.name}, inside out. ${a.troubles?.length ? `The problem: ${troublesOf(a).join(', ')}` : 'Everything on board is in order'}`;
         }],
         [/^(?:close|hide|remove|put away) (?:the )?hologram$/, () => { app.effects?.hologram?.(null); return 'Closed'; }],
         [/^(?:take it apart|pull it apart|explode it|open it up)$/, () => (effects()?.apart ? (effects().apart(true), 'Carefully') : null)],

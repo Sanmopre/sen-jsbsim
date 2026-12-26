@@ -141,7 +141,7 @@ export class Radio {
         }
     }
 
-    // Shows what it says beside its sign, at least as long as it is heard.
+    // Shows what it says above its sign, at least as long as it is heard.
     #caption(text, alarm = false) {
         const { $ } = this;
         $('says').textContent = text;

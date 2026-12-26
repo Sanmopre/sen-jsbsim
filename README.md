@@ -109,7 +109,7 @@ that are short like this need nothing else: [what you can say](docs/web-page.md#
 Say "Talos, status report", "Jarvis, show me viper two" or "Talos, tell the blue team to climb to 25,000 feet". It answers in a calm British voice
 that needs no internet: [all it understands](docs/assistant.md).
 
-![Talos answers beside its sign](docs/images/assistant.jpg)
+![Talos answers above its sign](docs/images/assistant.jpg)
 
 ## Commander
 
